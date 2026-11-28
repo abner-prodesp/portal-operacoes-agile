@@ -1,6 +1,7 @@
 (() => {
   const STORAGE_KEY = 'portal_operacoes_agile_v6';
   const SESSION_USER_KEY = 'portal_operacoes_session_uid';
+  const THEME_KEY = 'portal_operacoes_theme_mode';
 
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyAsBY2yYno5HMaFkmiDAZfKCTtLjZYikPA",
@@ -205,7 +206,8 @@
         }
       }
     },
-    notifications: []
+    notifications: [],
+    sprintClosingAlerts: {}
   };
 
   let state = normalizeState(loadLocalState());
@@ -214,6 +216,18 @@
   let draggedCardId = null;
   let createTargetStatus = 'backlog';
   let activePdfBlobUrl = null;
+
+  function applySavedTheme() {
+    const savedTheme = localStorage.getItem(THEME_KEY) || 'dark';
+    document.body.classList.toggle('light-mode', savedTheme === 'light');
+  }
+
+  function toggleTheme() {
+    const isLight = document.body.classList.toggle('light-mode');
+    localStorage.setItem(THEME_KEY, isLight ? 'light' : 'dark');
+    SoundFX.drop();
+    toast(isLight ? 'Tema claro (Light Mode) ativado' : 'Tema escuro (Dark Mode) ativado');
+  }
 
   function normalizeState(raw) {
     const base = structuredClone(DEFAULT_STATE);
@@ -226,6 +240,8 @@
       sprints: Array.isArray(raw.sprints) && raw.sprints.length
         ? raw.sprints.map(s => ({
             ...s,
+            startDate: s.startDate || '2026-10-19',
+            endDate: s.endDate || '2026-10-30',
             bh: s.bh || {},
             baseHours: s.baseHours !== undefined ? parseFloat(s.baseHours) : ((s.workDays || 10) * 8)
           }))
@@ -248,7 +264,8 @@
         : base.cards,
       timesheets: raw.timesheets || {},
       dailyRoutines: raw.dailyRoutines || {},
-      notifications: Array.isArray(raw.notifications) ? raw.notifications : []
+      notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
+      sprintClosingAlerts: raw.sprintClosingAlerts || {}
     };
 
     if (!merged.sprints.some(s => s.id === merged.activeSprintId)) {
@@ -312,6 +329,7 @@
         state = normalizeState(remote);
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
         renderAll();
+        checkSprintClosingAlert(false);
         isApplyingRemote = false;
       });
 
@@ -370,13 +388,71 @@
     }
   }
 
+  /* ================= ALERTAS DE FECHAMENTO DA SPRINT PARA O GP ================= */
+  function getDaysUntilEnd(endDateStr) {
+    if (!endDateStr) return null;
+    const parts = endDateStr.split('-').map(Number);
+    if (parts.length !== 3) return null;
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const endUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+    return Math.round((endUtc - todayUtc) / 86400000);
+  }
+
+  function checkSprintClosingAlert(forceManual = false) {
+    const sp = getSprint();
+    if (!sp || sp.status === 'encerrada') return;
+    const daysLeft = getDaysUntilEnd(sp.endDate);
+    if (daysLeft === null) return;
+
+    let alertTag = null;
+    let title = '';
+    let msg = '';
+    let level = 'warn';
+
+    if (daysLeft === 1) {
+      alertTag = '1d';
+      title = `⏳ Fechamento da ${sp.name} Amanhã (Falta 1 Dia)`;
+      msg = `A ${sp.name} encerra em ${formatDateBr(sp.endDate)} (falta 1 dia). Revise apontamentos pendentes e prepare o Rollover.`;
+      level = 'warn';
+    } else if (daysLeft === 0) {
+      alertTag = '0d';
+      title = `🚨 Último Dia da ${sp.name} (${formatDateBr(sp.endDate)})`;
+      msg = `Hoje é a data final da ${sp.name}. Realize o encerramento e o transbordo (Rollover) para a próxima Sprint.`;
+      level = 'danger';
+    } else if (daysLeft < 0) {
+      alertTag = `overdue_${Math.abs(daysLeft)}d`;
+      title = `⚠️ Prazo da ${sp.name} Vencido há ${Math.abs(daysLeft)} Dia(s)`;
+      msg = `A data final (${formatDateBr(sp.endDate)}) já passou e a ${sp.name} ainda consta aberta.`;
+      level = 'danger';
+    } else if (forceManual) {
+      toast(`${sp.name}: encerramento em ${formatDateBr(sp.endDate)} (faltam ${daysLeft} dia(s)).`, 'info');
+      return;
+    }
+
+    if (!alertTag) return;
+
+    if (!state.sprintClosingAlerts) state.sprintClosingAlerts = {};
+    const key = `${sp.id}_${sp.endDate}_${alertTag}`;
+    if (!forceManual && state.sprintClosingAlerts[key]) return;
+
+    state.sprintClosingAlerts[key] = true;
+    saveState();
+
+    if (isPM()) {
+      SoundFX.critical();
+      toast(`${title} — ${msg}`, level === 'danger' ? 'error' : 'warn');
+    }
+    notify(title, msg, level);
+  }
+
   function resetDemoDataForProduction() {
     if (!isPM()) {
       SoundFX.denied();
       return toast('Apenas o perfil PM (GP) pode limpar os dados de teste.', 'error');
     }
     const ok = confirm(
-      'Deseja limpar todos os cards, apontamentos e avisos de demonstração para iniciar a Sprint real do zero?\n\nSeu Workflow, carga horária da Sprint e configurações serão mantidos.'
+      'Deseja limpar todos os cards, apontamentos e avisos de demonstração para iniciar a Sprint real do zero?\n\nSeu Workflow, datas/carga da Sprint e configurações serão mantidos.'
     );
     if (!ok) return;
 
@@ -385,6 +461,7 @@
     state.timesheets = {};
     state.dailyRoutines = {};
     state.notifications = [];
+    state.sprintClosingAlerts = {};
     spAtual.status = 'rascunho';
     spAtual.bh = {};
 
@@ -661,6 +738,7 @@
       SoundFX.chime();
       switchToTab('board');
       renderAll();
+      checkSprintClosingAlert(false);
       toast(`Bem-vindo(a), ${user.name} (${user.role})!`, 'success');
     });
 
@@ -680,10 +758,12 @@
   }
 
   function init() {
+    applySavedTheme();
     $('#timesheet-date').value = new Date().toISOString().slice(0, 10);
     setupLoginUI();
     bindEvents();
     renderAll();
+    if (currentUserId) checkSprintClosingAlert(false);
     initFirebaseSync();
   }
 
@@ -695,10 +775,24 @@
       });
     });
 
+    // Botão Dark / Light Mode ao lado do botão de som
+    const soundBtn = $('#btn-sound-toggle');
+    if (soundBtn && !$('#btn-theme-toggle')) {
+      const themeBtn = document.createElement('button');
+      themeBtn.id = 'btn-theme-toggle';
+      themeBtn.type = 'button';
+      themeBtn.className = 'icon-btn';
+      themeBtn.title = 'Alternar Dark Mode / Light Mode';
+      themeBtn.textContent = '🌓';
+      soundBtn.parentNode.insertBefore(themeBtn, soundBtn);
+      themeBtn.addEventListener('click', toggleTheme);
+    }
+
     $('#sprint-selector').addEventListener('change', (e) => {
       state.activeSprintId = e.target.value;
       saveState();
       renderAll();
+      checkSprintClosingAlert(false);
     });
 
     $('#btn-sound-toggle').addEventListener('click', (e) => {
@@ -872,18 +966,23 @@
       const num = state.sprints.length + 15;
       const name = prompt('Nome da nova Sprint:', `Sprint ${num}`);
       if (!name) return;
+      const startDate = prompt('Data inicial (AAAA-MM-DD):', '2026-11-30');
+      if (!startDate) return;
+      const endDate = prompt('Data final (AAAA-MM-DD):', '2026-12-11');
+      if (!endDate) return;
       const hrsStr = prompt(`Capacidade base por recurso na ${name} (em horas — ex: 80, 72, 60):`, '72');
       const baseH = Math.max(8, parseFloat(hrsStr) || 80);
       const id = 'sp_' + Date.now();
       state.sprints.push({
-        id, name, startDate: '2026-11-02', endDate: '2026-11-13',
+        id, name, startDate, endDate,
         workDays: +(baseH / 8).toFixed(2), baseHours: baseH, status: 'rascunho', bh: {}
       });
       state.activeSprintId = id;
       saveState();
       SoundFX.chime();
       renderAll();
-      toast(`${name} criada com ${baseH}h base por recurso (modo Rascunho)!`, 'success');
+      checkSprintClosingAlert(false);
+      toast(`${name} criada (${formatDateBr(startDate)} a ${formatDateBr(endDate)} • ${baseH}h)!`, 'success');
     });
 
     $('#btn-toggle-sprint-lock').addEventListener('click', () => {
@@ -955,6 +1054,7 @@
     const user = getUser();
     const sp = getSprint();
     const baseH = getSprintBaseHours(sp);
+    const daysLeft = getDaysUntilEnd(sp.endDate);
 
     if ($('#active-user-name')) $('#active-user-name').textContent = user.name;
     $('#active-role-badge').textContent = user.role === 'PM' ? 'PERFIL: PM (ACESSO TOTAL)' : `PERFIL: ${user.role}`;
@@ -973,7 +1073,6 @@
       $('#config-locked-banner').classList.toggle('hidden', isPM());
     }
 
-    // Botão seguro de Limpar Dados de Teste p/ Produção (Exclusivo PM)
     const headerActions = $('#tab-integrations .section-header');
     if (headerActions && !$('#btn-reset-prod-data')) {
       const btnWrap = document.createElement('div');
@@ -993,7 +1092,16 @@
     const badge = $('#sprint-status-badge');
     badge.textContent = sp.status.toUpperCase();
     badge.className = `sprint-lock-badge ${sp.status}`;
-    $('#sprint-dates-label').textContent = `${sp.startDate} a ${sp.endDate} • Base: ${baseH}h/recurso`;
+
+    let prazoTxt = '';
+    if (sp.status !== 'encerrada' && daysLeft !== null) {
+      if (daysLeft === 1) prazoTxt = ' • ⏳ Fecha amanhã (1d)';
+      else if (daysLeft === 0) prazoTxt = ' • 🚨 Fecha hoje!';
+      else if (daysLeft < 0) prazoTxt = ` • ⚠️ Vencida há ${Math.abs(daysLeft)}d`;
+      else prazoTxt = ` • ${daysLeft}d p/ fechar`;
+    }
+
+    $('#sprint-dates-label').textContent = `${formatDateBr(sp.startDate)} a ${formatDateBr(sp.endDate)} • Base: ${baseH}h${prazoTxt}`;
     $('#wip-limit-display').textContent = state.config.wipLimit;
 
     const filterAss = $('#filter-assignee');
@@ -1426,7 +1534,7 @@
           <div class="card-top">
             <span class="card-id">${card.storyId}</span>
             <div style="display:flex;gap:4px;align-items:center;">
-              <button class="btn-dossier-card" title="Abrir Dossiê, Datas, Horas e Evidências" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:#00f3ff;border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
+              <button class="btn-dossier-card" title="Abrir Dossiê, Datas, Horas e Evidências" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:var(--cyan);border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
               <span class="card-age">${ageDays}d</span>
             </div>
           </div>
@@ -1836,7 +1944,7 @@
       dayRoutines.forEach(rt => {
         const item = document.createElement('div');
         item.className = 'ts-row';
-        item.style.background = 'rgba(255,255,255,0.03)';
+        item.style.background = 'var(--bg-surface-soft)';
         item.style.borderRadius = '8px';
         item.style.padding = '10px 14px';
         item.innerHTML = `
@@ -1938,46 +2046,84 @@
   function renderCapacity() {
     const sp = getSprint();
     const baseH = getSprintBaseHours(sp);
+    const daysLeft = getDaysUntilEnd(sp.endDate);
     const grid = $('.capacity-grid');
 
+    // Barra de Datas (Início / Fim) + Carga Base da Sprint + Alerta de Prazo
     let bar = $('#sprint-base-hours-bar');
     if (!bar && grid) {
       bar = document.createElement('div');
       bar.id = 'sprint-base-hours-bar';
-      bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 16px;margin-bottom:14px;border-radius:10px;background:rgba(0,243,255,0.06);border:1px solid rgba(0,243,255,0.25);';
+      bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:12px 16px;margin-bottom:14px;border-radius:10px;background:rgba(0,243,255,0.06);border:1px solid rgba(0,243,255,0.25);';
       grid.insertBefore(bar, grid.firstChild);
     }
     if (bar) {
+      let countdownBadge = '';
+      if (sp.status === 'encerrada') {
+        countdownBadge = '<span class="badge badge-crit">Sprint Encerrada</span>';
+      } else if (daysLeft === 1) {
+        countdownBadge = '<span class="badge badge-sei-miss">⏳ Falta 1 dia p/ fechar!</span>';
+      } else if (daysLeft === 0) {
+        countdownBadge = '<span class="badge badge-crit">🚨 Fecha hoje!</span>';
+      } else if (daysLeft !== null && daysLeft < 0) {
+        countdownBadge = `<span class="badge badge-crit">⚠️ Vencida há ${Math.abs(daysLeft)}d</span>`;
+      } else if (daysLeft !== null) {
+        countdownBadge = `<span class="badge badge-gmud">📅 ${daysLeft} dia(s) p/ fechar</span>`;
+      }
+
       bar.innerHTML = `
         <div>
-          <strong class="neon-cyan">⏱ Carga Horária Base da ${sp.name} (por recurso)</strong>
-          <div class="hint">Defina o total de horas da Sprint antes dos descontos individuais de BH/folgas (ex: 80h, 72h, 64h, 60h).</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong class="neon-cyan">📅 Período & Carga da ${sp.name}</strong>
+            ${countdownBadge}
+          </div>
+          <div class="hint">Defina data inicial, data final e carga base por recurso (ex: 80h, 72h, 60h).</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn-secondary btn-preset-h" data-h="80" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>80h (10d)</button>
-          <button type="button" class="btn-secondary btn-preset-h" data-h="72" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>72h (9d)</button>
-          <button type="button" class="btn-secondary btn-preset-h" data-h="60" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>60h (7.5d)</button>
-          <input type="number" id="inp-sprint-base-hours" step="1" min="8" max="200" value="${baseH}" class="input-dark" style="width:84px;font-weight:700;color:var(--cyan);" ${!isPM() ? 'disabled' : ''} />
-          <button type="button" id="btn-save-base-hours" class="btn-primary" style="padding:7px 12px;" ${!isPM() ? 'disabled' : ''}>Aplicar</button>
+          <label class="hint">Início:</label>
+          <input type="date" id="inp-sprint-start" value="${sp.startDate || ''}" class="input-dark" ${!isPM() ? 'disabled' : ''} />
+          <label class="hint">Fim:</label>
+          <input type="date" id="inp-sprint-end" value="${sp.endDate || ''}" class="input-dark" ${!isPM() ? 'disabled' : ''} />
+          <button type="button" class="btn-secondary btn-preset-h" data-h="80" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>80h</button>
+          <button type="button" class="btn-secondary btn-preset-h" data-h="72" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>72h</button>
+          <button type="button" class="btn-secondary btn-preset-h" data-h="60" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>60h</button>
+          <input type="number" id="inp-sprint-base-hours" step="1" min="8" max="200" value="${baseH}" class="input-dark" style="width:76px;font-weight:700;color:var(--cyan);" ${!isPM() ? 'disabled' : ''} />
+          <button type="button" id="btn-save-base-hours" class="btn-primary" style="padding:7px 12px;" ${!isPM() ? 'disabled' : ''}>Salvar</button>
+          <button type="button" id="btn-check-closing" class="btn-secondary" style="padding:7px 12px;" ${!isPM() ? 'disabled' : ''}>🔔 Checar Prazo</button>
         </div>
       `;
 
-      const applyBase = (val) => {
-        if (!isPM()) return toast('Apenas o PM pode alterar a carga horária da Sprint.', 'error');
-        const h = Math.max(8, parseFloat(val) || 80);
+      const applySprintSetup = (overrideHours = null) => {
+        if (!isPM()) return toast('Apenas o PM pode alterar datas e carga da Sprint.', 'error');
+        const stVal = bar.querySelector('#inp-sprint-start').value;
+        const enVal = bar.querySelector('#inp-sprint-end').value;
+        const hVal = overrideHours !== null ? overrideHours : bar.querySelector('#inp-sprint-base-hours').value;
+        const h = Math.max(8, parseFloat(hVal) || 80);
+
+        if (stVal && enVal && enVal < stVal) {
+          return toast('A data final não pode ser anterior à data inicial.', 'warn');
+        }
+
+        if (stVal) sp.startDate = stVal;
+        if (enVal) sp.endDate = enVal;
         sp.baseHours = h;
         sp.workDays = +(h / 8).toFixed(2);
+        state.sprintClosingAlerts = {};
         saveState();
         SoundFX.chime();
-        toast(`Capacidade base da ${sp.name} ajustada para ${h}h por recurso!`, 'success');
+        toast(`${sp.name} salva (${formatDateBr(sp.startDate)} a ${formatDateBr(sp.endDate)} • ${h}h)!`, 'success');
         renderAll();
+        checkSprintClosingAlert(false);
       };
 
       bar.querySelectorAll('.btn-preset-h').forEach(b => {
-        b.addEventListener('click', () => applyBase(b.dataset.h));
+        b.addEventListener('click', () => applySprintSetup(b.dataset.h));
       });
       bar.querySelector('#btn-save-base-hours').addEventListener('click', () => {
-        applyBase(bar.querySelector('#inp-sprint-base-hours').value);
+        applySprintSetup(null);
+      });
+      bar.querySelector('#btn-check-closing').addEventListener('click', () => {
+        checkSprintClosingAlert(true);
       });
     }
 
@@ -2016,6 +2162,7 @@
     const sp = getSprint();
     const cards = getSprintCards();
     const devs = getTechUsers();
+    const daysLeft = getDaysUntilEnd(sp.endDate);
 
     const statsList = devs.map(u => ({ u, st: getUserCapacityStats(u.id, sp.id) }));
     const capTotal = statsList.reduce((a, x) => a + x.st.capNet, 0);
@@ -2048,6 +2195,9 @@
     }).join('');
 
     const risks = [];
+    if (sp.status !== 'encerrada' && daysLeft !== null && daysLeft <= 1) {
+      risks.push(`<div class="radar-item danger"><strong>${sp.name}</strong> — ${daysLeft === 1 ? 'Falta 1 dia para encerrar' : daysLeft === 0 ? 'Encerra hoje' : `Prazo vencido há ${Math.abs(daysLeft)}d`} (${formatDateBr(sp.endDate)}).</div>`);
+    }
     cards.forEach(c => {
       const pct = Math.round((c.executed / Math.max(0.5, c.planned)) * 100);
       if (pct >= 75 && ['afazer', 'pronto_dev', 'em_dev'].includes(c.status)) {
@@ -2134,13 +2284,17 @@
     const sp = getSprint();
     const nextNum = state.sprints.length + 15;
     const nextName = `Sprint ${nextNum}`;
+    const startDate = prompt(`Data inicial da ${nextName} (AAAA-MM-DD):`, '2026-11-30');
+    if (!startDate) return;
+    const endDate = prompt(`Data final da ${nextName} (AAAA-MM-DD):`, '2026-12-11');
+    if (!endDate) return;
     const hrsStr = prompt(`Capacidade base por recurso na ${nextName} (em horas — ex: 80, 72, 60):`, '72');
     const baseH = Math.max(8, parseFloat(hrsStr) || 80);
 
     sp.status = 'encerrada';
     const nextId = 'sp_' + Date.now();
     state.sprints.push({
-      id: nextId, name: nextName, startDate: '2026-11-02', endDate: '2026-11-13',
+      id: nextId, name: nextName, startDate, endDate,
       workDays: +(baseH / 8).toFixed(2), baseHours: baseH, status: 'rascunho', bh: {}
     });
 
@@ -2164,8 +2318,8 @@
     saveState();
     SoundFX.celebrate();
     $('#modal-rollover').classList.add('hidden');
-    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas automaticamente para ${nextName} (${baseH}h/recurso).`);
-    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName} (${baseH}h).`, 'success');
+    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas para ${nextName} (${formatDateBr(startDate)} a ${formatDateBr(endDate)} • ${baseH}h).`);
+    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName}.`, 'success');
     renderAll();
   }
 
@@ -2244,7 +2398,7 @@
     const cards = getSprintCards();
     const plan = cards.reduce((a, c) => a + c.planned, 0);
     const exec = cards.reduce((a, c) => a + c.executed, 0);
-    const txt = `PORTAL OPERAÇÕES — ${sp.name}\nPlanejado: ${plan}h | Executado Demandas: ${exec}h | Demandas: ${cards.length}`;
+    const txt = `PORTAL OPERAÇÕES — ${sp.name} (${formatDateBr(sp.startDate)} a ${formatDateBr(sp.endDate)})\nPlanejado: ${plan}h | Executado Demandas: ${exec}h | Demandas: ${cards.length}`;
     navigator.clipboard.writeText(txt);
     SoundFX.chime();
     toast('Resumo executivo copiado para a área de transferência!', 'success');
