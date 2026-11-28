@@ -2,6 +2,22 @@
   const STORAGE_KEY = 'portal_operacoes_agile_v6';
   const SESSION_USER_KEY = 'portal_operacoes_session_uid';
 
+  // Conexão Oficial Firebase (mesmo banco do Planning Poker)
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAsBY2yYno5HMaFkmiDAZfKCTtLjZYikPA",
+    authDomain: "planningpoker-e2caa.firebaseapp.com",
+    databaseURL: "https://planningpoker-e2caa-default-rtdb.firebaseio.com",
+    projectId: "planningpoker-e2caa",
+    storageBucket: "planningpoker-e2caa.firebasestorage.app",
+    messagingSenderId: "153909141932",
+    appId: "1:153909141932:web:f6b042db4bbd48c9cf1a09",
+    measurementId: "G-YWFE7JBCZB"
+  };
+
+  let db = null;
+  let firebaseOnline = false;
+  let isApplyingRemote = false;
+
   const EXTRA_ROLES = ['REQ', 'DEV', 'QA', 'LT'];
 
   const ROUTINE_CATEGORIES = [
@@ -55,7 +71,7 @@
       emailTemplate: '',
       emailKey: '',
       emailEnabled: false,
-      firebaseJson: '',
+      firebaseJson: JSON.stringify(FIREBASE_CONFIG),
       wipLimit: 2,
       pmBypassSequence: false
     },
@@ -192,32 +208,169 @@
     notifications: []
   };
 
-  let state = loadState();
+  let state = normalizeState(loadLocalState());
   let currentUserId = sessionStorage.getItem(SESSION_USER_KEY) || null;
   let pendingTransition = null;
   let draggedCardId = null;
   let createTargetStatus = 'backlog';
   let activePdfBlobUrl = null;
 
-  function loadState() {
+  // Garante que arrays vazios vindos do Firebase não quebrem o sistema
+  function normalizeState(raw) {
+    const base = structuredClone(DEFAULT_STATE);
+    if (!raw || typeof raw !== 'object') return base;
+
+    const merged = {
+      ...base,
+      ...raw,
+      config: { ...base.config, ...(raw.config || {}) },
+      sprints: Array.isArray(raw.sprints) && raw.sprints.length ? raw.sprints.map(s => ({ ...s, bh: s.bh || {} })) : base.sprints,
+      workflow: Array.isArray(raw.workflow) && raw.workflow.length
+        ? raw.workflow.map(col => ({ ...col, roles: col.roles || ['PM'], from: col.from || [] }))
+        : base.workflow,
+      cards: Array.isArray(raw.cards)
+        ? raw.cards.map(c => ({
+            ...c,
+            workLogs: Array.isArray(c.workLogs) ? c.workLogs : [],
+            statusHistory: Array.isArray(c.statusHistory) ? c.statusHistory : [],
+            alertedLevels: Array.isArray(c.alertedLevels) ? c.alertedLevels : [],
+            homolEvidence: c.homolEvidence
+              ? (typeof c.homolEvidence === 'string'
+                  ? c.homolEvidence
+                  : { ...c.homolEvidence, files: Array.isArray(c.homolEvidence.files) ? c.homolEvidence.files : [] })
+              : null
+          }))
+        : base.cards,
+      timesheets: raw.timesheets || {},
+      dailyRoutines: raw.dailyRoutines || {},
+      notifications: Array.isArray(raw.notifications) ? raw.notifications : []
+    };
+
+    if (!merged.sprints.some(s => s.id === merged.activeSprintId)) {
+      merged.activeSprintId = merged.sprints[0].id;
+    }
+    return merged;
+  }
+
+  function loadLocalState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (!parsed.workflow) parsed.workflow = structuredClone(DEFAULT_WORKFLOW);
-        if (!parsed.dailyRoutines) parsed.dailyRoutines = {};
-        if (parsed.config && parsed.config.pmBypassSequence === undefined) parsed.config.pmBypassSequence = false;
-        return parsed;
-      }
+      if (saved) return JSON.parse(saved);
     } catch (e) {}
-    return structuredClone(DEFAULT_STATE);
+    return null;
   }
 
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
-      toast('Aviso: Limite de espaço local atingido (arquivo muito grande). Na Fase 2 com Firebase isso será ilimitado.', 'warn');
+      toast('Aviso: Limite local atingido; salvando direto na nuvem.', 'warn');
+    }
+
+    if (db && !isApplyingRemote) {
+      const cleanPayload = JSON.parse(JSON.stringify(state));
+      db.ref('agile_command_center/state').set(cleanPayload).catch(err => {
+        console.warn('Erro ao sincronizar com Firebase:', err);
+      });
+    }
+  }
+
+  function setSyncIndicator(online, text) {
+    const el = $('#sync-status');
+    const lbl = $('#sync-label');
+    if (el) el.classList.toggle('online', online);
+    if (lbl) lbl.textContent = text;
+  }
+
+  function initFirebaseSync() {
+    if (typeof firebase === 'undefined') {
+      setSyncIndicator(false, 'Modo Local (Sem SDK Firebase)');
+      return;
+    }
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.database();
+
+      // Monitora status da conexão
+      db.ref('.info/connected').on('value', (snap) => {
+        firebaseOnline = !!snap.val();
+        setSyncIndicator(firebaseOnline, firebaseOnline ? 'Online (Firebase)' : 'Reconectando...');
+      });
+
+      // Sincronização em tempo real do estado principal
+      const stateRef = db.ref('agile_command_center/state');
+      stateRef.on('value', (snap) => {
+        const remote = snap.val();
+        if (!remote) {
+          // Primeira carga: envia o estado atual para inicializar a nuvem
+          saveState();
+          return;
+        }
+        isApplyingRemote = true;
+        state = normalizeState(remote);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        renderAll();
+        isApplyingRemote = false;
+      });
+
+      // Caixa de entrada automática do Planning Poker -> Backlog
+      const inboxRef = db.ref('agile_command_center/poker_inbox');
+      inboxRef.on('child_added', (snap) => {
+        const item = snap.val();
+        const key = snap.key;
+        if (!item) return;
+
+        // Evita duplicar se já existir
+        const alreadyExists = state.cards.some(c => c.pokerInboxId === key);
+        if (!alreadyExists) {
+          const plannedH = parseFloat(item.planned) || (parseFloat(item.sp) ? parseFloat(item.sp) * 2 : 2);
+          const newCard = {
+            id: 'bk_pk_' + Date.now(),
+            pokerInboxId: key,
+            sprintId: 'BACKLOG',
+            storyId: item.storyId || 'STRY-POKER',
+            dmd: item.dmd || '',
+            title: item.title || 'Demanda importada do Planning Poker',
+            assigneeId: 'UNASSIGNED',
+            sp: parseFloat(item.sp) || 0,
+            originalPlanned: plannedH,
+            planned: plannedH,
+            executed: 0,
+            rolloverPlanned: 0,
+            status: 'backlog',
+            sei: item.sei || '',
+            gmud: '',
+            homolEvidence: null,
+            source: 'Planning Poker',
+            reqPdf: item.reqPdf || {
+              name: item.pdfName || 'Requisitos_PlanningPoker.pdf',
+              source: 'Planning Poker',
+              uploadedBy: item.uploadedBy || 'Importado do Planning Poker',
+              uploadedAt: formatNowBr(),
+              url: item.pdfUrl || ''
+            },
+            createdAt: Date.now(),
+            startedAt: null,
+            completedAt: null,
+            workLogs: [],
+            statusHistory: [{ date: formatNowBr(), from: 'Planning Poker', to: 'Backlog', by: 'Integração Automática' }],
+            alertedLevels: [],
+            blockType: '',
+            blockReason: '',
+            prevStatus: ''
+          };
+          state.cards.unshift(newCard);
+          saveState();
+          SoundFX.chime();
+          toast(`🃏 Nova demanda recebida do Planning Poker no Backlog: ${newCard.storyId}!`, 'success');
+          renderAll();
+        }
+        // Limpa da caixa de entrada após importar
+        inboxRef.child(key).remove().catch(() => {});
+      });
+    } catch (err) {
+      console.error('Erro Firebase:', err);
+      setSyncIndicator(false, 'Erro de Conexão (Local)');
     }
   }
 
@@ -257,7 +410,7 @@
       if (file) {
         const reader = new FileReader();
         reader.onload = () => {
-          const isSmall = file.size <= 1.5 * 1024 * 1024;
+          const isSmall = file.size <= 2.5 * 1024 * 1024;
           resolve({
             name: file.name,
             source: `Anexo ${getUser().role}`,
@@ -289,7 +442,7 @@
     return Promise.all(files.map(file => new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => {
-        const isSmall = file.size <= 1.5 * 1024 * 1024;
+        const isSmall = file.size <= 2.0 * 1024 * 1024;
         resolve({
           name: file.name,
           type: file.type || 'application/octet-stream',
@@ -301,7 +454,6 @@
     })));
   }
 
-  /* ================= LEITOR DE PDF INTEGRADO + DOWNLOAD ================= */
   function dataUrlToBlobUrl(dataUrl) {
     const parts = dataUrl.split(',');
     const mime = parts[0].match(/:(.*?);/)?.[1] || 'application/pdf';
@@ -323,7 +475,7 @@
 
   function downloadPdf(pdfObj) {
     if (!pdfObj || !pdfObj.url) {
-      return toast('Este card é de demonstração e ainda não tem um PDF real anexado. Use "Escolher arquivo" abaixo para subir um PDF e testar o download.', 'warn');
+      return toast('Este card é de demonstração e ainda não tem um PDF real anexado. Use "Escolher arquivo" abaixo para subir um PDF.', 'warn');
     }
     const url = getPlayablePdfUrl(pdfObj);
     const a = document.createElement('a');
@@ -353,7 +505,7 @@
       : `<div style="padding:36px 20px;text-align:center;background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.35);border-radius:10px;">
            <strong class="neon-amber" style="font-size:15px;">📄 Arquivo de Demonstração (Sem PDF real anexado ainda)</strong>
            <p class="hint" style="margin-top:8px;max-width:460px;margin-inline:auto;">
-             Este card veio pré-carregado apenas para teste visual. Feche esta janela, clique em <strong>Escolher arquivo</strong> na seção "Anexar ou atualizar PDF de Requisitos" e clique em <strong>Anexar PDF</strong> para visualizar e baixar um PDF real aqui na tela.
+             Feche esta janela, clique em <strong>Escolher arquivo</strong> na seção "Anexar ou atualizar PDF de Requisitos" e clique em <strong>Anexar PDF</strong> para visualizar e baixar um PDF real aqui na tela.
            </p>
          </div>`;
 
@@ -507,6 +659,7 @@
     setupLoginUI();
     bindEvents();
     renderAll();
+    initFirebaseSync();
   }
 
   function bindEvents() {
