@@ -1,5 +1,6 @@
 (() => {
-  const STORAGE_KEY = 'portal_operacoes_agile_v5';
+  const STORAGE_KEY = 'portal_operacoes_agile_v6';
+  const SESSION_USER_KEY = 'portal_operacoes_session_uid';
 
   const EXTRA_ROLES = ['REQ', 'DEV', 'QA', 'LT'];
 
@@ -14,7 +15,7 @@
   const GATE_OPTIONS = [
     { id: 'none',   label: 'Sem trava extra' },
     { id: 'assign', label: 'PDF Requisitos + Alocação Inteligente' },
-    { id: 'homol',  label: 'Exigir Evidência de Homologação' },
+    { id: 'homol',  label: 'Exigir Evidência de Homologação (Fotos/Vídeos/Notas)' },
     { id: 'gmud',   label: 'Exigir Número da GMUD' },
     { id: 'block',  label: 'Exigir Motivo de Bloqueio' },
     { id: 'cancel', label: 'Exigir Motivo de Cancelamento' }
@@ -35,8 +36,18 @@
     { id: 'cancelado',      label: 'Cancelado',          roles: ['PM'],                from: ['ANY'],                     gate: 'cancel' }
   ];
 
+  // Credenciais individuais (mesmas do Planning Poker)
+  const AUTH_USERS = [
+    { id: 'pm_abner',      name: 'Abner Maciel',        menuLabel: 'Facilitador / GP (Abner)',     role: 'PM',     perms: ['PM', 'LT', 'REQ', 'DEV', 'QA'], pass: 'A4dmti7894@', email: 'abner@prodesp.sp.gov.br' },
+    { id: 'lt_susana',     name: 'Susana Maria',        menuLabel: 'Líder Técnica — Susana Maria', role: 'LT',     perms: ['LT'],                           pass: 'A4dmti7894@', email: 'susana@prodesp.sp.gov.br' },
+    { id: 'req_qa',        name: 'Analista Req / QA',   menuLabel: 'Analista de Requisitos / QA',  role: 'REQ/QA', perms: ['REQ', 'QA'],                    pass: 'Reqqa2026@',  email: 'diego@prodesp.sp.gov.br' },
+    { id: 'dev_gabriel',   name: 'Gabriel Ramos',       menuLabel: 'Dev — Gabriel Ramos',          role: 'DEV',    perms: ['DEV'],                          pass: 'GAb17894',    email: 'gabriel@prodesp.sp.gov.br' },
+    { id: 'dev_guilherme', name: 'Guilherme Eubank',    menuLabel: 'Dev — Guilherme Eubank',       role: 'DEV',    perms: ['DEV'],                          pass: 'GUi27894',    email: 'guilherme@prodesp.sp.gov.br' },
+    { id: 'dev_paulo',     name: 'Paulo Bernardino',    menuLabel: 'Dev — Paulo Bernardino',       role: 'DEV',    perms: ['DEV'],                          pass: 'PAu37894',    email: 'paulo@prodesp.sp.gov.br' },
+    { id: 'dev_alan',      name: 'Alan Raposo',         menuLabel: 'Dev — Alan Raposo',            role: 'DEV',    perms: ['DEV'],                          pass: 'ALa47894',    email: 'alan@prodesp.sp.gov.br' }
+  ];
+
   const DEFAULT_STATE = {
-    activeUserId: 'pm_abner',
     activeSprintId: 'sp15',
     config: {
       teamsUrl: '',
@@ -50,16 +61,6 @@
       pmBypassSequence: false
     },
     workflow: structuredClone(DEFAULT_WORKFLOW),
-    users: [
-      { id: 'pm_abner',      name: 'Abner Maciel',        role: 'PM',  email: 'abner@prodesp.sp.gov.br' },
-      { id: 'req_analista',  name: 'Analista Requisitos', role: 'REQ', email: 'req@prodesp.sp.gov.br' },
-      { id: 'lt_susana',     name: 'Susana Maria',        role: 'LT',  email: 'susana@prodesp.sp.gov.br' },
-      { id: 'dev_alan',      name: 'Alan Raposo',         role: 'DEV', email: 'alan@prodesp.sp.gov.br' },
-      { id: 'dev_guilherme', name: 'Guilherme Camargo',   role: 'DEV', email: 'guilherme@prodesp.sp.gov.br' },
-      { id: 'dev_gabriel',   name: 'Gabriel Ramos',       role: 'DEV', email: 'gabriel@prodesp.sp.gov.br' },
-      { id: 'dev_paulo',     name: 'Paulo Bernardino',    role: 'DEV', email: 'paulo@prodesp.sp.gov.br' },
-      { id: 'qa_diego',      name: 'Diego Fernandes',     role: 'QA',  email: 'diego@prodesp.sp.gov.br' }
-    ],
     sprints: [
       {
         id: 'sp15',
@@ -68,7 +69,7 @@
         endDate: '2026-10-30',
         workDays: 10,
         status: 'liberada',
-        bh: { dev_alan: 1, dev_guilherme: 0, dev_gabriel: 0.5, dev_paulo: 0, qa_diego: 0 }
+        bh: { dev_alan: 1, dev_guilherme: 0, dev_gabriel: 0.5, dev_paulo: 0, req_qa: 0 }
       }
     ],
     cards: [
@@ -76,7 +77,7 @@
         id: 'bk_1', sprintId: 'BACKLOG', storyId: 'STRY0042100', dmd: 'DMND0003401',
         title: 'Integração PIX — Taxa de Transferência Veicular', assigneeId: 'UNASSIGNED',
         sp: 20, originalPlanned: 40, planned: 40, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '',
-        gmud: '', homolEvidence: '', source: 'Planning Poker',
+        gmud: '', homolEvidence: null, source: 'Planning Poker',
         reqPdf: { name: 'Requisitos_STRY0042100_PIX.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: '' },
         createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
         workLogs: [], statusHistory: [{ date: '18/10/2026 14:20', from: 'Planning Poker', to: 'Backlog', by: 'Sistema (Poker)' }],
@@ -86,7 +87,7 @@
         id: 'bk_2', sprintId: 'BACKLOG', storyId: 'STRY0042155', dmd: 'DMND0003418',
         title: 'Validação Biométrica — Renovação Simplificada CNH', assigneeId: 'UNASSIGNED',
         sp: 5, originalPlanned: 10, planned: 10, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '140.00491022/2026-11',
-        gmud: '', homolEvidence: '', source: 'Planning Poker',
+        gmud: '', homolEvidence: null, source: 'Planning Poker',
         reqPdf: { name: 'Requisitos_STRY0042155_Biometria.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: '' },
         createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
         workLogs: [], statusHistory: [{ date: '18/10/2026 15:05', from: 'Planning Poker', to: 'Backlog', by: 'Sistema (Poker)' }],
@@ -96,7 +97,7 @@
         id: 'c0', sprintId: 'sp15', storyId: 'STRY0042199', dmd: 'DMND0003499',
         title: 'Novo Fluxo de Transferência Digital (Manual — Sem PDF)', assigneeId: 'UNASSIGNED',
         sp: 20, originalPlanned: 40, planned: 40, executed: 0, rolloverPlanned: 0, status: 'afazer', sei: '140.00492000/2026-55',
-        gmud: '', homolEvidence: '', source: 'Manual',
+        gmud: '', homolEvidence: null, source: 'Manual',
         reqPdf: null,
         createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
         workLogs: [], statusHistory: [{ date: '19/10/2026 09:00', from: 'Backlog', to: 'A Fazer', by: 'Abner Maciel (PM)' }],
@@ -106,7 +107,7 @@
         id: 'c1', sprintId: 'sp15', storyId: 'STRY0029533', dmd: 'PRJ0032398',
         title: 'FAST TRACK - Ajuste novo formato CNPJ-A', assigneeId: 'dev_alan',
         sp: 20, originalPlanned: 40, planned: 40, executed: 34, rolloverPlanned: 0, status: 'em_dev', sei: '140.00290227/2026-99',
-        gmud: '', homolEvidence: '', source: 'Planning Poker',
+        gmud: '', homolEvidence: null, source: 'Planning Poker',
         reqPdf: { name: 'Requisitos_CNPJA_v2.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '15/10/2026', url: '' },
         createdAt: Date.now() - 5 * 86400000, startedAt: '19/10/2026 09:30', completedAt: null,
         workLogs: [
@@ -126,21 +127,21 @@
         id: 'c2', sprintId: 'sp15', storyId: 'STRY0032554', dmd: 'DMND0003175',
         title: 'V2 ATPV-e — Adequação Seguradoras', assigneeId: 'dev_guilherme',
         sp: 13, originalPlanned: 26, planned: 26, executed: 12, rolloverPlanned: 0, status: 'pronto_dev', sei: '140.00338608/2026-66',
-        gmud: '', homolEvidence: '', source: 'Manual',
-        reqPdf: { name: 'Especificacao_ATPVe_Seguradoras.pdf', source: 'Anexo REQ', uploadedBy: 'Analista Requisitos', uploadedAt: '19/10/2026', url: '' },
+        gmud: '', homolEvidence: null, source: 'Manual',
+        reqPdf: { name: 'Especificacao_ATPVe_Seguradoras.pdf', source: 'Anexo REQ/QA', uploadedBy: 'Analista Req / QA', uploadedAt: '19/10/2026', url: '' },
         createdAt: Date.now() - 2 * 86400000, startedAt: null, completedAt: null,
         workLogs: [
-          { date: '2026-10-20', userId: 'dev_guilherme', userName: 'Guilherme Camargo', sprintName: 'Sprint 15', hours: 6 },
-          { date: '2026-10-21', userId: 'dev_guilherme', userName: 'Guilherme Camargo', sprintName: 'Sprint 15', hours: 6 }
+          { date: '2026-10-20', userId: 'dev_guilherme', userName: 'Guilherme Eubank', sprintName: 'Sprint 15', hours: 6 },
+          { date: '2026-10-21', userId: 'dev_guilherme', userName: 'Guilherme Eubank', sprintName: 'Sprint 15', hours: 6 }
         ],
-        statusHistory: [{ date: '19/10/2026 10:15', from: 'A Fazer', to: 'Pronto p/ Dev', by: 'Analista Requisitos (REQ)' }],
+        statusHistory: [{ date: '19/10/2026 10:15', from: 'A Fazer', to: 'Pronto p/ Dev', by: 'Analista Req / QA (REQ/QA)' }],
         alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c3', sprintId: 'sp15', storyId: 'STRY0041021', dmd: 'DMND0001467',
         title: 'Exame Teórico — Cursos Especializados', assigneeId: 'dev_gabriel',
         sp: 8, originalPlanned: 16, planned: 16, executed: 10, rolloverPlanned: 0, status: 'pronto_homol', sei: '',
-        gmud: '', homolEvidence: '', source: 'Planning Poker',
+        gmud: '', homolEvidence: null, source: 'Planning Poker',
         reqPdf: { name: 'Requisitos_Exame_Teorico.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '17/10/2026', url: '' },
         createdAt: Date.now() - 3 * 86400000, startedAt: '19/10/2026 10:00', completedAt: null,
         workLogs: [
@@ -154,8 +155,10 @@
         id: 'c4', sprintId: 'sp15', storyId: 'RITM0011403', dmd: 'SUSTENTAÇÃO',
         title: 'Correção Certidão de Pontos CNH + CETRAN', assigneeId: 'dev_paulo',
         sp: 5, originalPlanned: 10, planned: 10, executed: 8, rolloverPlanned: 0, status: 'em_homol', sei: '140.00454155/2026-14',
-        gmud: 'CRQ000000755608', homolEvidence: 'Aceite registrado em vídeo', source: 'Manual',
-        reqPdf: { name: 'Requisitos_CETRAN_Pontos.pdf', source: 'Anexo REQ', uploadedBy: 'Analista Requisitos', uploadedAt: '18/10/2026', url: '' },
+        gmud: 'CRQ000000755608',
+        homolEvidence: { note: 'Aceite funcional validado com a área de negócio.', link: '', files: [], by: 'Susana Maria (LT)', date: '20/10/2026 16:10' },
+        source: 'Manual',
+        reqPdf: { name: 'Requisitos_CETRAN_Pontos.pdf', source: 'Anexo REQ/QA', uploadedBy: 'Analista Req / QA', uploadedAt: '18/10/2026', url: '' },
         createdAt: Date.now() - 2 * 86400000, startedAt: '19/10/2026 08:30', completedAt: null,
         workLogs: [
           { date: '2026-10-19', userId: 'dev_paulo', userName: 'Paulo Bernardino', sprintName: 'Sprint 15', hours: 4 },
@@ -166,12 +169,12 @@
       },
       {
         id: 'c5', sprintId: 'sp15', storyId: 'STRY0036049', dmd: 'DMND0001811',
-        title: 'PUC Renúncia — Integração API SIM', assigneeId: 'qa_diego',
+        title: 'PUC Renúncia — Integração API SIM', assigneeId: 'req_qa',
         sp: 5, originalPlanned: 10, planned: 10, executed: 4, rolloverPlanned: 0, status: 'bloqueado', sei: '140.00206613/2026-19',
-        gmud: '', homolEvidence: '', source: 'Planning Poker',
+        gmud: '', homolEvidence: null, source: 'Planning Poker',
         reqPdf: { name: 'Requisitos_PUC_Renuncia.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '16/10/2026', url: '' },
         createdAt: Date.now() - 5 * 86400000, startedAt: '19/10/2026 11:00', completedAt: null,
-        workLogs: [{ date: '2026-10-19', userId: 'qa_diego', userName: 'Diego Fernandes', sprintName: 'Sprint 15', hours: 4 }],
+        workLogs: [{ date: '2026-10-19', userId: 'req_qa', userName: 'Analista Req / QA', sprintName: 'Sprint 15', hours: 4 }],
         statusHistory: [{ date: '20/10/2026 14:00', from: 'Em Teste', to: 'Bloqueado', by: 'Abner Maciel (PM)' }],
         alertedLevels: [], blockType: 'EXTERNO', blockReason: 'Aguardando entrega API SIM #252389', prevStatus: 'em_teste'
       }
@@ -191,6 +194,7 @@
   };
 
   let state = loadState();
+  let currentUserId = sessionStorage.getItem(SESSION_USER_KEY) || null;
   let pendingTransition = null;
   let draggedCardId = null;
   let createTargetStatus = 'backlog';
@@ -213,7 +217,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
-      toast('Aviso: Limite de espaço local atingido (PDF muito grande). Na Fase 2 com Firebase isso será ilimitado.', 'warn');
+      toast('Aviso: Limite de espaço local atingido (arquivo muito grande). Na Fase 2 com Firebase isso será ilimitado.', 'warn');
     }
   }
 
@@ -221,11 +225,16 @@
   const $$ = (sel) => document.querySelectorAll(sel);
   const getWorkflow = () => state.workflow;
   const getCol = (id) => getWorkflow().find(c => c.id === id);
-  const getUser = (id) => state.users.find(u => u.id === (id || state.activeUserId));
+  const getUser = (id) => AUTH_USERS.find(u => u.id === (id || currentUserId)) || AUTH_USERS[0];
+  const hasAnyRole = (allowedList) => {
+    const u = getUser();
+    if (!u) return false;
+    return allowedList.some(r => u.perms.includes(r));
+  };
   const isPM = () => getUser().role === 'PM';
-  const canEditPdf = () => ['PM', 'REQ'].includes(getUser().role);
+  const canEditPdf = () => hasAnyRole(['PM', 'REQ']);
   const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
-  const getTechUsers = () => state.users.filter(u => ['DEV', 'QA'].includes(u.role));
+  const getTechUsers = () => AUTH_USERS.filter(u => u.perms.includes('DEV') || u.perms.includes('QA')).filter(u => u.role !== 'PM');
   const getBacklogCards = () => state.cards.filter(c => c.status === 'backlog');
   const getSprintCards = (sid) => state.cards.filter(c => c.sprintId === (sid || state.activeSprintId) && c.status !== 'backlog');
 
@@ -248,7 +257,7 @@
       if (file) {
         const reader = new FileReader();
         reader.onload = () => {
-          const isSmall = file.size <= 1.2 * 1024 * 1024; // até 1.2MB salva completo no modo local
+          const isSmall = file.size <= 1.2 * 1024 * 1024;
           resolve({
             name: file.name,
             source: `Anexo ${getUser().role}`,
@@ -275,12 +284,29 @@
     });
   }
 
+  function readMediaFiles(fileInput) {
+    const files = Array.from(fileInput?.files || []);
+    return Promise.all(files.map(file => new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const isSmall = file.size <= 1.5 * 1024 * 1024;
+        resolve({
+          name: file.name,
+          type: file.type || 'application/octet-stream',
+          sizeKb: Math.round(file.size / 1024),
+          dataUrl: isSmall ? reader.result : ''
+        });
+      };
+      reader.readAsDataURL(file);
+    })));
+  }
+
   function openPdfViewer(pdfObj) {
     if (!pdfObj) return;
     if (pdfObj.url) {
       window.open(pdfObj.url, '_blank');
     } else {
-      toast(`📄 ${pdfObj.name} (${pdfObj.source}) — Arquivo registrado. No modo nuvem (Firebase) o download direto ficará disponível para todo o time.`, 'info');
+      toast(`📄 ${pdfObj.name} (${pdfObj.source}) — Arquivo registrado.`, 'info');
     }
   }
 
@@ -356,8 +382,58 @@
     }
   }
 
+  /* ================= LOGIN INDIVIDUAL ================= */
+  function setupLoginUI() {
+    const sel = $('#login-user-select');
+    sel.innerHTML = AUTH_USERS.map(u => `<option value="${u.id}">${u.menuLabel}</option>`).join('');
+
+    if (currentUserId && AUTH_USERS.some(u => u.id === currentUserId)) {
+      $('#login-overlay').classList.add('hidden');
+    } else {
+      $('#login-overlay').classList.remove('hidden');
+    }
+
+    $('#login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const uid = $('#login-user-select').value;
+      const pass = $('#login-password').value;
+      const user = AUTH_USERS.find(u => u.id === uid);
+
+      if (!user || user.pass !== pass) {
+        SoundFX.denied();
+        $('#login-error').classList.remove('hidden');
+        return;
+      }
+
+      currentUserId = user.id;
+      sessionStorage.setItem(SESSION_USER_KEY, user.id);
+      $('#login-password').value = '';
+      $('#login-error').classList.add('hidden');
+      $('#login-overlay').classList.add('hidden');
+      SoundFX.chime();
+      switchToTab('board');
+      renderAll();
+      toast(`Bem-vindo(a), ${user.name} (${user.role})!`, 'success');
+    });
+
+    $('#btn-logout').addEventListener('click', () => {
+      currentUserId = null;
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      $('#login-password').value = '';
+      $('#login-error').classList.add('hidden');
+      $('#login-overlay').classList.remove('hidden');
+      SoundFX.drop();
+    });
+  }
+
+  function switchToTab(tabName) {
+    $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+    $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
+  }
+
   function init() {
     $('#timesheet-date').value = new Date().toISOString().slice(0, 10);
+    setupLoginUI();
     bindEvents();
     renderAll();
   }
@@ -365,18 +441,9 @@
   function bindEvents() {
     $$('.nav-item').forEach(btn => {
       btn.addEventListener('click', () => {
-        $$('.nav-item').forEach(b => b.classList.remove('active'));
-        $$('.tab-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        $(`#tab-${btn.dataset.tab}`).classList.add('active');
+        if (btn.classList.contains('hidden')) return;
+        switchToTab(btn.dataset.tab);
       });
-    });
-
-    $('#active-user-select').addEventListener('change', (e) => {
-      state.activeUserId = e.target.value;
-      saveState();
-      renderAll();
-      toast(`Perfil alterado para ${getUser().name} (${getUser().role})`);
     });
 
     $('#sprint-selector').addEventListener('change', (e) => {
@@ -411,7 +478,7 @@
 
     $('#form-card').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!isPM() && !['LT', 'REQ'].includes(getUser().role)) {
+      if (!hasAnyRole(['PM', 'LT', 'REQ'])) {
         return toast('Acesso restrito para criar/editar demandas.', 'error');
       }
       const editId = $('#card-edit-id').value;
@@ -443,7 +510,7 @@
           executed: 0,
           rolloverPlanned: 0,
           status: isBacklog ? 'backlog' : 'afazer',
-          homolEvidence: '',
+          homolEvidence: null,
           source: 'Manual',
           reqPdf: newPdf,
           createdAt: Date.now(),
@@ -457,7 +524,7 @@
           prevStatus: ''
         };
         state.cards.push(newCard);
-        const owner = getUser(data.assigneeId);
+        const owner = AUTH_USERS.find(u => u.id === data.assigneeId);
         notify(
           isBacklog ? 'Nova Demanda no Backlog' : 'Nova Demanda na Sprint',
           `${newCard.storyId} — ${newCard.title} (${newCard.planned}h)${owner ? ' • ' + owner.name : ''}.`
@@ -475,7 +542,6 @@
       if (!pendingTransition) return;
       const { card, targetCol, gateType } = pendingTransition;
 
-      // Portão de PDF de Requisitos antes da Alocação
       if (gateType === 'req_pdf') {
         const uploaded = await readPdfInput($('#gate-pdf-file'), $('#gate-pdf-link'));
         if (!uploaded) {
@@ -487,7 +553,6 @@
         SoundFX.chime();
         $('#modal-gate').classList.add('hidden');
         toast(`PDF "${uploaded.name}" anexado! Agora selecione o recurso.`, 'success');
-        // Prossegue automaticamente para a Alocação Inteligente
         openSmartAllocationGate(card, targetCol);
         return;
       }
@@ -511,8 +576,22 @@
             );
           }
         }
-      } else if (gateType === 'homol' && $('#gate-homol-input')) {
-        card.homolEvidence = $('#gate-homol-input').value.trim();
+      } else if (gateType === 'homol') {
+        const note = ($('#gate-homol-note')?.value || '').trim();
+        const link = ($('#gate-homol-link')?.value || '').trim();
+        const files = await readMediaFiles($('#gate-homol-files'));
+
+        if (!note && !link && !files.length) {
+          SoundFX.denied();
+          return toast('Envie ao menos uma foto/vídeo, preencha as observações ou informe um link de evidência.', 'error');
+        }
+        card.homolEvidence = {
+          note,
+          link,
+          files,
+          by: `${getUser().name} (${getUser().role})`,
+          date: formatNowBr()
+        };
       } else if (gateType === 'gmud' && $('#gate-gmud-input')) {
         card.gmud = $('#gate-gmud-input').value.trim();
       } else if (gateType === 'block') {
@@ -625,14 +704,19 @@
     const user = getUser();
     const sp = getSprint();
 
-    $('#active-user-select').innerHTML = state.users
-      .map(u => `<option value="${u.id}" ${u.id === user.id ? 'selected' : ''}>${u.name} (${u.role})</option>`).join('');
+    if ($('#active-user-name')) $('#active-user-name').textContent = user.name;
     $('#active-role-badge').textContent = user.role === 'PM' ? 'PERFIL: PM (ACESSO TOTAL)' : `PERFIL: ${user.role}`;
 
     $$('[data-roles]').forEach(el => {
       const allowed = el.dataset.roles.split(',');
-      el.classList.toggle('hidden', !allowed.includes(user.role));
+      el.classList.toggle('hidden', !hasAnyRole(allowed));
     });
+
+    // Se o usuário estiver numa aba restrita (ex: Dashboard ou Capacity sem ser PM/LT), volta para o Board
+    const activeBtn = $('.nav-item.active');
+    if (activeBtn && activeBtn.classList.contains('hidden')) {
+      switchToTab('board');
+    }
 
     if ($('#config-locked-banner')) {
       $('#config-locked-banner').classList.toggle('hidden', isPM());
@@ -661,7 +745,7 @@
     const card = state.cards.find(c => c.id === cardId);
     if (!card) return;
 
-    const owner = getUser(card.assigneeId);
+    const owner = AUTH_USERS.find(u => u.id === card.assigneeId);
     const estOriginal = card.originalPlanned || (card.planned + (card.rolloverPlanned || 0));
     const diff = +(estOriginal - card.executed).toFixed(1);
     const logs = (card.workLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -677,9 +761,7 @@
            </div>
            <button type="button" id="dossier-open-pdf" class="btn-secondary">Abrir / Baixar PDF</button>
          </div>`
-      : `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-           <span class="neon-amber">⚠️ PDF de Requisitos ainda não anexado. Obrigatório antes de "Pronto p/ Dev".</span>
-         </div>`;
+      : `<span class="neon-amber">⚠️ PDF de Requisitos ainda não anexado. Obrigatório antes de "Pronto p/ Dev".</span>`;
 
     const attachPdfBlock = canEditPdf()
       ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
@@ -691,6 +773,43 @@
            </div>
          </div>`
       : '';
+
+    // Bloco de Evidências de Homologação (Fotos, Vídeos e Notas)
+    let homolHtml = '<p class="hint">Nenhuma evidência de homologação registrada ainda.</p>';
+    if (card.homolEvidence) {
+      if (typeof card.homolEvidence === 'string') {
+        homolHtml = `<div>${card.homolEvidence}</div>`;
+      } else {
+        const ev = card.homolEvidence;
+        const filesHtml = (ev.files || []).length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
+              ${ev.files.map(f => {
+                if (f.type.startsWith('image/') && f.dataUrl) {
+                  return `<a href="${f.dataUrl}" target="_blank" style="text-decoration:none;">
+                    <img src="${f.dataUrl}" alt="${f.name}" style="width:110px;height:75px;object-fit:cover;border-radius:6px;border:1px solid var(--cyan);" />
+                    <div class="hint" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📷 ${f.name}</div>
+                  </a>`;
+                }
+                if (f.type.startsWith('video/') && f.dataUrl) {
+                  return `<div>
+                    <video src="${f.dataUrl}" controls style="width:160px;height:95px;border-radius:6px;border:1px solid var(--purple);"></video>
+                    <div class="hint" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎬 ${f.name}</div>
+                  </div>`;
+                }
+                return `<span class="badge badge-gmud">📎 ${f.name} (${f.sizeKb}KB)</span>`;
+              }).join('')}
+            </div>`
+          : '';
+        homolHtml = `
+          <div>
+            ${ev.note ? `<div style="margin-bottom:6px;"><strong>Observações:</strong> ${ev.note}</div>` : ''}
+            ${ev.link ? `<div style="margin-bottom:6px;"><a href="${ev.link}" target="_blank" class="neon-cyan">🔗 Abrir link da evidência</a></div>` : ''}
+            <div class="hint">Registrado por ${ev.by || '—'} em ${ev.date || '—'}</div>
+            ${filesHtml}
+          </div>
+        `;
+      }
+    }
 
     $('#dossier-body').innerHTML = `
       <div style="margin-bottom:14px;">
@@ -725,6 +844,11 @@
         <h3 style="margin-bottom:8px;">📄 Documento de Requisitos (PDF)</h3>
         ${pdfBlock}
         ${attachPdfBlock}
+      </div>
+
+      <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
+        <h3 style="margin-bottom:8px;">📸 Evidências de Homologação (Fotos, Vídeos & Notas)</h3>
+        ${homolHtml}
       </div>
 
       <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
@@ -949,7 +1073,7 @@
       row.querySelector('.bk-dossier').addEventListener('click', () => openDossierModal(item.id));
       row.querySelector('.bk-alloc').addEventListener('click', () => {
         const afazerCol = getCol('afazer');
-        if (!isPM() && !afazerCol.roles.includes(getUser().role)) {
+        if (!isPM() && !hasAnyRole(afazerCol.roles)) {
           SoundFX.denied();
           return toast(`Regra do Workflow: Apenas [${formatOwnerLabel(afazerCol.roles)}] pode mover do Backlog para A Fazer.`, 'error');
         }
@@ -1021,7 +1145,7 @@
       colCards.forEach(card => {
         const pct = Math.min(100, Math.round((card.executed / Math.max(0.5, card.planned)) * 100));
         const ageDays = Math.max(1, Math.floor((Date.now() - card.createdAt) / 86400000));
-        const owner = getUser(card.assigneeId);
+        const owner = AUTH_USERS.find(u => u.id === card.assigneeId);
         const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
         const fillClass = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : '';
         const prevColLabel = card.prevStatus ? getCol(card.prevStatus)?.label : '';
@@ -1034,7 +1158,7 @@
           <div class="card-top">
             <span class="card-id">${card.storyId}</span>
             <div style="display:flex;gap:4px;align-items:center;">
-              <button class="btn-dossier-card" title="Abrir Dossiê, Datas, Horas e PDF" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:#00f3ff;border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
+              <button class="btn-dossier-card" title="Abrir Dossiê, Datas, Horas e Evidências" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:#00f3ff;border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
               <span class="card-age">${ageDays}d</span>
             </div>
           </div>
@@ -1042,6 +1166,7 @@
           <div class="card-badges">
             ${card.source === 'Planning Poker' ? '<span class="badge badge-ext-block">🃏 Poker</span>' : ''}
             ${card.reqPdf ? '<span class="badge badge-gmud">📄 PDF OK</span>' : '<span class="badge badge-crit">⚠️ Sem PDF</span>'}
+            ${card.homolEvidence ? '<span class="badge badge-gmud">📸 Evidência OK</span>' : ''}
             ${card.rolloverPlanned > 0 ? `<span class="badge badge-sei-miss">↪ Transb: ${card.rolloverPlanned}h</span>` : ''}
             ${!card.sei ? '<span class="badge badge-sei-miss">Pendente SEI</span>' : ''}
             ${card.gmud ? `<span class="badge badge-gmud">${card.gmud}</span>` : ''}
@@ -1071,7 +1196,7 @@
           cardEl.classList.remove('dragging');
         });
         cardEl.addEventListener('dblclick', () => {
-          if (isPM() || ['LT', 'REQ'].includes(getUser().role)) openCardModal(card);
+          if (hasAnyRole(['PM', 'LT', 'REQ'])) openCardModal(card);
         });
 
         const dossierBtn = cardEl.querySelector('.btn-dossier-card');
@@ -1106,18 +1231,17 @@
     toast(msg, type);
   }
 
-  /* ================= PORTÃO DE PDF DE REQUISITOS (OBRIGATÓRIO) ================= */
   function openReqPdfGate(card, targetColId) {
     if (!canEditPdf()) {
       return denyMove(
         card.id,
-        'Trava de Requisitos: Esta demanda ainda não tem o PDF de requisitos. Peça ao Analista de Requisitos (REQ) ou PM para anexar o PDF antes de mover.',
+        'Trava de Requisitos: Esta demanda ainda não tem o PDF de requisitos. Peça ao Analista de Requisitos / QA ou PM para anexar o PDF.',
         'error'
       );
     }
     pendingTransition = { card, targetCol: targetColId, gateType: 'req_pdf' };
     $('#gate-title').textContent = `📄 PDF de Requisitos Obrigatório — ${card.storyId}`;
-    $('#gate-desc').textContent = 'Demandas criadas manualmente exigem o PDF de requisitos anexado pelo Analista de Requisitos (ou PM) antes de irem para Pronto p/ Dev.';
+    $('#gate-desc').textContent = 'Demandas criadas manualmente exigem o PDF de requisitos anexado antes de irem para Pronto p/ Dev.';
     $('#gate-fields').innerHTML = `
       <div class="form-group">
         <label>Enviar arquivo PDF do computador:</label>
@@ -1131,7 +1255,6 @@
     $('#modal-gate').classList.remove('hidden');
   }
 
-  /* ================= PORTÃO DE ALOCAÇÃO INTELIGENTE ================= */
   function openSmartAllocationGate(card, targetColId) {
     pendingTransition = { card, targetCol: targetColId, gateType: 'assign' };
     const sp = getSprint();
@@ -1217,9 +1340,8 @@
     const card = state.cards.find(c => c.id === cardId);
     if (!card || card.status === targetColId) return;
 
-    const user = getUser();
     const targetCol = getCol(targetColId);
-    const userIsPM = user.role === 'PM';
+    const userIsPM = isPM();
 
     if (card.status === 'bloqueado') {
       if (!userIsPM) {
@@ -1241,7 +1363,7 @@
       return denyMove(cardId, 'Card encerrado não pode mais ser movimentado no fluxo.', 'warn');
     }
 
-    if (!userIsPM && !targetCol.roles.includes(user.role)) {
+    if (!userIsPM && !hasAnyRole(targetCol.roles)) {
       return denyMove(cardId, `Trava Workflow: Apenas [${formatOwnerLabel(targetCol.roles)}] pode mover cards para "${targetCol.label}".`);
     }
 
@@ -1261,7 +1383,6 @@
     const gate = targetCol.gate || 'none';
 
     if (gate === 'assign') {
-      // Primeiro valida o PDF de Requisitos obrigatório
       if (!card.reqPdf) {
         openReqPdfGate(card, targetColId);
         return;
@@ -1274,11 +1395,32 @@
       card.sprintId = state.activeSprintId;
     }
 
+    // Portão completo de Evidências de Homologação (Upload Fotos/Vídeos + Texto Manual + Link)
     if (gate === 'homol' && !card.homolEvidence) {
       pendingTransition = { card, targetCol: targetColId, gateType: 'homol' };
-      $('#gate-title').textContent = 'Portão — Evidências de Homologação';
-      $('#gate-desc').textContent = `Informe a evidência (print/vídeo ou aceite do negócio) para ${card.storyId}.`;
-      $('#gate-fields').innerHTML = `<div class="form-group"><label>Evidência de Validação *</label><input type="text" id="gate-homol-input" class="input-dark" required placeholder="Ex: Print/Vídeo anexado no SPM — Aceite validado" /></div>`;
+      $('#gate-title').textContent = `📸 Portão — Evidências de Homologação (${card.storyId})`;
+      $('#gate-desc').textContent = 'Envie fotos/vídeos da validação funcional e/ou registre manualmente os detalhes do aceite do negócio.';
+      $('#gate-fields').innerHTML = `
+        <div class="form-group">
+          <label>Upload de Fotos e Vídeos (múltiplos arquivos):</label>
+          <input type="file" id="gate-homol-files" accept="image/*,video/*" multiple class="input-dark" style="width:100%;" />
+          <div id="gate-homol-preview" class="hint" style="margin-top:4px;">Nenhum arquivo selecionado.</div>
+        </div>
+        <div class="form-group">
+          <label>Registro Manual / Observações da Evidência:</label>
+          <textarea id="gate-homol-note" class="input-dark" rows="3" style="width:100%;" placeholder="Ex: Validado com a área de negócio em 28/11, todos os cenários aprovados sem ressalvas..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Link Externo das Evidências (Opcional — SharePoint / Drive / Teams):</label>
+          <input type="url" id="gate-homol-link" class="input-dark" style="width:100%;" placeholder="https://..." />
+        </div>
+      `;
+      $('#gate-homol-files').addEventListener('change', (e) => {
+        const list = Array.from(e.target.files || []);
+        $('#gate-homol-preview').textContent = list.length
+          ? `${list.length} arquivo(s) selecionado(s): ${list.map(f => f.name).join(', ')}`
+          : 'Nenhum arquivo selecionado.';
+      });
       $('#modal-gate').classList.remove('hidden');
       return;
     }
@@ -1325,7 +1467,6 @@
     if (targetColId === 'backlog') card.sprintId = 'BACKLOG';
     else if (card.sprintId === 'BACKLOG') card.sprintId = state.activeSprintId;
 
-    // Registro automático de Data de Início e Data de Entrega
     if (targetColId === 'em_dev' && !card.startedAt) {
       card.startedAt = formatNowBr();
     }
@@ -1350,7 +1491,6 @@
     renderAll();
   }
 
-  /* ================= APONTAMENTO DIÁRIO (DEMANDAS + ROTINA) ================= */
   function renderTimesheet() {
     const user = getUser();
     const sp = getSprint();
@@ -1486,7 +1626,6 @@
 
         card.executed = Math.max(0, +(card.executed + diff).toFixed(2));
 
-        // Grava/atualiza o registro detalhado no Dossiê da Demanda (dia + hora + profissional)
         if (!card.workLogs) card.workLogs = [];
         const existingIdx = card.workLogs.findIndex(w => w.date === dateKey && w.userId === user.id && w.sprintName === sp.name);
         if (val <= 0) {
@@ -1510,7 +1649,7 @@
   function checkSearaCritica(card) {
     if (!['afazer', 'pronto_dev', 'em_dev'].includes(card.status)) return;
     const pct = (card.executed / card.planned) * 100;
-    const owner = getUser(card.assigneeId);
+    const owner = AUTH_USERS.find(u => u.id === card.assigneeId);
 
     if (pct >= 100 && !card.alertedLevels.includes(100)) {
       card.alertedLevels.push(100);
@@ -1621,7 +1760,7 @@
         <td>${c.reqPdf ? '<span class="neon-emerald">📄 OK</span>' : '<span class="neon-pink">Pendente</span>'}</td>
         <td>${c.sei || '<span class="neon-amber">Pendente</span>'}</td>
         <td>${c.gmud || '—'}</td>
-        <td>${getUser(c.assigneeId)?.name.split(' ')[0] || '—'}</td>
+        <td>${AUTH_USERS.find(u => u.id === c.assigneeId)?.name.split(' ')[0] || '—'}</td>
         <td>${c.executed}h / ${c.planned}h${c.rolloverPlanned > 0 ? ` (+${c.rolloverPlanned}h)` : ''}</td>
         <td>${getCol(c.status)?.label || c.status}</td>
         <td><button class="btn-secondary btn-open-dos" style="padding:4px 8px;font-size:11px;">🔍 Dossiê</button></td>
@@ -1716,7 +1855,7 @@
     if (!isPM()) return toast('Apenas o PM pode usar o Simulador What-If.', 'error');
     const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
     const devs = getTechUsers();
-    $('#whatif-card-select').innerHTML = openCards.map(c => `<option value="${c.id}">${c.storyId} (${getUser(c.assigneeId)?.name.split(' ')[0] || '—'} — ${Math.max(0, c.planned - c.executed)}h rest.)</option>`).join('');
+    $('#whatif-card-select').innerHTML = openCards.map(c => `<option value="${c.id}">${c.storyId} (${AUTH_USERS.find(u => u.id === c.assigneeId)?.name.split(' ')[0] || '—'} — ${Math.max(0, c.planned - c.executed)}h rest.)</option>`).join('');
     $('#whatif-target-select').innerHTML = devs.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
     updateWhatIfPreview();
     $('#modal-whatif').classList.remove('hidden');
@@ -1729,7 +1868,7 @@
     const rem = Math.max(0, card.planned - card.executed);
     $('#whatif-impact-box').innerHTML = `
       <strong>Simulação de Rebalanceamento:</strong><br/>
-      Transferir <strong>${card.storyId}</strong> (${rem}h restantes) de <strong>${getUser(card.assigneeId)?.name || '—'}</strong> para <strong>${target.name}</strong>.<br/>
+      Transferir <strong>${card.storyId}</strong> (${rem}h restantes) de <strong>${AUTH_USERS.find(u => u.id === card.assigneeId)?.name || '—'}</strong> para <strong>${target.name}</strong>.<br/>
       Ao aplicar, o card muda de dono no Board e dispara aviso automático no Teams.
     `;
   }
@@ -1739,7 +1878,7 @@
     const card = state.cards.find(c => c.id === $('#whatif-card-select').value);
     const target = getUser($('#whatif-target-select').value);
     if (!card || !target) return;
-    const oldName = getUser(card.assigneeId)?.name || '—';
+    const oldName = AUTH_USERS.find(u => u.id === card.assigneeId)?.name || '—';
     card.assigneeId = target.id;
     saveState();
     SoundFX.chime();
@@ -1771,7 +1910,7 @@
     const rows = [['Story', 'DMD', 'PDF', 'SEI', 'GMUD', 'Recurso', 'Inicio', 'Entrega', 'Estimado', 'Executado', 'Transbordo', 'Status']];
     getSprintCards().forEach(c => rows.push([
       c.storyId, c.dmd, c.reqPdf ? c.reqPdf.name : 'Pendente', c.sei, c.gmud,
-      getUser(c.assigneeId)?.name, c.startedAt || '', c.completedAt || '',
+      AUTH_USERS.find(u => u.id === c.assigneeId)?.name, c.startedAt || '', c.completedAt || '',
       c.originalPlanned || c.planned, c.executed, c.rolloverPlanned || 0, c.status
     ]));
     const csv = rows.map(r => r.join(';')).join('\n');
