@@ -1,31 +1,39 @@
 (() => {
-  const STORAGE_KEY = 'portal_operacoes_agile_v3';
+  const STORAGE_KEY = 'portal_operacoes_agile_v4';
 
   const EXTRA_ROLES = ['REQ', 'DEV', 'QA', 'LT'];
 
+  const ROUTINE_CATEGORIES = [
+    'Reuniões / Cerimônias',
+    'Ajustes no Git / Code Review',
+    'GMUD / Deploy',
+    'Apoio / Sustentação',
+    'Outros'
+  ];
+
   const GATE_OPTIONS = [
     { id: 'none',   label: 'Sem trava extra' },
-    { id: 'assign', label: 'Exigir Recurso Responsável' },
+    { id: 'assign', label: 'Alocação Inteligente (Capacidade + Transbordo)' },
     { id: 'homol',  label: 'Exigir Evidência de Homologação' },
     { id: 'gmud',   label: 'Exigir Número da GMUD' },
     { id: 'block',  label: 'Exigir Motivo de Bloqueio' },
     { id: 'cancel', label: 'Exigir Motivo de Cancelamento' }
   ];
 
-  // Padrão Oficial SPM (conforme PDF) — editável pelo PM na aba Configurações
+  // Padrão Oficial SPM — Alocação Inteligente no "Pronto p/ Dev" (PM / LT / REQ)
   const DEFAULT_WORKFLOW = [
-    { id: 'backlog',        label: 'Backlog',            roles: ['PM'],          from: [],                     gate: 'none' },
-    { id: 'afazer',         label: 'A Fazer',            roles: ['PM'],          from: ['backlog'],            gate: 'assign' },
-    { id: 'pronto_dev',     label: 'Pronto p/ Dev',      roles: ['PM', 'REQ'],   from: ['afazer'],             gate: 'none' },
-    { id: 'em_dev',         label: 'Em Desenvolvimento', roles: ['DEV'],         from: ['pronto_dev', 'em_teste'], gate: 'none' },
-    { id: 'pronto_teste',   label: 'Pronto p/ Testes',   roles: ['DEV'],         from: ['em_dev'],             gate: 'none' },
-    { id: 'em_teste',       label: 'Em Teste',           roles: ['DEV', 'QA'],   from: ['pronto_teste'],       gate: 'none' },
-    { id: 'pronto_homol',   label: 'Pronto p/ Homol.',   roles: ['LT'],          from: ['em_teste'],           gate: 'none' },
-    { id: 'em_homol',       label: 'Em Homologação',     roles: ['LT'],          from: ['pronto_homol'],       gate: 'homol' },
-    { id: 'em_implantacao', label: 'Em Implantação',     roles: ['LT'],          from: ['em_homol'],           gate: 'gmud' },
-    { id: 'concluido',      label: 'Concluído',          roles: ['PM'],          from: ['em_implantacao'],     gate: 'none' },
-    { id: 'bloqueado',      label: 'Bloqueado',          roles: ['PM'],          from: ['ANY'],                gate: 'block' },
-    { id: 'cancelado',      label: 'Cancelado',          roles: ['PM'],          from: ['ANY'],                gate: 'cancel' }
+    { id: 'backlog',        label: 'Backlog',            roles: ['PM'],                from: [],                          gate: 'none' },
+    { id: 'afazer',         label: 'A Fazer',            roles: ['PM'],                from: ['backlog'],                 gate: 'none' },
+    { id: 'pronto_dev',     label: 'Pronto p/ Dev',      roles: ['PM', 'LT', 'REQ'],   from: ['afazer'],                  gate: 'assign' },
+    { id: 'em_dev',         label: 'Em Desenvolvimento', roles: ['DEV'],               from: ['pronto_dev', 'em_teste'],  gate: 'none' },
+    { id: 'pronto_teste',   label: 'Pronto p/ Testes',   roles: ['DEV'],               from: ['em_dev'],                  gate: 'none' },
+    { id: 'em_teste',       label: 'Em Teste',           roles: ['DEV', 'QA'],         from: ['pronto_teste'],            gate: 'none' },
+    { id: 'pronto_homol',   label: 'Pronto p/ Homol.',   roles: ['LT'],                from: ['em_teste'],                gate: 'none' },
+    { id: 'em_homol',       label: 'Em Homologação',     roles: ['LT'],                from: ['pronto_homol'],            gate: 'homol' },
+    { id: 'em_implantacao', label: 'Em Implantação',     roles: ['LT'],                from: ['em_homol'],                gate: 'gmud' },
+    { id: 'concluido',      label: 'Concluído',          roles: ['PM'],                from: ['em_implantacao'],          gate: 'none' },
+    { id: 'bloqueado',      label: 'Bloqueado',          roles: ['PM'],                from: ['ANY'],                     gate: 'block' },
+    { id: 'cancelado',      label: 'Cancelado',          roles: ['PM'],                from: ['ANY'],                     gate: 'cancel' }
   ];
 
   const DEFAULT_STATE = {
@@ -68,55 +76,72 @@
       {
         id: 'bk_1', sprintId: 'BACKLOG', storyId: 'STRY0042100', dmd: 'DMND0003401',
         title: 'Integração PIX — Taxa de Transferência Veicular', assigneeId: 'UNASSIGNED',
-        sp: 8, planned: 16, executed: 0, status: 'backlog', sei: '',
+        sp: 20, planned: 40, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '',
         gmud: '', homolEvidence: '', source: 'Planning Poker',
         createdAt: Date.now() - 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'bk_2', sprintId: 'BACKLOG', storyId: 'STRY0042155', dmd: 'DMND0003418',
         title: 'Validação Biométrica — Renovação Simplificada CNH', assigneeId: 'UNASSIGNED',
-        sp: 5, planned: 10, executed: 0, status: 'backlog', sei: '140.00491022/2026-11',
+        sp: 5, planned: 10, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '140.00491022/2026-11',
         gmud: '', homolEvidence: '', source: 'Planning Poker',
+        createdAt: Date.now() - 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
+      },
+      {
+        id: 'c0', sprintId: 'sp15', storyId: 'STRY0042199', dmd: 'DMND0003499',
+        title: 'Novo Fluxo de Transferência Digital (Teste Alocação)', assigneeId: 'UNASSIGNED',
+        sp: 20, planned: 40, executed: 0, rolloverPlanned: 0, status: 'afazer', sei: '140.00492000/2026-55',
+        gmud: '', homolEvidence: '', source: 'Manual',
         createdAt: Date.now() - 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c1', sprintId: 'sp15', storyId: 'STRY0029533', dmd: 'PRJ0032398',
         title: 'FAST TRACK - Ajuste novo formato CNPJ-A', assigneeId: 'dev_alan',
-        sp: 20, planned: 40, executed: 34, status: 'em_dev', sei: '140.00290227/2026-99',
+        sp: 20, planned: 40, executed: 34, rolloverPlanned: 0, status: 'em_dev', sei: '140.00290227/2026-99',
         gmud: '', homolEvidence: '', source: 'Manual',
         createdAt: Date.now() - 4 * 86400000, alertedLevels: [75], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c2', sprintId: 'sp15', storyId: 'STRY0032554', dmd: 'DMND0003175',
         title: 'V2 ATPV-e — Adequação Seguradoras', assigneeId: 'dev_guilherme',
-        sp: 13, planned: 26, executed: 12, status: 'pronto_dev', sei: '140.00338608/2026-66',
+        sp: 13, planned: 26, executed: 12, rolloverPlanned: 0, status: 'pronto_dev', sei: '140.00338608/2026-66',
         gmud: '', homolEvidence: '', source: 'Manual',
         createdAt: Date.now() - 2 * 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c3', sprintId: 'sp15', storyId: 'STRY0041021', dmd: 'DMND0001467',
         title: 'Exame Teórico — Cursos Especializados', assigneeId: 'dev_gabriel',
-        sp: 8, planned: 16, executed: 10, status: 'pronto_homol', sei: '',
+        sp: 8, planned: 16, executed: 10, rolloverPlanned: 0, status: 'pronto_homol', sei: '',
         gmud: '', homolEvidence: '', source: 'Manual',
         createdAt: Date.now() - 3 * 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c4', sprintId: 'sp15', storyId: 'RITM0011403', dmd: 'SUSTENTAÇÃO',
         title: 'Correção Certidão de Pontos CNH + CETRAN', assigneeId: 'dev_paulo',
-        sp: 5, planned: 10, executed: 8, status: 'em_homol', sei: '140.00454155/2026-14',
+        sp: 5, planned: 10, executed: 8, rolloverPlanned: 0, status: 'em_homol', sei: '140.00454155/2026-14',
         gmud: 'CRQ000000755608', homolEvidence: 'Aceite registrado em vídeo', source: 'Manual',
         createdAt: Date.now() - 2 * 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c5', sprintId: 'sp15', storyId: 'STRY0036049', dmd: 'DMND0001811',
         title: 'PUC Renúncia — Integração API SIM', assigneeId: 'qa_diego',
-        sp: 5, planned: 10, executed: 4, status: 'bloqueado', sei: '140.00206613/2026-19',
+        sp: 5, planned: 10, executed: 4, rolloverPlanned: 0, status: 'bloqueado', sei: '140.00206613/2026-19',
         gmud: '', homolEvidence: '', source: 'Manual',
         createdAt: Date.now() - 5 * 86400000, alertedLevels: [], blockType: 'EXTERNO',
         blockReason: 'Aguardando entrega API SIM #252389', prevStatus: 'em_teste'
       }
     ],
     timesheets: {},
+    dailyRoutines: {
+      sp15: {
+        dev_alan: {
+          '2026-10-19': [
+            { id: 'rt_1', category: 'Reuniões / Cerimônias', note: 'Daily + Refinamento', hours: 2 },
+            { id: 'rt_2', category: 'Ajustes no Git / Code Review', note: 'Merge branch CNPJ-A', hours: 2 }
+          ]
+        }
+      }
+    },
     notifications: []
   };
 
@@ -131,6 +156,7 @@
       if (saved) {
         const parsed = JSON.parse(saved);
         if (!parsed.workflow) parsed.workflow = structuredClone(DEFAULT_WORKFLOW);
+        if (!parsed.dailyRoutines) parsed.dailyRoutines = {};
         if (parsed.config && parsed.config.pmBypassSequence === undefined) parsed.config.pmBypassSequence = false;
         return parsed;
       }
@@ -152,6 +178,29 @@
   const getTechUsers = () => state.users.filter(u => ['DEV', 'QA'].includes(u.role));
   const getBacklogCards = () => state.cards.filter(c => c.status === 'backlog');
   const getSprintCards = (sid) => state.cards.filter(c => c.sprintId === (sid || state.activeSprintId) && c.status !== 'backlog');
+
+  // Cálculo de horas de rotina (Reuniões, Git, GMUD, etc.) do recurso na Sprint
+  function getUserRoutineHours(userId, sprintId) {
+    const spId = sprintId || state.activeSprintId;
+    const userDays = state.dailyRoutines?.[spId]?.[userId] || {};
+    return Object.values(userDays).flat().reduce((acc, item) => acc + (parseFloat(item.hours) || 0), 0);
+  }
+
+  // Cálculo de capacidade real disponível de um recurso na Sprint
+  function getUserCapacityStats(userId, sprintId, excludeCardId = null) {
+    const sp = getSprint(sprintId);
+    const bh = (sp.bh && sp.bh[userId]) || 0;
+    const capNet = Math.max(0, (sp.workDays - bh) * 8);
+    const uCards = getSprintCards(sp.id).filter(c => c.assigneeId === userId && c.id !== excludeCardId && c.status !== 'cancelado');
+    const plannedCards = uCards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
+    const execCards = uCards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
+    const execRoutine = getUserRoutineHours(userId, sp.id);
+    const pendCards = uCards.filter(c => c.status !== 'concluido')
+      .reduce((a, c) => a + Math.max(0, (parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)), 0);
+    const available = +(capNet - plannedCards - execRoutine).toFixed(1);
+    const saldo = +(capNet - execCards - execRoutine - pendCards).toFixed(1);
+    return { bh, capNet, plannedCards, execCards, execRoutine, execTotal: +(execCards + execRoutine).toFixed(1), pendCards, available, saldo };
+  }
 
   function formatOwnerLabel(roles) {
     const others = roles.filter(r => r !== 'PM');
@@ -285,6 +334,7 @@
           sprintId: isBacklog ? 'BACKLOG' : state.activeSprintId,
           ...data,
           executed: 0,
+          rolloverPlanned: 0,
           status: isBacklog ? 'backlog' : 'afazer',
           homolEvidence: '',
           source: 'Manual',
@@ -316,6 +366,22 @@
       if (gateType === 'assign' && $('#gate-assignee-input')) {
         card.assigneeId = $('#gate-assignee-input').value;
         card.sprintId = state.activeSprintId;
+
+        const curInp = $('#gate-hours-current');
+        const rollInp = $('#gate-hours-rollover');
+        if (curInp && rollInp) {
+          const curH = Math.max(0.5, parseFloat(curInp.value) || 0);
+          const rollH = Math.max(0, parseFloat(rollInp.value) || 0);
+          card.planned = curH;
+          card.rolloverPlanned = rollH;
+          if (rollH > 0) {
+            notify(
+              '⚠️ Alocação com Transbordo Previsto',
+              `${card.storyId} alocada para ${getUser(card.assigneeId).name}: ${curH}h nesta Sprint (${getSprint().name}) + ${rollH}h de transbordo para a próxima Sprint.`,
+              'warn'
+            );
+          }
+        }
       } else if (gateType === 'homol' && $('#gate-homol-input')) {
         card.homolEvidence = $('#gate-homol-input').value.trim();
       } else if (gateType === 'gmud' && $('#gate-gmud-input')) {
@@ -459,7 +525,7 @@
     filterAss.innerHTML = `<option value="ALL">Todos os Recursos</option>` +
       getTechUsers().map(u => `<option value="${u.id}" ${u.id === currentFilter ? 'selected' : ''}>${u.name}</option>`).join('');
 
-    $('#card-assignee').innerHTML = `<option value="UNASSIGNED">A definir (Backlog)</option>` +
+    $('#card-assignee').innerHTML = `<option value="UNASSIGNED">A definir (Alocar em Pronto p/ Dev)</option>` +
       getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
   }
 
@@ -472,7 +538,6 @@
     const wf = getWorkflow();
     if ($('#cfg-pm-bypass')) $('#cfg-pm-bypass').checked = !!state.config.pmBypassSequence;
 
-    // 1. Diagrama visual horizontal
     const mainFlow = wf.filter(c => !['bloqueado', 'cancelado'].includes(c.id));
     const excFlow = wf.filter(c => ['bloqueado', 'cancelado'].includes(c.id));
 
@@ -495,7 +560,6 @@
       </div>
     `).join('');
 
-    // 2. Linhas editáveis por coluna
     listEl.innerHTML = '';
     wf.forEach(col => {
       const isBacklog = col.id === 'backlog';
@@ -554,7 +618,6 @@
         </div>
       `;
 
-      // Interatividade visual dos chips
       row.querySelectorAll('.wf-role-cb, .wf-from-cb').forEach(cb => {
         cb.addEventListener('change', () => {
           cb.closest('.wf-chip').classList.toggle('active', cb.checked);
@@ -628,9 +691,7 @@
       return;
     }
 
-    const devs = getTechUsers();
     listEl.innerHTML = '';
-
     items.forEach(item => {
       const row = document.createElement('div');
       row.className = 'ts-row glass';
@@ -640,9 +701,7 @@
           <div class="hint">Origem: ${item.source || 'Manual'} | ${item.sp} SP (${item.planned}h) | DMD: ${item.dmd || '—'}</div>
         </div>
         <span class="badge ${item.sei ? 'badge-gmud' : 'badge-sei-miss'}">${item.sei ? 'SEI OK' : 'Pendente SEI'}</span>
-        <select class="input-dark bk-assignee">
-          ${devs.map(u => `<option value="${u.id}" ${u.id === item.assigneeId ? 'selected' : ''}>${u.name.split(' ')[0]}</option>`).join('')}
-        </select>
+        <span class="hint">Recurso definido em Pronto p/ Dev</span>
         <button class="btn-primary bk-alloc">Mover p/ A Fazer</button>
       `;
 
@@ -652,7 +711,6 @@
           SoundFX.denied();
           return toast(`Regra do Workflow: Apenas [${formatOwnerLabel(afazerCol.roles)}] pode mover do Backlog para A Fazer.`, 'error');
         }
-        item.assigneeId = row.querySelector('.bk-assignee').value;
         item.sprintId = state.activeSprintId;
         completeMove(item, 'afazer');
       });
@@ -718,7 +776,7 @@
       });
 
       colCards.forEach(card => {
-        const pct = Math.min(100, Math.round((card.executed / card.planned) * 100));
+        const pct = Math.min(100, Math.round((card.executed / Math.max(0.5, card.planned)) * 100));
         const ageDays = Math.max(1, Math.floor((Date.now() - card.createdAt) / 86400000));
         const owner = getUser(card.assigneeId);
         const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
@@ -737,6 +795,7 @@
           <div class="card-title">${card.title}</div>
           <div class="card-badges">
             ${card.source === 'Planning Poker' ? '<span class="badge badge-ext-block">🃏 Planning Poker</span>' : ''}
+            ${card.rolloverPlanned > 0 ? `<span class="badge badge-sei-miss">↪ Transbordo: ${card.rolloverPlanned}h</span>` : ''}
             ${!card.sei ? '<span class="badge badge-sei-miss">Pendente SEI</span>' : ''}
             ${card.homolEvidence ? '<span class="badge badge-gmud">Evidência OK</span>' : ''}
             ${card.gmud ? `<span class="badge badge-gmud">${card.gmud}</span>` : ''}
@@ -794,6 +853,88 @@
     toast(msg, type);
   }
 
+  /* ================= PORTÃO DE ALOCAÇÃO INTELIGENTE (PRONTO P/ DEV) ================= */
+  function openSmartAllocationGate(card, targetColId) {
+    pendingTransition = { card, targetCol: targetColId, gateType: 'assign' };
+    const sp = getSprint();
+    const techs = getTechUsers();
+    const totalNeeded = +(parseFloat(card.planned) + (parseFloat(card.rolloverPlanned) || 0)).toFixed(1);
+
+    $('#gate-title').textContent = `⚡ Alocação Inteligente — ${card.storyId} (${totalNeeded}h)`;
+    $('#gate-desc').textContent = `Selecione o recurso para assumir esta demanda na ${sp.name}. O sistema verifica automaticamente a capacidade livre descontando demandas e rotina.`;
+
+    const optionsHtml = techs.map(u => {
+      const stats = getUserCapacityStats(u.id, sp.id, card.id);
+      const fits = stats.available >= totalNeeded;
+      const icon = fits ? '🟢' : '🟠';
+      return `<option value="${u.id}" ${u.id === card.assigneeId ? 'selected' : ''}>
+        ${icon} ${u.name} (${u.role}) — Disponível: ${stats.available}h de ${stats.capNet}h
+      </option>`;
+    }).join('');
+
+    $('#gate-fields').innerHTML = `
+      <div class="form-group">
+        <label>Recurso Responsável *</label>
+        <select id="gate-assignee-input" class="input-dark">${optionsHtml}</select>
+      </div>
+      <div id="gate-cap-feedback" class="whatif-impact" style="margin-top:8px;"></div>
+    `;
+
+    const sel = $('#gate-assignee-input');
+    const feedback = $('#gate-cap-feedback');
+
+    function updateFeedback() {
+      const uid = sel.value;
+      const u = getUser(uid);
+      const stats = getUserCapacityStats(uid, sp.id, card.id);
+      const avail = Math.max(0, stats.available);
+
+      if (stats.available >= totalNeeded) {
+        const remainingAfter = +(stats.available - totalNeeded).toFixed(1);
+        feedback.style.borderColor = 'rgba(0, 255, 157, 0.45)';
+        feedback.style.background = 'rgba(0, 255, 157, 0.08)';
+        feedback.innerHTML = `
+          <strong class="neon-emerald">✅ Capacidade Suficiente!</strong><br/>
+          <strong>${u.name}</strong> tem <strong>${stats.available}h livres</strong> na ${sp.name}.<br/>
+          Após assumir ${totalNeeded}h desta demanda, ainda restarão <strong>${remainingAfter}h</strong> de saldo.
+          <input type="hidden" id="gate-hours-current" value="${totalNeeded}" />
+          <input type="hidden" id="gate-hours-rollover" value="0" />
+        `;
+      } else {
+        const suggestedCur = avail > 0 ? avail : Math.min(4, totalNeeded);
+        const suggestedRoll = Math.max(0, +(totalNeeded - suggestedCur).toFixed(1));
+        feedback.style.borderColor = 'rgba(255, 184, 0, 0.55)';
+        feedback.style.background = 'rgba(255, 184, 0, 0.1)';
+        feedback.innerHTML = `
+          <strong class="neon-amber">⚠️ Divergência de Capacidade — Transbordo Necessário</strong><br/>
+          Esta demanda precisa de <strong>${totalNeeded}h</strong>, mas <strong>${u.name}</strong> possui apenas <strong>${stats.available}h livres</strong> na ${sp.name}.<br/>
+          <span class="hint">Se desejar assumir mesmo assim, informe a divisão entre esta Sprint e o transbordo:</span>
+          <div class="grid-2" style="margin-top:10px;">
+            <div class="form-group">
+              <label>Horas nesta Sprint (${sp.name}) *</label>
+              <input type="number" step="0.5" min="0.5" max="${totalNeeded}" id="gate-hours-current" class="input-dark" value="${suggestedCur}" required />
+            </div>
+            <div class="form-group">
+              <label>Horas de Transbordo (Próx. Sprint) *</label>
+              <input type="number" step="0.5" min="0" id="gate-hours-rollover" class="input-dark" value="${suggestedRoll}" required />
+            </div>
+          </div>
+        `;
+
+        const curInp = $('#gate-hours-current');
+        const rollInp = $('#gate-hours-rollover');
+        curInp.addEventListener('input', () => {
+          const val = parseFloat(curInp.value) || 0;
+          rollInp.value = Math.max(0, +(totalNeeded - val).toFixed(1));
+        });
+      }
+    }
+
+    sel.addEventListener('change', updateFeedback);
+    updateFeedback();
+    $('#modal-gate').classList.remove('hidden');
+  }
+
   function attemptMoveCard(cardId, targetColId) {
     const card = state.cards.find(c => c.id === cardId);
     if (!card || card.status === targetColId) return;
@@ -819,24 +960,24 @@
       }
     }
 
-    // 2. Cards encerrados (PM pode reabrir se bypass estiver ligado)
+    // 2. Cards encerrados
     if (['concluido', 'cancelado'].includes(card.status) && !(userIsPM && state.config.pmBypassSequence)) {
       return denyMove(cardId, 'Card encerrado não pode mais ser movimentado no fluxo.', 'warn');
     }
 
-    // 3. Trava de Papel (PM SEMPRE pode executar ações de todos os perfis)
+    // 3. Trava de Papel (PM sempre pode executar ações de todos os perfis)
     if (!userIsPM && !targetCol.roles.includes(user.role)) {
       return denyMove(cardId, `Trava Workflow: Apenas [${formatOwnerLabel(targetCol.roles)}] pode mover cards para "${targetCol.label}".`);
     }
 
-    // 4. Trava de Sequência (configurável no Workflow Builder)
+    // 4. Trava de Sequência
     const bypassSeq = userIsPM && state.config.pmBypassSequence;
     if (!bypassSeq && !targetCol.from.includes('ANY') && !targetCol.from.includes(card.status)) {
       const allowedLabels = targetCol.from.map(id => getCol(id)?.label).filter(Boolean).join(' ou ');
       return denyMove(cardId, `Fluxo Workflow: Para ir para "${targetCol.label}", o card precisa vir de "${allowedLabels || 'nenhuma origem configurada'}".`, 'warn');
     }
 
-    // 5. Trava de Limite de WIP em Desenvolvimento
+    // 5. Trava de Limite de WIP
     if (targetColId === 'em_dev' && !bypassSeq) {
       const currentWip = getSprintCards().filter(c => c.status === 'em_dev' && c.assigneeId === card.assigneeId).length;
       if (currentWip >= state.config.wipLimit) {
@@ -844,20 +985,11 @@
       }
     }
 
-    // 6. Portões Obrigatórios Dinâmicos (conforme configurado no Workflow Builder)
+    // 6. Portões Obrigatórios Dinâmicos
     const gate = targetCol.gate || 'none';
 
-    if (gate === 'assign' && (!card.assigneeId || card.assigneeId === 'UNASSIGNED')) {
-      pendingTransition = { card, targetCol: targetColId, gateType: 'assign' };
-      $('#gate-title').textContent = `Alocar ${card.storyId} na ${getSprint().name}`;
-      $('#gate-desc').textContent = 'Selecione o recurso técnico responsável antes de mover este card.';
-      $('#gate-fields').innerHTML = `
-        <div class="form-group"><label>Recurso Responsável *</label>
-          <select id="gate-assignee-input" class="input-dark">
-            ${getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
-          </select>
-        </div>`;
-      $('#modal-gate').classList.remove('hidden');
+    if (gate === 'assign') {
+      openSmartAllocationGate(card, targetColId);
       return;
     }
 
@@ -924,6 +1056,7 @@
     renderAll();
   }
 
+  /* ================= APONTAMENTO DIÁRIO (DEMANDAS + ROTINA) ================= */
   function renderTimesheet() {
     const user = getUser();
     const sp = getSprint();
@@ -936,10 +1069,17 @@
     const myCards = getSprintCards().filter(c => isPM() ? true : c.assigneeId === user.id);
     const bhDays = (sp.bh && sp.bh[user.id]) || 0;
     const netCap = Math.max(8, (sp.workDays - bhDays) * 8);
-    const execTotal = myCards.reduce((acc, c) => acc + c.executed, 0);
 
-    const dayLogs = (state.timesheets[sp.id] && state.timesheets[sp.id][user.id] && state.timesheets[sp.id][user.id][dateKey]) || {};
-    const todaySum = Object.values(dayLogs).reduce((a, b) => a + b, 0);
+    const dayCardLogs = state.timesheets?.[sp.id]?.[user.id]?.[dateKey] || {};
+    const dayRoutines = state.dailyRoutines?.[sp.id]?.[user.id]?.[dateKey] || [];
+
+    const todayCardsSum = Object.values(dayCardLogs).reduce((a, b) => a + b, 0);
+    const todayRoutineSum = dayRoutines.reduce((a, r) => a + (parseFloat(r.hours) || 0), 0);
+    const todaySum = +(todayCardsSum + todayRoutineSum).toFixed(1);
+
+    const execCardsTotal = myCards.reduce((acc, c) => acc + c.executed, 0);
+    const execRoutineTotal = getUserRoutineHours(user.id, sp.id);
+    const execTotal = +(execCardsTotal + execRoutineTotal).toFixed(1);
 
     $('#ts-today-total').textContent = `${todaySum}h / 8h`;
     $('#ts-capacity-net').textContent = `${netCap}h`;
@@ -948,8 +1088,90 @@
 
     const list = $('#timesheet-list');
     list.innerHTML = '';
+
+    // 1. Bloco de Atividades do Dia a Dia (Reuniões, Git, GMUD, etc.)
+    const routinePanel = document.createElement('div');
+    routinePanel.className = 'panel-box glass';
+    routinePanel.style.marginBottom = '10px';
+    routinePanel.innerHTML = `
+      <h3 style="margin-bottom:10px;">⚡ Atividades do Dia a Dia (Reuniões, Git, GMUD, Outros)</h3>
+      <div class="ts-row" style="padding:0;margin-bottom:12px;">
+        <select id="rt-category" class="input-dark" ${locked ? 'disabled' : ''}>
+          ${ROUTINE_CATEGORIES.map(cat => `<option value="${cat}">${cat}</option>`).join('')}
+        </select>
+        <input type="text" id="rt-note" class="input-dark" placeholder="Descrição rápida (ex: Daily, PR, GMUD...)" ${locked ? 'disabled' : ''} />
+        <input type="number" id="rt-hours" step="0.5" min="0.5" max="12" value="1" class="input-dark" ${locked ? 'disabled' : ''} />
+        <button id="btn-add-routine" class="btn-primary" ${locked ? 'disabled' : ''}>+ Lançar</button>
+      </div>
+      <div id="rt-day-list" class="timesheet-list"></div>
+    `;
+
+    routinePanel.querySelector('#btn-add-routine').addEventListener('click', () => {
+      const cat = routinePanel.querySelector('#rt-category').value;
+      const note = routinePanel.querySelector('#rt-note').value.trim();
+      const hours = parseFloat(routinePanel.querySelector('#rt-hours').value) || 0;
+      if (hours <= 0) return toast('Informe um valor de horas maior que zero.', 'warn');
+
+      if (!state.dailyRoutines[sp.id]) state.dailyRoutines[sp.id] = {};
+      if (!state.dailyRoutines[sp.id][user.id]) state.dailyRoutines[sp.id][user.id] = {};
+      if (!state.dailyRoutines[sp.id][user.id][dateKey]) state.dailyRoutines[sp.id][user.id][dateKey] = [];
+
+      state.dailyRoutines[sp.id][user.id][dateKey].push({
+        id: 'rt_' + Date.now(),
+        category: cat,
+        note: note || 'Atividade operacional',
+        hours
+      });
+      saveState();
+      SoundFX.chime();
+      toast(`${hours}h lançadas em "${cat}"!`, 'success');
+      renderAll();
+    });
+
+    const rtList = routinePanel.querySelector('#rt-day-list');
+    if (!dayRoutines.length) {
+      rtList.innerHTML = '<p class="hint">Nenhuma atividade de rotina lançada neste dia.</p>';
+    } else {
+      dayRoutines.forEach(rt => {
+        const item = document.createElement('div');
+        item.className = 'ts-row';
+        item.style.background = 'rgba(255,255,255,0.03)';
+        item.style.borderRadius = '8px';
+        item.style.padding = '10px 14px';
+        item.innerHTML = `
+          <div><strong class="neon-purple">${rt.category}</strong> — ${rt.note}</div>
+          <span class="hint">Data: ${dateKey}</span>
+          <strong class="neon-cyan">${rt.hours}h</strong>
+          <button class="btn-danger rt-del" style="padding:5px 10px;" ${locked ? 'disabled' : ''}>Remover</button>
+        `;
+        item.querySelector('.rt-del').addEventListener('click', () => {
+          state.dailyRoutines[sp.id][user.id][dateKey] = dayRoutines.filter(x => x.id !== rt.id);
+          saveState();
+          SoundFX.drop();
+          renderAll();
+        });
+        rtList.appendChild(item);
+      });
+    }
+    list.appendChild(routinePanel);
+
+    // 2. Bloco de Demandas da Sprint (Cards do Board)
+    const cardsHeader = document.createElement('h3');
+    cardsHeader.style.color = 'var(--cyan)';
+    cardsHeader.style.fontSize = '15px';
+    cardsHeader.style.margin = '8px 0 4px';
+    cardsHeader.textContent = '📌 Demandas da Sprint (Cards do Board)';
+    list.appendChild(cardsHeader);
+
+    if (!myCards.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'Nenhuma demanda alocada para você nesta Sprint.';
+      list.appendChild(empty);
+    }
+
     myCards.forEach(card => {
-      const currentVal = dayLogs[card.id] || 0;
+      const currentVal = dayCardLogs[card.id] || 0;
       const row = document.createElement('div');
       row.className = 'ts-row glass';
       row.innerHTML = `
@@ -1004,32 +1226,24 @@
 
   function renderCapacity() {
     const sp = getSprint();
-    const cards = getSprintCards();
     const tbody = $('#capacity-tbody');
     tbody.innerHTML = '';
 
     getTechUsers().forEach(u => {
-      const bh = (sp.bh && sp.bh[u.id]) || 0;
-      const capNet = Math.max(0, (sp.workDays - bh) * 8);
-      const uCards = cards.filter(c => c.assigneeId === u.id);
-      const planned = uCards.reduce((a, c) => a + c.planned, 0);
-      const exec = uCards.reduce((a, c) => a + c.executed, 0);
-      const pend = uCards.filter(c => !['concluido', 'cancelado'].includes(c.status))
-        .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
-      const saldo = capNet - exec - pend;
-      const risk = saldo < 0 ? '<span class="neon-pink">Em Risco</span>' : '<span class="neon-emerald">Saudável</span>';
+      const st = getUserCapacityStats(u.id, sp.id);
+      const risk = st.saldo < 0 ? '<span class="neon-pink">Em Risco</span>' : '<span class="neon-emerald">Saudável</span>';
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><strong>${u.name}</strong></td>
         <td>${u.role}</td>
         <td>${sp.workDays}d</td>
-        <td><input type="number" step="0.5" min="0" max="10" value="${bh}" class="input-dark bh-input" style="width:72px" ${!isPM() ? 'disabled' : ''} /></td>
-        <td>${capNet}h</td>
-        <td>${planned}h</td>
-        <td>${exec}h</td>
-        <td>${pend}h</td>
-        <td><strong>${saldo >= 0 ? '+' : ''}${saldo}h</strong></td>
+        <td><input type="number" step="0.5" min="0" max="10" value="${st.bh}" class="input-dark bh-input" style="width:72px" ${!isPM() ? 'disabled' : ''} /></td>
+        <td>${st.capNet}h</td>
+        <td>${st.plannedCards}h</td>
+        <td><strong>${st.execTotal}h</strong><div class="hint">${st.execCards}h dem + ${st.execRoutine}h rot</div></td>
+        <td>${st.pendCards}h</td>
+        <td><strong>${st.saldo >= 0 ? '+' : ''}${st.saldo}h</strong></td>
         <td>${risk}</td>
       `;
       tr.querySelector('.bh-input').addEventListener('change', (e) => {
@@ -1048,9 +1262,10 @@
     const cards = getSprintCards();
     const devs = getTechUsers();
 
-    const capTotal = devs.reduce((a, u) => a + Math.max(0, (sp.workDays - ((sp.bh && sp.bh[u.id]) || 0)) * 8), 0);
+    const statsList = devs.map(u => ({ u, st: getUserCapacityStats(u.id, sp.id) }));
+    const capTotal = statsList.reduce((a, x) => a + x.st.capNet, 0);
     const planned = cards.reduce((a, c) => a + c.planned, 0);
-    const executed = cards.reduce((a, c) => a + c.executed, 0);
+    const executed = statsList.reduce((a, x) => a + x.st.execTotal, 0);
     const pending = cards.filter(c => !['concluido', 'cancelado'].includes(c.status))
       .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
     const capRest = Math.max(1, capTotal - executed);
@@ -1061,19 +1276,17 @@
     $('#kpi-planned').textContent = `${planned}h`;
     $('#kpi-backlog-count').textContent = `${cards.length} demandas na sprint`;
     $('#kpi-executed').textContent = `${executed}h`;
-    $('#kpi-occ-global').textContent = `${Math.round((executed / Math.max(1, capTotal)) * 100)}% ocupação global`;
+    $('#kpi-occ-global').textContent = `${Math.round((executed / Math.max(1, capTotal)) * 100)}% ocupação real (dem + rotina)`;
     $('#kpi-pending').textContent = `${pending}h`;
     $('#kpi-effort-needed').textContent = `${Math.round((pending / capRest) * 100)}% da cap. restante`;
     $('#kpi-cycletime').textContent = doneCards.length ? '3.2d' : '—';
     $('#kpi-throughput').textContent = `Throughput: ${doneCards.length} entregas`;
 
-    $('#dash-occupancy-bars').innerHTML = devs.map(u => {
-      const cap = Math.max(1, (sp.workDays - ((sp.bh && sp.bh[u.id]) || 0)) * 8);
-      const ex = cards.filter(c => c.assigneeId === u.id).reduce((a, c) => a + c.executed, 0);
-      const pct = Math.min(100, Math.round((ex / cap) * 100));
+    $('#dash-occupancy-bars').innerHTML = statsList.map(({ u, st }) => {
+      const pct = Math.min(100, Math.round((st.execTotal / Math.max(1, st.capNet)) * 100));
       return `
         <div>
-          <div class="bar-row-top"><span>${u.name} (${ex}h / ${cap}h)</span><strong class="neon-cyan">${pct}%</strong></div>
+          <div class="bar-row-top"><span>${u.name} (${st.execTotal}h / ${st.capNet}h • ${st.execRoutine}h rotina)</span><strong class="neon-cyan">${pct}%</strong></div>
           <div class="progress-wrap"><div class="progress-fill" style="width:${pct}%"></div></div>
         </div>
       `;
@@ -1081,9 +1294,12 @@
 
     const risks = [];
     cards.forEach(c => {
-      const pct = Math.round((c.executed / c.planned) * 100);
+      const pct = Math.round((c.executed / Math.max(0.5, c.planned)) * 100);
       if (pct >= 75 && ['afazer', 'pronto_dev', 'em_dev'].includes(c.status)) {
         risks.push(`<div class="radar-item ${pct >= 90 ? 'danger' : 'warn'}"><strong>${c.storyId}</strong> — Seara Crítica (${pct}% consumido em Dev).</div>`);
+      }
+      if (c.rolloverPlanned > 0) {
+        risks.push(`<div class="radar-item warn"><strong>${c.storyId}</strong> — Transbordo programado de ${c.rolloverPlanned}h para a próxima Sprint.</div>`);
       }
       if (!c.sei) risks.push(`<div class="radar-item warn"><strong>${c.storyId}</strong> — Pendente número de Processo SEI.</div>`);
       if (c.status === 'bloqueado') risks.push(`<div class="radar-item"><strong>${c.storyId}</strong> — Bloqueado (${c.blockType}): ${c.blockReason}</div>`);
@@ -1097,7 +1313,7 @@
         <td>${c.sei || '<span class="neon-amber">Pendente</span>'}</td>
         <td>${c.gmud || '—'}</td>
         <td>${getUser(c.assigneeId)?.name.split(' ')[0] || '—'}</td>
-        <td>${c.executed}h / ${c.planned}h</td>
+        <td>${c.executed}h / ${c.planned}h${c.rolloverPlanned > 0 ? ` (+${c.rolloverPlanned}h transb.)` : ''}</td>
         <td>${getCol(c.status)?.label || c.status}</td>
       </tr>
     `).join('');
@@ -1128,13 +1344,15 @@
       list.innerHTML = '<p class="hint">Todas as demandas foram concluídas! Nenhum transbordo necessário.</p>';
     } else {
       list.innerHTML = openCards.map(c => {
-        const rem = Math.max(0, +(c.planned - c.executed).toFixed(1));
-        const needsReest = rem <= 0;
+        const remCurrent = Math.max(0, +(c.planned - c.executed).toFixed(1));
+        const plannedRoll = parseFloat(c.rolloverPlanned) || 0;
+        const totalRoll = +(remCurrent + plannedRoll).toFixed(1);
+        const needsReest = totalRoll <= 0;
         return `
           <div class="ts-row glass">
-            <div><strong>${c.storyId}</strong> — ${c.title}<div class="hint">Exec: ${c.executed}h / Plan: ${c.planned}h</div></div>
-            <span class="${needsReest ? 'neon-pink' : 'neon-cyan'}">${needsReest ? 'Estourado (Reestimar)' : `Saldo: ${rem}h`}</span>
-            <input type="number" step="0.5" min="1" value="${needsReest ? 4 : rem}" data-roll-id="${c.id}" class="input-dark roll-input" />
+            <div><strong>${c.storyId}</strong> — ${c.title}<div class="hint">Exec: ${c.executed}h / Plan: ${c.planned}h ${plannedRoll > 0 ? `(+${plannedRoll}h transb. programado)` : ''}</div></div>
+            <span class="${needsReest ? 'neon-pink' : 'neon-cyan'}">${needsReest ? 'Estourado (Reestimar)' : `Transbordo: ${totalRoll}h`}</span>
+            <input type="number" step="0.5" min="1" value="${needsReest ? 4 : totalRoll}" data-roll-id="${c.id}" class="input-dark roll-input" />
             <span>horas p/ próx.</span>
           </div>
         `;
@@ -1162,6 +1380,7 @@
         sprintId: nextId,
         planned: nextHours,
         executed: 0,
+        rolloverPlanned: 0,
         alertedLevels: []
       });
       movedCount++;
@@ -1232,8 +1451,8 @@
   }
 
   function exportCSV() {
-    const rows = [['Story', 'DMD', 'SEI', 'GMUD', 'Recurso', 'Planejado', 'Executado', 'Status']];
-    getSprintCards().forEach(c => rows.push([c.storyId, c.dmd, c.sei, c.gmud, getUser(c.assigneeId)?.name, c.planned, c.executed, c.status]));
+    const rows = [['Story', 'DMD', 'SEI', 'GMUD', 'Recurso', 'Planejado', 'Executado', 'Transbordo', 'Status']];
+    getSprintCards().forEach(c => rows.push([c.storyId, c.dmd, c.sei, c.gmud, getUser(c.assigneeId)?.name, c.planned, c.executed, c.rolloverPlanned || 0, c.status]));
     const csv = rows.map(r => r.join(';')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -1247,7 +1466,7 @@
     const cards = getSprintCards();
     const plan = cards.reduce((a, c) => a + c.planned, 0);
     const exec = cards.reduce((a, c) => a + c.executed, 0);
-    const txt = `PORTAL OPERAÇÕES — ${sp.name}\nPlanejado: ${plan}h | Executado: ${exec}h | Demandas: ${cards.length}`;
+    const txt = `PORTAL OPERAÇÕES — ${sp.name}\nPlanejado: ${plan}h | Executado Demandas: ${exec}h | Demandas: ${cards.length}`;
     navigator.clipboard.writeText(txt);
     SoundFX.chime();
     toast('Resumo executivo copiado para a área de transferência!', 'success');
