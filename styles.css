@@ -1,298 +1,885 @@
-:root {
-  --bg-deep: #090910;
-  --bg-panel: rgba(20, 22, 36, 0.72);
-  --bg-card: rgba(28, 31, 50, 0.85);
-  --border-glass: rgba(255, 255, 255, 0.08);
-  --cyan: #00f3ff;
-  --purple: #b026ff;
-  --emerald: #00ff9d;
-  --amber: #ffb800;
-  --pink: #ff3366;
-  --text-main: #f3f6ff;
-  --text-muted: #94a0be;
-  --radius: 14px;
-}
+(() => {
+  const STORAGE_KEY = 'portal_operacoes_agile_v1';
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+  const COLUMNS = [
+    { id: 'afazer', label: 'A Fazer', owner: 'PM', roles: ['PM'] },
+    { id: 'pronto_dev', label: 'Pronto p/ Dev', owner: 'PM / Req', roles: ['PM', 'QA'] },
+    { id: 'em_dev', label: 'Em Desenvolvimento', owner: 'DEV', roles: ['DEV', 'PM'] },
+    { id: 'pronto_teste', label: 'Pronto p/ Testes', owner: 'DEV', roles: ['DEV', 'PM'] },
+    { id: 'em_teste', label: 'Em Teste', owner: 'DEV / QA', roles: ['DEV', 'QA', 'PM'] },
+    { id: 'pronto_homol', label: 'Pronto p/ Homol.', owner: 'LT', roles: ['LT', 'PM'] },
+    { id: 'em_homol', label: 'Em Homologação', owner: 'LT', roles: ['LT', 'PM'] },
+    { id: 'em_implantacao', label: 'Em Implantação', owner: 'LT (GMUD)', roles: ['LT', 'PM'] },
+    { id: 'concluido', label: 'Concluído', owner: 'PM', roles: ['PM'] },
+    { id: 'bloqueado', label: 'Bloqueado', owner: 'PM / LT', roles: ['PM', 'LT'] },
+    { id: 'cancelado', label: 'Cancelado', owner: 'PM', roles: ['PM'] }
+  ];
 
-/* Scrollbar minimalista Dark Mode */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.02); border-radius: 99px; }
-::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.25); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(0, 243, 255, 0.5); }
+  const DEFAULT_STATE = {
+    activeUserId: 'pm_abner',
+    activeSprintId: 'sp15',
+    config: {
+      teamsUrl: '',
+      teamsEnabled: false,
+      emailService: '',
+      emailTemplate: '',
+      emailKey: '',
+      emailEnabled: false,
+      firebaseJson: '',
+      wipLimit: 2
+    },
+    users: [
+      { id: 'pm_abner', name: 'Abner Maciel', role: 'PM', email: 'abner@prodesp.sp.gov.br' },
+      { id: 'lt_susana', name: 'Susana Maria', role: 'LT', email: 'susana@prodesp.sp.gov.br' },
+      { id: 'dev_alan', name: 'Alan Raposo', role: 'DEV', email: 'alan@prodesp.sp.gov.br' },
+      { id: 'dev_guilherme', name: 'Guilherme Camargo', role: 'DEV', email: 'guilherme@prodesp.sp.gov.br' },
+      { id: 'dev_gabriel', name: 'Gabriel Ramos', role: 'DEV', email: 'gabriel@prodesp.sp.gov.br' },
+      { id: 'dev_paulo', name: 'Paulo Bernardino', role: 'DEV', email: 'paulo@prodesp.sp.gov.br' },
+      { id: 'qa_diego', name: 'Diego Fernandes', role: 'QA', email: 'diego@prodesp.sp.gov.br' }
+    ],
+    sprints: [
+      {
+        id: 'sp15',
+        name: 'Sprint 15',
+        startDate: '2026-10-19',
+        endDate: '2026-10-30',
+        workDays: 10,
+        status: 'liberada',
+        bh: { dev_alan: 1, dev_guilherme: 0, dev_gabriel: 0.5, dev_paulo: 0, qa_diego: 0 }
+      }
+    ],
+    backlog: [
+      {
+        id: 'bk_1',
+        storyId: 'STRY0042100',
+        dmd: 'DMND0003401',
+        title: 'Integração PIX — Taxa de Transferência Veicular',
+        sp: 8,
+        planned: 16,
+        sei: '',
+        source: 'Planning Poker'
+      },
+      {
+        id: 'bk_2',
+        storyId: 'STRY0042155',
+        dmd: 'DMND0003418',
+        title: 'Validação Biométrica — Renovação Simplificada CNH',
+        sp: 5,
+        planned: 10,
+        sei: '140.00491022/2026-11',
+        source: 'Planning Poker'
+      }
+    ],
+    cards: [
+      {
+        id: 'c1', sprintId: 'sp15', storyId: 'STRY0029533', dmd: 'PRJ0032398',
+        title: 'FAST TRACK - Ajuste novo formato CNPJ-A', assigneeId: 'dev_alan',
+        sp: 20, planned: 40, executed: 34, status: 'em_dev', sei: '140.00290227/2026-99',
+        gmud: '', createdAt: Date.now() - 4 * 86400000, alertedLevels: [75], blockType: '', blockReason: '', prevStatus: ''
+      },
+      {
+        id: 'c2', sprintId: 'sp15', storyId: 'STRY0032554', dmd: 'DMND0003175',
+        title: 'V2 ATPV-e — Adequação Seguradoras', assigneeId: 'dev_guilherme',
+        sp: 13, planned: 26, executed: 12, status: 'em_dev', sei: '140.00338608/2026-66',
+        gmud: '', createdAt: Date.now() - 2 * 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
+      },
+      {
+        id: 'c3', sprintId: 'sp15', storyId: 'STRY0041021', dmd: 'DMND0001467',
+        title: 'Exame Teórico — Cursos Especializados', assigneeId: 'dev_gabriel',
+        sp: 8, planned: 16, executed: 10, status: 'pronto_homol', sei: '',
+        gmud: '', createdAt: Date.now() - 3 * 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
+      },
+      {
+        id: 'c4', sprintId: 'sp15', storyId: 'RITM0011403', dmd: 'SUSTENTAÇÃO',
+        title: 'Correção Certidão de Pontos CNH + CETRAN', assigneeId: 'dev_paulo',
+        sp: 5, planned: 10, executed: 8, status: 'em_homol', sei: '140.00454155/2026-14',
+        gmud: 'CRQ000000755608', createdAt: Date.now() - 2 * 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
+      },
+      {
+        id: 'c5', sprintId: 'sp15', storyId: 'STRY0036049', dmd: 'DMND0001811',
+        title: 'PUC Renúncia — Integração API SIM', assigneeId: 'qa_diego',
+        sp: 5, planned: 10, executed: 4, status: 'bloqueado', sei: '140.00206613/2026-19',
+        gmud: '', createdAt: Date.now() - 5 * 86400000, alertedLevels: [], blockType: 'EXTERNO', blockReason: 'Aguardando entrega API SIM #252389', prevStatus: 'em_teste'
+      }
+    ],
+    timesheets: {},
+    notifications: []
+  };
 
-body {
-  font-family: 'Inter', 'Segoe UI', sans-serif;
-  background: radial-gradient(circle at 12% 10%, rgba(176, 38, 255, 0.14), transparent 35%),
-              radial-gradient(circle at 88% 85%, rgba(0, 243, 255, 0.12), transparent 40%),
-              var(--bg-deep);
-  color: var(--text-main);
-  min-height: 100vh;
-  overflow-x: hidden;
-}
+  let state = loadState();
+  let pendingTransition = null;
+  let draggedCardId = null;
 
-#confetti-canvas {
-  position: fixed; inset: 0; pointer-events: none; z-index: 9999;
-}
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!parsed.backlog) parsed.backlog = structuredClone(DEFAULT_STATE.backlog);
+        return parsed;
+      }
+    } catch (e) {}
+    return structuredClone(DEFAULT_STATE);
+  }
 
-.glass {
-  background: var(--bg-panel);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius);
-}
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
 
-.app-shell {
-  display: grid;
-  grid-template-columns: 260px 1fr;
-  min-height: 100vh;
-  gap: 16px;
-  padding: 16px;
-}
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+  const getUser = (id) => state.users.find(u => u.id === (id || state.activeUserId));
+  const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
+  const getSprintCards = (sid) => state.cards.filter(c => c.sprintId === (sid || state.activeSprintId));
 
-/* SIDEBAR */
-.sidebar {
-  display: flex; flex-direction: column; justify-content: space-between;
-  padding: 20px 16px; position: sticky; top: 16px; height: calc(100vh - 32px);
-}
-.brand { position: relative; padding-bottom: 18px; border-bottom: 1px solid var(--border-glass); }
-.brand-badge {
-  font-size: 10px; font-weight: 700; letter-spacing: 1.4px;
-  color: var(--cyan); background: rgba(0, 243, 255, 0.1);
-  padding: 3px 8px; border-radius: 99px; border: 1px solid rgba(0, 243, 255, 0.3);
-}
-.brand h1 { font-size: 18px; font-weight: 800; margin-top: 10px; letter-spacing: 0.5px; }
-.brand p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  function toast(msg, type = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    $('#toast-container').appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
 
-.nav-menu { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; flex: 1; }
-.nav-item {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  background: transparent; border: 1px solid transparent; color: var(--text-muted);
-  padding: 11px 14px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600;
-  transition: all 0.2s ease; text-align: left;
-}
-.nav-item:hover { background: rgba(255,255,255,0.04); color: var(--text-main); }
-.nav-item.active {
-  background: linear-gradient(90deg, rgba(0, 243, 255, 0.16), rgba(176, 38, 255, 0.1));
-  border-color: rgba(0, 243, 255, 0.4); color: var(--cyan);
-  box-shadow: 0 0 18px rgba(0, 243, 255, 0.12);
-}
-.nav-pill {
-  margin-left: auto; font-size: 11px; padding: 2px 7px; border-radius: 99px;
-  background: rgba(255,255,255,0.1); color: var(--text-main);
-}
-.nav-pill.alert { background: rgba(255, 51, 102, 0.25); color: var(--pink); }
+  async function notify(title, message, level = 'info') {
+    const entry = {
+      id: Date.now(),
+      time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      title, message, level
+    };
+    state.notifications.unshift(entry);
+    if (state.notifications.length > 40) state.notifications.pop();
+    saveState();
+    renderNotifications();
 
-.sidebar-footer { border-top: 1px solid var(--border-glass); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
-.role-switcher label { font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 5px; }
-.role-switcher select {
-  width: 100%; background: #101220; color: var(--text-main);
-  border: 1px solid var(--border-glass); border-radius: 8px; padding: 8px; font-size: 12px;
-}
-.user-role-badge {
-  margin-top: 6px; text-align: center; font-size: 11px; font-weight: 700;
-  padding: 4px; border-radius: 6px; background: rgba(176, 38, 255, 0.2); color: #dfb0ff;
-}
-.sync-status { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); }
-.sync-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-.sync-status.online .dot { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    if (state.config.teamsEnabled && state.config.teamsUrl) {
+      try {
+        await fetch(state.config.teamsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'message',
+            attachments: [{
+              contentType: 'application/vnd.microsoft.card.adaptive',
+              content: {
+                type: 'AdaptiveCard',
+                version: '1.4',
+                body: [
+                  { type: 'TextBlock', text: `Portal Operações — ${title}`, weight: 'Bolder', size: 'Medium' },
+                  { type: 'TextBlock', text: message, wrap: true }
+                ]
+              }
+            }]
+          })
+        });
+      } catch (e) {
+        console.warn('Teams webhook error:', e);
+      }
+    }
+  }
 
-/* TOPBAR */
-.main-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.topbar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 20px; gap: 12px; flex-wrap: wrap;
-}
-.topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
-.select-neon, .select-dark, .input-dark {
-  background: #101222; color: var(--text-main); border: 1px solid var(--border-glass);
-  border-radius: 8px; padding: 8px 12px; font-size: 13px; outline: none; font-family: inherit;
-}
-.select-neon { border-color: rgba(0, 243, 255, 0.4); font-weight: 700; color: var(--cyan); }
-.input-dark:focus, .select-dark:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(0, 243, 255, 0.15); }
+  function init() {
+    $('#timesheet-date').value = new Date().toISOString().slice(0, 10);
+    bindEvents();
+    renderAll();
+  }
 
-.sprint-lock-badge {
-  font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 99px; letter-spacing: 0.8px;
-  background: rgba(0, 255, 157, 0.15); color: var(--emerald); border: 1px solid rgba(0, 255, 157, 0.35);
-}
-.sprint-lock-badge.rascunho { background: rgba(255, 184, 0, 0.15); color: var(--amber); border-color: rgba(255, 184, 0, 0.4); }
-.sprint-lock-badge.encerrada { background: rgba(255, 51, 102, 0.15); color: var(--pink); border-color: rgba(255, 51, 102, 0.4); }
-.sprint-dates { font-size: 12px; color: var(--text-muted); }
+  function bindEvents() {
+    $$('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('.nav-item').forEach(b => b.classList.remove('active'));
+        $$('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        $(`#tab-${btn.dataset.tab}`).classList.add('active');
+      });
+    });
 
-/* BUTTONS */
-.btn-primary, .btn-secondary, .btn-danger, .icon-btn {
-  border: none; border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600;
-  cursor: pointer; transition: transform 0.15s ease, box-shadow 0.2s ease; font-family: inherit;
-}
-.btn-primary {
-  background: linear-gradient(135deg, #00c6ff, #7c3aed); color: #fff;
-  box-shadow: 0 4px 15px rgba(0, 198, 255, 0.25);
-}
-.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0, 243, 255, 0.4); }
-.btn-secondary { background: rgba(255,255,255,0.07); color: var(--text-main); border: 1px solid var(--border-glass); }
-.btn-secondary:hover { background: rgba(255,255,255,0.12); }
-.btn-danger { background: rgba(255, 51, 102, 0.2); color: var(--pink); border: 1px solid rgba(255, 51, 102, 0.45); }
-.btn-danger:hover { background: rgba(255, 51, 102, 0.35); }
-.icon-btn { background: rgba(255,255,255,0.06); color: var(--text-main); padding: 8px 11px; font-size: 15px; }
+    $('#active-user-select').addEventListener('change', (e) => {
+      state.activeUserId = e.target.value;
+      saveState();
+      renderAll();
+      toast(`Perfil alterado para ${getUser().name} (${getUser().role})`);
+    });
 
-/* TABS */
-.tab-panel { display: none; animation: fadeIn 0.25s ease; }
-.tab-panel.active { display: block; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    $('#sprint-selector').addEventListener('change', (e) => {
+      state.activeSprintId = e.target.value;
+      saveState();
+      renderAll();
+    });
 
-/* BOARD KANBAN */
-.board-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
-.filter-group { display: flex; gap: 10px; }
-.wip-legend { font-size: 12px; color: var(--text-muted); }
-.wip-legend strong { color: var(--cyan); }
-.wip-legend .sep { margin: 0 8px; opacity: 0.3; }
+    $('#btn-sound-toggle').addEventListener('click', (e) => {
+      const on = SoundFX.toggle();
+      e.target.textContent = on ? '🔊' : '🔇';
+      toast(on ? 'Sons ativados' : 'Sons silenciados');
+    });
 
-.kanban-board {
-  display: flex; gap: 14px; overflow-x: auto; padding-bottom: 16px;
-  min-height: calc(100vh - 180px); align-items: flex-start;
-}
-.kanban-col {
-  min-width: 270px; max-width: 270px; background: rgba(16, 18, 30, 0.72);
-  border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px;
-  display: flex; flex-direction: column; gap: 10px; transition: border-color 0.2s, box-shadow 0.2s;
-}
-.kanban-col.drag-over { border: 1px dashed var(--cyan); box-shadow: inset 0 0 24px rgba(0, 243, 255, 0.14); }
-.col-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--border-glass); }
-.col-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
-.col-owner { font-size: 10px; color: var(--text-muted); display: block; margin-top: 2px; }
-.col-count { font-size: 11px; font-weight: 700; background: rgba(255,255,255,0.08); padding: 2px 8px; border-radius: 99px; }
+    $('#filter-assignee').addEventListener('change', renderBoard);
+    $('#filter-risk').addEventListener('change', renderBoard);
+    $('#timesheet-date').addEventListener('change', renderTimesheet);
 
-.kanban-card {
-  background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 10px;
-  padding: 12px; cursor: grab; transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
-}
-.kanban-card:hover { border-color: rgba(0, 243, 255, 0.45); transform: translateY(-2px); }
-.kanban-card.dragging { opacity: 0.55; transform: rotate(2deg); border-color: var(--cyan); box-shadow: 0 0 20px rgba(0, 243, 255, 0.35); }
-.kanban-card.shake { animation: shakeAnim 0.4s ease; border-color: var(--pink) !important; }
-.kanban-card.pulse-critical { border-color: var(--pink); animation: pulseCrit 1.8s infinite; }
+    $$('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => $(`#${btn.dataset.close}`).classList.add('hidden'));
+    });
 
-@keyframes shakeAnim {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  75% { transform: translateX(6px); }
-}
-@keyframes pulseCrit {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 51, 102, 0.45); }
-  50% { box-shadow: 0 0 18px 2px rgba(255, 51, 102, 0.65); }
-}
+    $('#btn-new-card-top').addEventListener('click', () => openCardModal());
+    $('#card-sp').addEventListener('change', (e) => {
+      const sp = parseFloat(e.target.value);
+      if (sp > 0) $('#card-planned').value = sp * 2;
+    });
 
-.card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
-.card-id { font-size: 11px; font-weight: 700; color: var(--cyan); }
-.card-age { font-size: 10px; color: var(--text-muted); background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px; }
-.card-title { font-size: 13px; font-weight: 600; line-height: 1.35; margin-bottom: 8px; }
-.card-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
-.badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; }
-.badge-sei-miss { background: rgba(255, 184, 0, 0.18); color: var(--amber); }
-.badge-gmud { background: rgba(0, 255, 157, 0.15); color: var(--emerald); }
-.badge-ext-block { background: rgba(176, 38, 255, 0.22); color: #dfa8ff; }
-.badge-crit { background: rgba(255, 51, 102, 0.25); color: var(--pink); }
+    $('#form-card').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = $('#card-edit-id').value;
+      const data = {
+        storyId: $('#card-story-id').value.trim(),
+        dmd: $('#card-dmd').value.trim(),
+        title: $('#card-title').value.trim(),
+        assigneeId: $('#card-assignee').value,
+        sp: parseFloat($('#card-sp').value) || 0,
+        planned: parseFloat($('#card-planned').value) || 1,
+        sei: $('#card-sei').value.trim(),
+        gmud: $('#card-gmud').value.trim()
+      };
 
-.progress-wrap { height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; margin-bottom: 6px; }
-.progress-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--purple)); transition: width 0.35s ease; }
-.progress-fill.warn { background: var(--amber); }
-.progress-fill.danger { background: var(--pink); }
+      if (editId) {
+        const card = state.cards.find(c => c.id === editId);
+        Object.assign(card, data);
+        toast('Demanda atualizada!', 'success');
+      } else {
+        const newCard = {
+          id: 'c_' + Date.now(),
+          sprintId: state.activeSprintId,
+          ...data,
+          executed: 0,
+          status: 'afazer',
+          createdAt: Date.now(),
+          alertedLevels: [],
+          blockType: '',
+          blockReason: '',
+          prevStatus: ''
+        };
+        state.cards.push(newCard);
+        const owner = getUser(data.assigneeId);
+        notify('Nova Demanda Atribuída', `${newCard.storyId} — ${newCard.title} atribuída para ${owner.name} (${newCard.planned}h).`);
+        toast('Demanda criada no Capacity e no Board!', 'success');
+      }
+      SoundFX.chime();
+      saveState();
+      $('#modal-card').classList.add('hidden');
+      renderAll();
+    });
 
-.card-footer { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted); }
+    $('#form-gate').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!pendingTransition) return;
+      const { card, targetCol } = pendingTransition;
+      if (targetCol === 'em_implantacao') {
+        card.gmud = $('#gate-gmud-input').value.trim();
+      } else if (targetCol === 'bloqueado') {
+        card.prevStatus = card.status;
+        card.blockType = $('#gate-block-type').value;
+        card.blockReason = $('#gate-block-reason').value.trim();
+      } else if (targetCol === 'cancelado') {
+        card.blockReason = $('#gate-cancel-reason').value.trim();
+      }
+      completeMove(card, targetCol);
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+    });
 
-/* TIMESHEET & TABLES */
-.section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
-.section-header h2 { font-size: 20px; }
-.section-header p { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
-.date-picker-wrap { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-muted); }
-.action-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+    $('#btn-create-sprint').addEventListener('click', () => {
+      const num = state.sprints.length + 15;
+      const name = prompt('Nome da nova Sprint:', `Sprint ${num}`);
+      if (!name) return;
+      const id = 'sp_' + Date.now();
+      state.sprints.push({
+        id, name, startDate: '2026-11-02', endDate: '2026-11-13',
+        workDays: 10, status: 'rascunho', bh: {}
+      });
+      state.activeSprintId = id;
+      saveState();
+      SoundFX.chime();
+      renderAll();
+      toast(`${name} criada em modo Rascunho!`, 'success');
+    });
 
-.alert-banner {
-  background: rgba(255, 184, 0, 0.14); border: 1px solid rgba(255, 184, 0, 0.4);
-  color: var(--amber); padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-size: 13px;
-}
-.timesheet-summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; padding: 16px; margin-bottom: 16px; }
-.ts-metric span { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; }
-.ts-metric strong { font-size: 22px; margin-top: 4px; display: block; }
+    $('#btn-toggle-sprint-lock').addEventListener('click', () => {
+      const sp = getSprint();
+      if (sp.status === 'encerrada') return toast('Sprint já encerrada.', 'warn');
+      sp.status = sp.status === 'liberada' ? 'rascunho' : 'liberada';
+      saveState();
+      SoundFX.drop();
+      renderAll();
+      toast(`Sprint agora está: ${sp.status.toUpperCase()}`, 'success');
+    });
 
-.timesheet-list { display: flex; flex-direction: column; gap: 10px; }
-.ts-row {
-  display: grid; grid-template-columns: 2.2fr 1fr 120px 110px; gap: 12px; align-items: center;
-  padding: 14px 18px;
-}
+    $('#btn-close-sprint').addEventListener('click', openRolloverModal);
+    $('#btn-confirm-rollover').addEventListener('click', executeRollover);
 
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
-.kpi-card { padding: 18px; }
-.kpi-card span { font-size: 11px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.8px; }
-.kpi-card strong { display: block; font-size: 28px; margin: 6px 0 4px; }
-.kpi-card small { font-size: 12px; color: var(--text-muted); }
+    $('#btn-open-whatif').addEventListener('click', openWhatIfModal);
+    $('#whatif-card-select').addEventListener('change', updateWhatIfPreview);
+    $('#whatif-target-select').addEventListener('change', updateWhatIfPreview);
+    $('#btn-apply-whatif').addEventListener('click', applyWhatIf);
 
-.neon-cyan { color: var(--cyan); }
-.neon-purple { color: #d580ff; }
-.neon-emerald { color: var(--emerald); }
-.neon-amber { color: var(--amber); }
-.neon-pink { color: var(--pink); }
+    $('#btn-export-csv').addEventListener('click', exportCSV);
+    $('#btn-export-summary').addEventListener('click', copyExecutiveSummary);
 
-.dashboard-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.panel-box { padding: 18px; }
-.panel-box h3 { font-size: 15px; margin-bottom: 14px; color: var(--cyan); }
+    $('#config-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.config = {
+        teamsUrl: $('#cfg-teams-url').value.trim(),
+        teamsEnabled: $('#cfg-teams-enabled').checked,
+        emailService: $('#cfg-email-service').value.trim(),
+        emailTemplate: $('#cfg-email-template').value.trim(),
+        emailKey: $('#cfg-email-key').value.trim(),
+        emailEnabled: $('#cfg-email-enabled').checked,
+        firebaseJson: $('#cfg-firebase-json').value.trim(),
+        wipLimit: parseInt($('#cfg-wip-limit').value) || 2
+      };
+      saveState();
+      SoundFX.chime();
+      renderAll();
+      toast('Configurações salvas!', 'success');
+    });
 
-.table-responsive { overflow-x: auto; }
-.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th, .data-table td { padding: 11px 12px; border-bottom: 1px solid var(--border-glass); text-align: left; }
-.data-table th { color: var(--cyan); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
-.capacity-grid { padding: 18px; }
-.table-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-.hint { font-size: 12px; color: var(--text-muted); }
+    $('#btn-clear-notifs').addEventListener('click', () => {
+      state.notifications = [];
+      saveState();
+      renderNotifications();
+    });
+  }
 
-.bar-list { display: flex; flex-direction: column; gap: 12px; }
-.bar-row-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+  function renderAll() {
+    renderHeaderAndUser();
+    renderBoard();
+    renderBacklog();
+    renderTimesheet();
+    renderCapacity();
+    renderDashboard();
+    renderConfig();
+    renderNotifications();
+  }
 
-.radar-list, .notif-log { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; }
-.radar-item, .notif-item {
-  background: rgba(255,255,255,0.03); border-left: 3px solid var(--cyan);
-  padding: 10px 12px; border-radius: 8px; font-size: 12px;
-}
-.radar-item.danger { border-left-color: var(--pink); }
-.radar-item.warn { border-left-color: var(--amber); }
+  function renderHeaderAndUser() {
+    const user = getUser();
+    const sp = getSprint();
 
-/* MODALS & FORMS */
-.modal-backdrop {
-  position: fixed; inset: 0; background: rgba(5, 6, 12, 0.78); backdrop-filter: blur(6px);
-  display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px;
-}
-.modal-box { width: 100%; max-width: 540px; padding: 22px; }
-.modal-lg { max-width: 720px; }
-.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-.modal-close { background: none; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer; }
-.modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
-.form-stack { display: flex; flex-direction: column; gap: 12px; }
-.form-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-.checkbox-inline { display: flex !important; align-items: center; gap: 8px; margin-top: 6px; color: var(--text-main) !important; }
+    $('#active-user-select').innerHTML = state.users
+      .map(u => `<option value="${u.id}" ${u.id === user.id ? 'selected' : ''}>${u.name} (${u.role})</option>`).join('');
+    $('#active-role-badge').textContent = `PERFIL: ${user.role}`;
 
-.whatif-impact {
-  margin-top: 16px; padding: 14px; border-radius: 10px;
-  background: rgba(0, 243, 255, 0.06); border: 1px solid rgba(0, 243, 255, 0.25); font-size: 13px;
-}
-.rollover-list { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; margin-top: 12px; }
+    $$('[data-roles]').forEach(el => {
+      const allowed = el.dataset.roles.split(',');
+      el.classList.toggle('hidden', !allowed.includes(user.role));
+    });
 
-/* TOASTS */
-#toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 2000; }
-.toast {
-  background: #141726; border: 1px solid var(--cyan); color: var(--text-main);
-  padding: 12px 16px; border-radius: 10px; font-size: 13px; box-shadow: 0 8px 25px rgba(0,0,0,0.45);
-  max-width: 360px; animation: fadeIn 0.2s ease;
-}
-.toast.error { border-color: var(--pink); }
-.toast.warn { border-color: var(--amber); }
-.toast.success { border-color: var(--emerald); }
+    $('#sprint-selector').innerHTML = state.sprints
+      .map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name}</option>`).join('');
 
-.hidden { display: none !important; }
+    const badge = $('#sprint-status-badge');
+    badge.textContent = sp.status.toUpperCase();
+    badge.className = `sprint-lock-badge ${sp.status}`;
+    $('#sprint-dates-label').textContent = `${sp.startDate} a ${sp.endDate}`;
+    $('#wip-limit-display').textContent = state.config.wipLimit;
 
-@media (max-width: 980px) {
-  .app-shell { grid-template-columns: 1fr; }
-  .sidebar { position: relative; height: auto; }
-  .dashboard-two-col, .grid-2, .grid-3, .ts-row { grid-template-columns: 1fr; }
-}
+    const filterAss = $('#filter-assignee');
+    const currentFilter = filterAss.value || 'ALL';
+    filterAss.innerHTML = `<option value="ALL">Todos os Recursos</option>` +
+      state.users.filter(u => u.role !== 'PM' && u.role !== 'LT')
+        .map(u => `<option value="${u.id}" ${u.id === currentFilter ? 'selected' : ''}>${u.name}</option>`).join('');
+
+    $('#card-assignee').innerHTML = state.users
+      .filter(u => u.role !== 'PM' && u.role !== 'LT')
+      .map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
+  }
+
+  function renderBacklog() {
+    const countEl = $('#nav-backlog-count');
+    const listEl = $('#backlog-list');
+    if (!countEl || !listEl) return;
+
+    const items = state.backlog || [];
+    countEl.textContent = items.length;
+
+    if (!items.length) {
+      listEl.innerHTML = '<p class="hint">Nenhuma demanda pendente no Backlog. Assim que receber novas estimativas do Planning Poker, elas aparecerão aqui.</p>';
+      return;
+    }
+
+    const devs = state.users.filter(u => u.role !== 'PM' && u.role !== 'LT');
+    listEl.innerHTML = '';
+
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'ts-row glass';
+      row.innerHTML = `
+        <div>
+          <strong class="neon-cyan">${item.storyId}</strong> — ${item.title}
+          <div class="hint">Origem: ${item.source || 'Planning Poker'} | ${item.sp} SP (${item.planned}h) | DMD: ${item.dmd || '—'}</div>
+        </div>
+        <span class="badge ${item.sei ? 'badge-gmud' : 'badge-sei-miss'}">${item.sei ? 'SEI OK' : 'Pendente SEI'}</span>
+        <select class="input-dark bk-assignee">
+          ${devs.map(u => `<option value="${u.id}">${u.name.split(' ')[0]}</option>`).join('')}
+        </select>
+        <button class="btn-primary bk-alloc">Alocar</button>
+      `;
+
+      row.querySelector('.bk-alloc').addEventListener('click', () => {
+        const assigneeId = row.querySelector('.bk-assignee').value;
+        const owner = getUser(assigneeId);
+        state.cards.push({
+          id: 'c_' + Date.now(),
+          sprintId: state.activeSprintId,
+          storyId: item.storyId,
+          dmd: item.dmd || '',
+          title: item.title,
+          assigneeId,
+          sp: item.sp || 0,
+          planned: item.planned || 2,
+          executed: 0,
+          status: 'afazer',
+          sei: item.sei || '',
+          gmud: '',
+          createdAt: Date.now(),
+          alertedLevels: [],
+          blockType: '',
+          blockReason: '',
+          prevStatus: ''
+        });
+        state.backlog = state.backlog.filter(b => b.id !== item.id);
+        saveState();
+        SoundFX.chime();
+        notify('Backlog → Sprint', `${item.storyId} alocada na ${getSprint().name} para ${owner.name} (${item.planned}h).`);
+        toast(`${item.storyId} movida do Backlog para o Board!`, 'success');
+        renderAll();
+      });
+
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderBoard() {
+    const board = $('#kanban-board');
+    const assigneeFilter = $('#filter-assignee').value;
+    const riskFilter = $('#filter-risk').value;
+    let cards = getSprintCards();
+
+    $('#nav-board-count').textContent = cards.length;
+
+    if (assigneeFilter !== 'ALL') cards = cards.filter(c => c.assigneeId === assigneeFilter);
+    if (riskFilter === 'CRITICAL') cards = cards.filter(c => (c.executed / c.planned) >= 0.75 && c.status !== 'concluido');
+    if (riskFilter === 'PENDING_SEI') cards = cards.filter(c => !c.sei);
+    if (riskFilter === 'EXT_BLOCK') cards = cards.filter(c => c.status === 'bloqueado' && c.blockType === 'EXTERNO');
+
+    board.innerHTML = '';
+    COLUMNS.forEach(col => {
+      const colCards = cards.filter(c => c.status === col.id);
+      const colEl = document.createElement('div');
+      colEl.className = 'kanban-col';
+      colEl.dataset.col = col.id;
+      colEl.innerHTML = `
+        <div class="col-header">
+          <div>
+            <div class="col-title">${col.label}</div>
+            <span class="col-owner">Resp: ${col.owner}</span>
+          </div>
+          <span class="col-count">${colCards.length}</span>
+        </div>
+      `;
+
+      colEl.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        colEl.classList.add('drag-over');
+      });
+      colEl.addEventListener('dragleave', () => colEl.classList.remove('drag-over'));
+      colEl.addEventListener('drop', (e) => {
+        e.preventDefault();
+        colEl.classList.remove('drag-over');
+        const cardId = e.dataTransfer.getData('text/plain') || draggedCardId;
+        if (cardId) attemptMoveCard(cardId, col.id);
+      });
+
+      colCards.forEach(card => {
+        const pct = Math.min(100, Math.round((card.executed / card.planned) * 100));
+        const ageDays = Math.max(1, Math.floor((Date.now() - card.createdAt) / 86400000));
+        const owner = getUser(card.assigneeId);
+        const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
+        const fillClass = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : '';
+
+        const cardEl = document.createElement('div');
+        cardEl.className = `kanban-card ${isCrit ? 'pulse-critical' : ''}`;
+        cardEl.draggable = true;
+        cardEl.dataset.id = card.id;
+        cardEl.innerHTML = `
+          <div class="card-top">
+            <span class="card-id">${card.storyId}</span>
+            <span class="card-age">${ageDays}d</span>
+          </div>
+          <div class="card-title">${card.title}</div>
+          <div class="card-badges">
+            ${!card.sei ? '<span class="badge badge-sei-miss">Pendente SEI</span>' : ''}
+            ${card.gmud ? `<span class="badge badge-gmud">${card.gmud}</span>` : ''}
+            ${card.status === 'bloqueado' && card.blockType === 'EXTERNO' ? '<span class="badge badge-ext-block">Bloqueio Externo</span>' : ''}
+            ${isCrit ? '<span class="badge badge-crit">Seara Crítica</span>' : ''}
+          </div>
+          <div class="progress-wrap"><div class="progress-fill ${fillClass}" style="width:${pct}%"></div></div>
+          <div class="card-footer">
+            <span>${owner ? owner.name.split(' ')[0] : '—'}</span>
+            <strong>${card.executed}h / ${card.planned}h (${pct}%)</strong>
+          </div>
+          <div class="card-move-bar">
+            <select class="card-move-select" title="Mover card para outra coluna">
+              ${COLUMNS.map(c => `<option value="${c.id}" ${c.id === card.status ? 'selected' : ''}>➜ ${c.label}</option>`).join('')}
+            </select>
+          </div>
+        `;
+
+        cardEl.addEventListener('dragstart', (e) => {
+          draggedCardId = card.id;
+          cardEl.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', card.id);
+        });
+        cardEl.addEventListener('dragend', () => {
+          draggedCardId = null;
+          cardEl.classList.remove('dragging');
+        });
+        cardEl.addEventListener('dblclick', () => {
+          if (getUser().role === 'PM' || getUser().role === 'LT') openCardModal(card);
+        });
+
+        const moveSelect = cardEl.querySelector('.card-move-select');
+        moveSelect.addEventListener('mousedown', (e) => e.stopPropagation());
+        moveSelect.addEventListener('click', (e) => e.stopPropagation());
+        moveSelect.addEventListener('change', (e) => {
+          const targetCol = e.target.value;
+          e.target.value = card.status;
+          attemptMoveCard(card.id, targetCol);
+        });
+
+        colEl.appendChild(cardEl);
+      });
+      board.appendChild(colEl);
+    });
+  }
+
+  function attemptMoveCard(cardId, targetColId) {
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card || card.status === targetColId) return;
+
+    const user = getUser();
+    const targetCol = COLUMNS.find(c => c.id === targetColId);
+
+    if (!targetCol.roles.includes(user.role)) {
+      SoundFX.denied();
+      const cardEl = document.querySelector(`.kanban-card[data-id="${cardId}"]`);
+      if (cardEl) { cardEl.classList.add('shake'); setTimeout(() => cardEl.classList.remove('shake'), 450); }
+      toast(`Trava SPM: Apenas [${targetCol.owner}] pode mover cards para "${targetCol.label}".`, 'error');
+      return;
+    }
+
+    if (targetColId === 'em_dev') {
+      const currentWip = getSprintCards().filter(c => c.status === 'em_dev' && c.assigneeId === card.assigneeId).length;
+      if (currentWip >= state.config.wipLimit) {
+        SoundFX.denied();
+        toast(`Limite de WIP atingido (${state.config.wipLimit} cards em Dev). Finalize ou destrave um item antes.`, 'warn');
+        return;
+      }
+    }
+
+    if (targetColId === 'em_implantacao' && !card.gmud) {
+      pendingTransition = { card, targetCol: targetColId };
+      $('#gate-title').textContent = 'Portão SPM — Número da GMUD Obrigatório';
+      $('#gate-desc').textContent = `Para mover ${card.storyId} para Em Implantação, informe o número da GMUD aberta.`;
+      $('#gate-fields').innerHTML = `<div class="form-group"><label>Número da GMUD *</label><input type="text" id="gate-gmud-input" class="input-dark" required placeholder="Ex: CRQ000000755608" /></div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    if (targetColId === 'bloqueado') {
+      pendingTransition = { card, targetCol: targetColId };
+      $('#gate-title').textContent = 'Portão SPM — Registro de Bloqueio';
+      $('#gate-desc').textContent = 'Classifique o bloqueio. Bloqueios externos pausam o desvio de performance do DEV.';
+      $('#gate-fields').innerHTML = `
+        <div class="form-group"><label>Tipo de Impedimento *</label>
+          <select id="gate-block-type" class="input-dark"><option value="EXTERNO">Externo / Terceiros (PH, SIM, Massa)</option><option value="INTERNO">Interno</option></select>
+        </div>
+        <div class="form-group"><label>Motivo do Bloqueio *</label><input type="text" id="gate-block-reason" class="input-dark" required placeholder="Descreva o impedimento..." /></div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    if (targetColId === 'cancelado') {
+      pendingTransition = { card, targetCol: targetColId };
+      $('#gate-title').textContent = 'Portão SPM — Motivo do Cancelamento';
+      $('#gate-desc').textContent = 'Registre a justificativa formal do cancelamento.';
+      $('#gate-fields').innerHTML = `<div class="form-group"><label>Justificativa *</label><input type="text" id="gate-cancel-reason" class="input-dark" required /></div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    completeMove(card, targetColId);
+  }
+
+  function completeMove(card, targetColId) {
+    const oldLabel = COLUMNS.find(c => c.id === card.status).label;
+    const newLabel = COLUMNS.find(c => c.id === targetColId).label;
+    card.status = targetColId;
+    saveState();
+
+    if (targetColId === 'concluido') SoundFX.celebrate();
+    else SoundFX.drop();
+
+    notify('Movimentação no Board', `${card.storyId} movido de "${oldLabel}" para "${newLabel}" por ${getUser().name}.`);
+    renderAll();
+  }
+
+  function renderTimesheet() {
+    const user = getUser();
+    const sp = getSprint();
+    const dateKey = $('#timesheet-date').value;
+    const locked = sp.status !== 'liberada' && user.role !== 'PM';
+
+    $('#sprint-locked-banner').classList.toggle('hidden', !locked);
+    $('#locked-state-text').textContent = sp.status.toUpperCase();
+
+    const myCards = getSprintCards().filter(c => user.role === 'PM' ? true : c.assigneeId === user.id);
+    const bhDays = (sp.bh && sp.bh[user.id]) || 0;
+    const netCap = Math.max(8, (sp.workDays - bhDays) * 8);
+    const execTotal = myCards.reduce((acc, c) => acc + c.executed, 0);
+
+    const dayLogs = (state.timesheets[sp.id] && state.timesheets[sp.id][user.id] && state.timesheets[sp.id][user.id][dateKey]) || {};
+    const todaySum = Object.values(dayLogs).reduce((a, b) => a + b, 0);
+
+    $('#ts-today-total').textContent = `${todaySum}h / 8h`;
+    $('#ts-capacity-net').textContent = `${netCap}h`;
+    $('#ts-sprint-exec').textContent = `${execTotal}h`;
+    $('#ts-occupation-pct').textContent = `${Math.round((execTotal / netCap) * 100)}%`;
+
+    const list = $('#timesheet-list');
+    list.innerHTML = '';
+    myCards.forEach(card => {
+      const currentVal = dayLogs[card.id] || 0;
+      const row = document.createElement('div');
+      row.className = 'ts-row glass';
+      row.innerHTML = `
+        <div>
+          <strong class="neon-cyan">${card.storyId}</strong> — ${card.title}
+          <div class="hint">Executado total: ${card.executed}h / ${card.planned}h | Status: ${COLUMNS.find(x => x.id === card.status).label}</div>
+        </div>
+        <div class="progress-wrap"><div class="progress-fill ${(card.executed/card.planned)>=0.9?'danger':''}" style="width:${Math.min(100,(card.executed/card.planned)*100)}%"></div></div>
+        <input type="number" step="0.5" min="0" max="12" value="${currentVal}" class="input-dark ts-input" ${locked ? 'disabled' : ''} />
+        <button class="btn-primary ts-save" ${locked ? 'disabled' : ''}>Salvar</button>
+      `;
+
+      row.querySelector('.ts-save').addEventListener('click', () => {
+        const val = parseFloat(row.querySelector('.ts-input').value) || 0;
+        const diff = val - currentVal;
+        if (!state.timesheets[sp.id]) state.timesheets[sp.id] = {};
+        if (!state.timesheets[sp.id][user.id]) state.timesheets[sp.id][user.id] = {};
+        if (!state.timesheets[sp.id][user.id][dateKey]) state.timesheets[sp.id][user.id][dateKey] = {};
+        state.timesheets[sp.id][user.id][dateKey][card.id] = val;
+
+        card.executed = Math.max(0, +(card.executed + diff).toFixed(2));
+        checkSearaCritica(card);
+        saveState();
+        SoundFX.chime();
+        toast(`Apontamento salvo em ${card.storyId}!`, 'success');
+        renderAll();
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function checkSearaCritica(card) {
+    if (!['afazer', 'pronto_dev', 'em_dev'].includes(card.status)) return;
+    const pct = (card.executed / card.planned) * 100;
+    const owner = getUser(card.assigneeId);
+
+    if (pct >= 100 && !card.alertedLevels.includes(100)) {
+      card.alertedLevels.push(100);
+      SoundFX.critical();
+      notify('🚨 ESTOURO DE ESTIMATIVA (100%+)', `${card.storyId} (${owner.name}) atingiu ${card.executed}h de ${card.planned}h ainda em desenvolvimento.`, 'danger');
+      toast(`Alerta Crítico: ${card.storyId} estourou 100% do planejado!`, 'error');
+    } else if (pct >= 90 && !card.alertedLevels.includes(90)) {
+      card.alertedLevels.push(90);
+      SoundFX.critical();
+      notify('🔥 SEARA CRÍTICA (90%+)', `${card.storyId} (${owner.name}) consumiu ${Math.round(pct)}% das horas ainda em desenvolvimento. Alinhar com LT.`, 'warn');
+      toast(`Seara Crítica: ${card.storyId} passou de 90% das horas!`, 'warn');
+    } else if (pct >= 75 && !card.alertedLevels.includes(75)) {
+      card.alertedLevels.push(75);
+      notify('⚠️ Atenção ao Prazo (75%+)', `${card.storyId} (${owner.name}) atingiu ${Math.round(pct)}% das horas planejadas.`, 'warn');
+    }
+  }
+
+  function renderCapacity() {
+    const sp = getSprint();
+    const cards = getSprintCards();
+    const tbody = $('#capacity-tbody');
+    tbody.innerHTML = '';
+
+    state.users.filter(u => u.role !== 'PM' && u.role !== 'LT').forEach(u => {
+      const bh = (sp.bh && sp.bh[u.id]) || 0;
+      const capNet = Math.max(0, (sp.workDays - bh) * 8);
+      const uCards = cards.filter(c => c.assigneeId === u.id);
+      const planned = uCards.reduce((a, c) => a + c.planned, 0);
+      const exec = uCards.reduce((a, c) => a + c.executed, 0);
+      const pend = uCards.filter(c => !['concluido', 'cancelado'].includes(c.status))
+        .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
+      const saldo = capNet - exec - pend;
+      const risk = saldo < 0 ? '<span class="neon-pink">Em Risco</span>' : '<span class="neon-emerald">Saudável</span>';
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${u.name}</strong></td>
+        <td>${u.role}</td>
+        <td>${sp.workDays}d</td>
+        <td><input type="number" step="0.5" min="0" max="10" value="${bh}" class="input-dark bh-input" style="width:72px" /></td>
+        <td>${capNet}h</td>
+        <td>${planned}h</td>
+        <td>${exec}h</td>
+        <td>${pend}h</td>
+        <td><strong>${saldo >= 0 ? '+' : ''}${saldo}h</strong></td>
+        <td>${risk}</td>
+      `;
+      tr.querySelector('.bh-input').addEventListener('change', (e) => {
+        if (!sp.bh) sp.bh = {};
+        sp.bh[u.id] = parseFloat(e.target.value) || 0;
+        saveState();
+        renderAll();
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderDashboard() {
+    const sp = getSprint();
+    const cards = getSprintCards();
+    const devs = state.users.filter(u => u.role !== 'PM' && u.role !== 'LT');
+
+    const capTotal = devs.reduce((a, u) => a + Math.max(0, (sp.workDays - ((sp.bh && sp.bh[u.id]) || 0)) * 8), 0);
+    const planned = cards.reduce((a, c) => a + c.planned, 0);
+    const executed = cards.reduce((a, c) => a + c.executed, 0);
+    const pending = cards.filter(c => !['concluido', 'cancelado'].includes(c.status))
+      .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
+    const capRest = Math.max(1, capTotal - executed);
+    const doneCards = cards.filter(c => c.status === 'concluido');
+
+    $('#kpi-cap-total').textContent = `${capTotal}h`;
+    $('#kpi-cap-resources').textContent = `${devs.length} recursos ativos`;
+    $('#kpi-planned').textContent = `${planned}h`;
+    $('#kpi-backlog-count').textContent = `${cards.length} demandas na sprint`;
+    $('#kpi-executed').textContent = `${executed}h`;
+    $('#kpi-occ-global').textContent = `${Math.round((executed / Math.max(1, capTotal)) * 100)}% ocupação global`;
+    $('#kpi-pending').textContent = `${pending}h`;
+    $('#kpi-effort-needed').textContent = `${Math.round((pending / capRest) * 100)}% da cap. restante`;
+    $('#kpi-cycletime').textContent = doneCards.length ? '3.2d' : '—';
+    $('#kpi-throughput').textContent = `Throughput: ${doneCards.length} entregas`;
+
+    $('#dash-occupancy-bars').innerHTML = devs.map(u => {
+      const cap = Math.max(1, (sp.workDays - ((sp.bh && sp.bh[u.id]) || 0)) * 8);
+      const ex = cards.filter(c => c.assigneeId === u.id).reduce((a, c) => a + c.executed, 0);
+      const pct = Math.min(100, Math.round((ex / cap) * 100));
+      return `
+        <div>
+          <div class="bar-row-top"><span>${u.name} (${ex}h / ${cap}h)</span><strong class="neon-cyan">${pct}%</strong></div>
+          <div class="progress-wrap"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    const risks = [];
+    cards.forEach(c => {
+      const pct = Math.round((c.executed / c.planned) * 100);
+      if (pct >= 75 && ['afazer', 'pronto_dev', 'em_dev'].includes(c.status)) {
+        risks.push(`<div class="radar-item ${pct >= 90 ? 'danger' : 'warn'}"><strong>${c.storyId}</strong> — Seara Crítica (${pct}% consumido em Dev).</div>`);
+      }
+      if (!c.sei) risks.push(`<div class="radar-item warn"><strong>${c.storyId}</strong> — Pendente número de Processo SEI.</div>`);
+      if (c.status === 'bloqueado') risks.push(`<div class="radar-item"><strong>${c.storyId}</strong> — Bloqueado (${c.blockType}): ${c.blockReason}</div>`);
+    });
+    $('#dash-risk-radar').innerHTML = risks.length ? risks.join('') : '<p class="hint">Nenhum risco crítico detectado.</p>';
+
+    $('#dash-trace-tbody').innerHTML = cards.map(c => `
+      <tr>
+        <td><strong>${c.storyId}</strong></td>
+        <td>${c.dmd || '—'}</td>
+        <td>${c.sei || '<span class="neon-amber">Pendente</span>'}</td>
+        <td>${c.gmud || '—'}</td>
+        <td>${getUser(c.assigneeId)?.name.split(' ')[0] || '—'}</td>
+        <td>${c.executed}h / ${c.planned}h</td>
+        <td>${COLUMNS.find(x => x.id === c.status).label}</td>
+      </tr>
+    `).join('');
+  }
+
+  function openCardModal(card = null) {
+    $('#modal-card-title').textContent = card ? `Editar ${card.storyId}` : 'Nova Demanda na Sprint';
+    $('#card-edit-id').value = card ? card.id : '';
+    $('#card-story-id').value = card ? card.storyId : '';
+    $('#card-dmd').value = card ? card.dmd : '';
+    $('#card-title').value = card ? card.title : '';
+    if (card) $('#card-assignee').value = card.assigneeId;
+    $('#card-sp').value = card ? card.sp : '0';
+    $('#card-planned').value = card ? card.planned : '';
+    $('#card-sei').value = card ? card.sei : '';
+    $('#card-gmud').value = card ? card.gmud : '';
+    $('#modal-card').classList.remove('hidden');
+  }
+
+  function openRolloverModal() {
+    const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
+    const list = $('#rollover-preview-list');
+    if (!openCards.length) {
+      list.innerHTML = '<p class="hint">Todas as demandas foram concluídas! Nenhum transbordo necessário.</p>';
+    } else {
+      list.innerHTML = openCards.map(c => {
+        const rem = Math.max(0, +(c.planned - c.executed).toFixed(1));
+        const needsReest = rem <= 0;
+        return `
+          <div class="ts-row glass">
+            <div><strong>${c.storyId}</strong> — ${c.title}<div class="hint">Exec: ${c.executed}h / Plan: ${c.planned}h</div></div>
+            <span class="${needsReest ? 'neon-pink' : 'neon-cyan'}">${needsReest ? 'Estourado (Reestimar)' : `Saldo: ${rem}h`}</span>
+            <input type="number" step="0.5" min="1" value="${needsReest ? 4 : rem}" data-roll-id="${c.id}" class="input-dark roll-input" />
+            <span>horas p/ próx.</span>
+          </div>
+        `;
+      }).join('');
+    }
+    $('#modal-rollover').classList.remove('hidden');
+  }
+
+  function executeRollover() {
+    const sp = getSprint();
+    sp.status = 'encerrada';
+    const nextNum = state.sprints.length + 15;
+    const nextId = 'sp_' + Date.now();
+    const nextName = `Sprint ${nextNum}`;
+    state.sprints.push({ id: nextId, name: nextName, startDate: '2026-11-02', endDate: '2026-11-13', workDays: 10, status: 'rascunho', bh: {} });
+
+    let movedCount = 0;
+    $$('.roll-input').forEach(inp => {
+      const orig = state.cards.find(c => c.id === inp.dataset.rollId);
+      const nextHours = parseFloat(inp.value) || 2;
+      state.cards.push({
+        ...structuredClone(orig),
+        id: 'c_' + Date.now() + '_' + movedCount,
+        sprintId: nextId,
+        planned: nextHours,
+        executed: 0,
+        alertedLevels: []
+      });
+      movedCount++;
+    });
+
+    state.activeSprintId = nextId;
+    saveState();
+    SoundFX.celebrate();
+    $('#modal-rollover').classList.add('hidden');
+    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas automaticamente para ${nextName}.`);
+    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName}.`, 'success');
+    renderAll();
+  }
+
+  function openWhatIfModal() {
+    const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
+    const devs = state.users.filter(u => u.role !== '
