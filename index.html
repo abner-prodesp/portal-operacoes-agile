@@ -9,10 +9,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Canvas para efeito de confete neon ao concluir demanda / fechar sprint -->
   <canvas id="confetti-canvas"></canvas>
-
-  <!-- Container de Toasts -->
   <div id="toast-container"></div>
 
   <div class="app-shell">
@@ -63,7 +60,6 @@
 
     <!-- MAIN WORKSPACE -->
     <main class="main-content">
-      <!-- TOPBAR -->
       <header class="topbar glass">
         <div class="topbar-left">
           <select id="sprint-selector" class="select-neon"></select>
@@ -98,9 +94,7 @@
           </div>
         </div>
 
-        <div class="kanban-board" id="kanban-board">
-          <!-- Colunas geradas dinamicamente via app.js -->
-        </div>
+        <div class="kanban-board" id="kanban-board"></div>
       </section>
 
       <!-- ================= TAB 2: BACKLOG (INTEGRAÇÃO PLANNING POKER) ================= -->
@@ -108,14 +102,13 @@
         <div class="section-header">
           <div>
             <h2>Backlog Integrado — Planning Poker</h2>
-            <p>Demandas estimadas no Planning Poker caem automaticamente aqui para você alocar na Sprint.</p>
+            <p>Demandas estimadas no Planning Poker ou inseridas manualmente ficam aqui prontas para entrar na Sprint.</p>
           </div>
+          <button id="btn-new-backlog-item" class="btn-primary" data-roles="PM">+ Inserir no Backlog</button>
         </div>
 
         <div class="panel-box glass">
-          <div id="backlog-list" class="timesheet-list">
-            <p class="hint">Nenhuma demanda recebida do Planning Poker ainda. Assim que conectarmos o Firebase na Fase 2, os cards estimados aparecerão aqui.</p>
-          </div>
+          <div id="backlog-list" class="timesheet-list"></div>
         </div>
       </section>
 
@@ -155,9 +148,7 @@
           </div>
         </div>
 
-        <div class="timesheet-list" id="timesheet-list">
-          <!-- Linhas de apontamento geradas dinamicamente -->
-        </div>
+        <div class="timesheet-list" id="timesheet-list"></div>
       </section>
 
       <!-- ================= TAB 4: GESTÃO DE CAPACITY & ROLLOVER ================= -->
@@ -167,7 +158,7 @@
             <h2>Gestão de Capacity, Liberação & Rollover</h2>
             <p>Estruture a Sprint, ajuste Banco de Horas (BH), simule rebalanceamentos e execute o fechamento automático.</p>
           </div>
-          <div class="action-buttons">
+          <div class="action-buttons" data-roles="PM">
             <button id="btn-create-sprint" class="btn-secondary">+ Nova Sprint</button>
             <button id="btn-open-whatif" class="btn-secondary">🧪 Simulador What-If</button>
             <button id="btn-toggle-sprint-lock" class="btn-primary">🔓 Liberar / Travar Sprint</button>
@@ -280,15 +271,44 @@
       <section id="tab-integrations" class="tab-panel">
         <div class="section-header">
           <div>
-            <h2>Central de Notificações & Integrações Gratuitas</h2>
-            <p>Configure Microsoft Teams Webhook, EmailJS e Firebase Realtime Database.</p>
+            <h2>Central de Notificações, Workflow & Configurações</h2>
+            <p>Desenhe o fluxo de trabalho, ajuste permissões por perfil e configure integrações (exclusivo GP/PM).</p>
           </div>
-          <button id="btn-clear-notifs" class="btn-secondary">Limpar Histórico</button>
+          <button id="btn-clear-notifs" class="btn-secondary" data-roles="PM">Limpar Histórico</button>
+        </div>
+
+        <div id="config-locked-banner" class="alert-banner hidden">
+          🔒 <strong>Acesso Restrito:</strong> Apenas o perfil de <strong>Gestão de Projetos (PM / GP)</strong> pode editar o Workflow e as Configurações do sistema.
+        </div>
+
+        <!-- CONSTRUTOR VISUAL DE WORKFLOW (EXCLUSIVO PM) -->
+        <div class="panel-box glass" style="margin-bottom: 18px;" data-roles="PM">
+          <div class="table-header-row">
+            <div>
+              <h3>🔀 Construtor Visual de Workflow & Perfis (Sem Código)</h3>
+              <span class="hint">Defina quem pode mover cards para cada etapa, de onde podem vir e quais travas exigir. O perfil <strong>PM (GP)</strong> sempre pode executar todas as ações.</span>
+            </div>
+            <div class="action-buttons">
+              <button type="button" id="btn-reset-workflow" class="btn-secondary">↺ Restaurar Padrão SPM (PDF)</button>
+              <button type="button" id="btn-save-workflow" class="btn-primary">💾 Salvar Workflow no Board</button>
+            </div>
+          </div>
+
+          <label class="checkbox-inline" style="margin: 10px 0 14px;">
+            <input type="checkbox" id="cfg-pm-bypass" />
+            <strong>Superpoder PM:</strong> Permitir que o PM mova cards pulando etapas da sequência quando necessário
+          </label>
+
+          <!-- Diagrama Visual do Fluxo -->
+          <div id="wf-visual-diagram" class="wf-diagram"></div>
+
+          <!-- Matriz Editável -->
+          <div id="wf-builder-list" class="wf-builder-list"></div>
         </div>
 
         <div class="dashboard-two-col">
-          <div class="panel-box glass">
-            <h3>⚙ Conexões Externas (Salvas no Navegador / Firebase)</h3>
+          <div class="panel-box glass" data-roles="PM">
+            <h3>⚙ Conexões Externas (Exclusivo PM)</h3>
             <form id="config-form" class="form-stack">
               <div class="form-group">
                 <label>Microsoft Teams — Incoming Webhook URL (Workflows)</label>
@@ -331,11 +351,10 @@
 
   <!-- ================= MODAIS DE GOVERNANÇA ================= -->
 
-  <!-- Modal: Criar / Editar Demanda -->
   <div id="modal-card" class="modal-backdrop hidden">
     <div class="modal-box glass">
       <div class="modal-header">
-        <h3 id="modal-card-title">Nova Demanda na Sprint</h3>
+        <h3 id="modal-card-title">Nova Demanda</h3>
         <button class="modal-close" data-close="modal-card">✕</button>
       </div>
       <form id="form-card" class="form-stack">
@@ -356,8 +375,8 @@
         </div>
         <div class="grid-3">
           <div class="form-group">
-            <label>Recurso Responsável *</label>
-            <select id="card-assignee" class="input-dark" required></select>
+            <label>Recurso Responsável</label>
+            <select id="card-assignee" class="input-dark"></select>
           </div>
           <div class="form-group">
             <label>Story Points (1 SP = 2h)</label>
@@ -396,7 +415,6 @@
     </div>
   </div>
 
-  <!-- Modal: Portão de Governança (GMUD / Bloqueio / Homologação / Cancelamento) -->
   <div id="modal-gate" class="modal-backdrop hidden">
     <div class="modal-box glass">
       <div class="modal-header">
@@ -414,7 +432,6 @@
     </div>
   </div>
 
-  <!-- Modal: Assistente de Fechamento & Rollover Automático -->
   <div id="modal-rollover" class="modal-backdrop hidden">
     <div class="modal-box modal-lg glass">
       <div class="modal-header">
@@ -430,7 +447,6 @@
     </div>
   </div>
 
-  <!-- Modal: Simulador What-If de Rebalanceamento -->
   <div id="modal-whatif" class="modal-backdrop hidden">
     <div class="modal-box modal-lg glass">
       <div class="modal-header">
