@@ -36,7 +36,6 @@
     { id: 'cancelado',      label: 'Cancelado',          roles: ['PM'],                from: ['ANY'],                     gate: 'cancel' }
   ];
 
-  // Credenciais individuais (mesmas do Planning Poker)
   const AUTH_USERS = [
     { id: 'pm_abner',      name: 'Abner Maciel',        menuLabel: 'Facilitador / GP (Abner)',     role: 'PM',     perms: ['PM', 'LT', 'REQ', 'DEV', 'QA'], pass: 'A4dmti7894@', email: 'abner@prodesp.sp.gov.br' },
     { id: 'lt_susana',     name: 'Susana Maria',        menuLabel: 'Líder Técnica — Susana Maria', role: 'LT',     perms: ['LT'],                           pass: 'A4dmti7894@', email: 'susana@prodesp.sp.gov.br' },
@@ -198,6 +197,7 @@
   let pendingTransition = null;
   let draggedCardId = null;
   let createTargetStatus = 'backlog';
+  let activePdfBlobUrl = null;
 
   function loadState() {
     try {
@@ -257,7 +257,7 @@
       if (file) {
         const reader = new FileReader();
         reader.onload = () => {
-          const isSmall = file.size <= 1.2 * 1024 * 1024;
+          const isSmall = file.size <= 1.5 * 1024 * 1024;
           resolve({
             name: file.name,
             source: `Anexo ${getUser().role}`,
@@ -301,13 +301,85 @@
     })));
   }
 
+  /* ================= LEITOR DE PDF INTEGRADO + DOWNLOAD ================= */
+  function dataUrlToBlobUrl(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = parts[0].match(/:(.*?);/)?.[1] || 'application/pdf';
+    const binary = atob(parts[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  }
+
+  function getPlayablePdfUrl(pdfObj) {
+    if (!pdfObj || !pdfObj.url) return null;
+    if (pdfObj.url.startsWith('data:')) {
+      if (activePdfBlobUrl) URL.revokeObjectURL(activePdfBlobUrl);
+      activePdfBlobUrl = dataUrlToBlobUrl(pdfObj.url);
+      return activePdfBlobUrl;
+    }
+    return pdfObj.url;
+  }
+
+  function downloadPdf(pdfObj) {
+    if (!pdfObj || !pdfObj.url) {
+      return toast('Este card é de demonstração e ainda não tem um PDF real anexado. Use "Escolher arquivo" abaixo para subir um PDF e testar o download.', 'warn');
+    }
+    const url = getPlayablePdfUrl(pdfObj);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = pdfObj.name || 'requisitos.pdf';
+    a.target = '_blank';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    SoundFX.chime();
+  }
+
   function openPdfViewer(pdfObj) {
     if (!pdfObj) return;
-    if (pdfObj.url) {
-      window.open(pdfObj.url, '_blank');
-    } else {
-      toast(`📄 ${pdfObj.name} (${pdfObj.source}) — Arquivo registrado.`, 'info');
+    let modal = $('#modal-pdf-viewer');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'modal-pdf-viewer';
+      modal.className = 'modal-backdrop';
+      modal.style.zIndex = '2500';
+      document.body.appendChild(modal);
     }
+
+    const playableUrl = getPlayablePdfUrl(pdfObj);
+    const bodyHtml = playableUrl
+      ? `<iframe id="pdf-viewer-frame" src="${playableUrl}" style="width:100%;height:72vh;border:1px solid var(--border-glass);border-radius:10px;background:#111;"></iframe>`
+      : `<div style="padding:36px 20px;text-align:center;background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.35);border-radius:10px;">
+           <strong class="neon-amber" style="font-size:15px;">📄 Arquivo de Demonstração (Sem PDF real anexado ainda)</strong>
+           <p class="hint" style="margin-top:8px;max-width:460px;margin-inline:auto;">
+             Este card veio pré-carregado apenas para teste visual. Feche esta janela, clique em <strong>Escolher arquivo</strong> na seção "Anexar ou atualizar PDF de Requisitos" e clique em <strong>Anexar PDF</strong> para visualizar e baixar um PDF real aqui na tela.
+           </p>
+         </div>`;
+
+    modal.innerHTML = `
+      <div class="modal-box glass" style="max-width:960px;width:95vw;">
+        <div class="modal-header">
+          <div>
+            <h3 style="font-size:16px;">📄 ${pdfObj.name}</h3>
+            <span class="hint">Origem: ${pdfObj.source} • Por: ${pdfObj.uploadedBy} (${pdfObj.uploadedAt})</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            ${playableUrl ? `<button type="button" id="pdf-btn-download" class="btn-primary">⬇ Baixar PDF</button>` : ''}
+            ${playableUrl ? `<button type="button" id="pdf-btn-newtab" class="btn-secondary">↗ Nova Aba / Imprimir</button>` : ''}
+            <button type="button" id="pdf-btn-close" class="modal-close">✕</button>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>
+    `;
+
+    modal.classList.remove('hidden');
+    modal.querySelector('#pdf-btn-close').addEventListener('click', () => modal.classList.add('hidden'));
+    const dlBtn = modal.querySelector('#pdf-btn-download');
+    if (dlBtn) dlBtn.addEventListener('click', () => downloadPdf(pdfObj));
+    const tabBtn = modal.querySelector('#pdf-btn-newtab');
+    if (tabBtn) tabBtn.addEventListener('click', () => window.open(playableUrl, '_blank'));
   }
 
   function getUserRoutineHours(userId, sprintId) {
@@ -382,7 +454,6 @@
     }
   }
 
-  /* ================= LOGIN INDIVIDUAL ================= */
   function setupLoginUI() {
     const sel = $('#login-user-select');
     sel.innerHTML = AUTH_USERS.map(u => `<option value="${u.id}">${u.menuLabel}</option>`).join('');
@@ -712,7 +783,6 @@
       el.classList.toggle('hidden', !hasAnyRole(allowed));
     });
 
-    // Se o usuário estiver numa aba restrita (ex: Dashboard ou Capacity sem ser PM/LT), volta para o Board
     const activeBtn = $('.nav-item.active');
     if (activeBtn && activeBtn.classList.contains('hidden')) {
       switchToTab('board');
@@ -740,7 +810,6 @@
       getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
   }
 
-  /* ================= DOSSIÊ / HISTÓRICO COMPLETO DA DEMANDA ================= */
   function openDossierModal(cardId) {
     const card = state.cards.find(c => c.id === cardId);
     if (!card) return;
@@ -759,7 +828,10 @@
              <strong class="neon-emerald">📄 ${card.reqPdf.name}</strong>
              <div class="hint">Origem: ${card.reqPdf.source} • Por: ${card.reqPdf.uploadedBy} em ${card.reqPdf.uploadedAt}</div>
            </div>
-           <button type="button" id="dossier-open-pdf" class="btn-secondary">Abrir / Baixar PDF</button>
+           <div style="display:flex;gap:8px;">
+             <button type="button" id="dossier-open-pdf" class="btn-primary" style="padding:7px 12px;">👁 Visualizar PDF</button>
+             <button type="button" id="dossier-download-pdf" class="btn-secondary" style="padding:7px 12px;">⬇ Baixar</button>
+           </div>
          </div>`
       : `<span class="neon-amber">⚠️ PDF de Requisitos ainda não anexado. Obrigatório antes de "Pronto p/ Dev".</span>`;
 
@@ -774,7 +846,6 @@
          </div>`
       : '';
 
-    // Bloco de Evidências de Homologação (Fotos, Vídeos e Notas)
     let homolHtml = '<p class="hint">Nenhuma evidência de homologação registrada ainda.</p>';
     if (card.homolEvidence) {
       if (typeof card.homolEvidence === 'string') {
@@ -785,7 +856,7 @@
           ? `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
               ${ev.files.map(f => {
                 if (f.type.startsWith('image/') && f.dataUrl) {
-                  return `<a href="${f.dataUrl}" target="_blank" style="text-decoration:none;">
+                  return `<a href="${f.dataUrl}" download="${f.name}" target="_blank" style="text-decoration:none;">
                     <img src="${f.dataUrl}" alt="${f.name}" style="width:110px;height:75px;object-fit:cover;border-radius:6px;border:1px solid var(--cyan);" />
                     <div class="hint" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📷 ${f.name}</div>
                   </a>`;
@@ -874,6 +945,9 @@
     const openBtn = $('#dossier-open-pdf');
     if (openBtn) openBtn.addEventListener('click', () => openPdfViewer(card.reqPdf));
 
+    const dlBtn = $('#dossier-download-pdf');
+    if (dlBtn) dlBtn.addEventListener('click', () => downloadPdf(card.reqPdf));
+
     const savePdfBtn = $('#dossier-save-pdf');
     if (savePdfBtn) {
       savePdfBtn.addEventListener('click', async () => {
@@ -891,7 +965,6 @@
     $('#modal-dossier').classList.remove('hidden');
   }
 
-  /* ================= CONSTRUTOR VISUAL DE WORKFLOW ================= */
   function renderWorkflowBuilder() {
     const diagramEl = $('#wf-visual-diagram');
     const listEl = $('#wf-builder-list');
@@ -1395,7 +1468,6 @@
       card.sprintId = state.activeSprintId;
     }
 
-    // Portão completo de Evidências de Homologação (Upload Fotos/Vídeos + Texto Manual + Link)
     if (gate === 'homol' && !card.homolEvidence) {
       pendingTransition = { card, targetCol: targetColId, gateType: 'homol' };
       $('#gate-title').textContent = `📸 Portão — Evidências de Homologação (${card.storyId})`;
