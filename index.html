@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Operações — Agile Capacity & SPM Board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Canvas para efeito de confete neon ao concluir demanda / fechar sprint -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Container de Toasts -->
+  <div id="toast-container"></div>
+
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar glass">
+      <div class="brand">
+        <div class="brand-glow"></div>
+        <span class="brand-badge">PRODESP • DETRAN-SP</span>
+        <h1>PORTAL OPERAÇÕES</h1>
+        <p>Agile Command Center</p>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="board">
+          <span class="nav-icon">◫</span> Board SPM
+          <span class="nav-pill" id="nav-board-count">0</span>
+        </button>
+        <button class="nav-item" data-tab="backlog" data-roles="PM,LT">
+          <span class="nav-icon">📥</span> Backlog (Poker)
+          <span class="nav-pill" id="nav-backlog-count">0</span>
+        </button>
+        <button class="nav-item" data-tab="timesheet">
+          <span class="nav-icon">⏱</span> Meu Apontamento
+        </button>
+        <button class="nav-item" data-tab="capacity" data-roles="PM,LT">
+          <span class="nav-icon">⚡</span> Gestão de Capacity
+        </button>
+        <button class="nav-item" data-tab="dashboard">
+          <span class="nav-icon">◈</span> Dashboard Executivo
+        </button>
+        <button class="nav-item" data-tab="integrations">
+          <span class="nav-icon">🔔</span> Avisos & Config
+          <span class="nav-pill alert" id="nav-notif-count">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="role-switcher">
+          <label for="active-user-select">Perfil Ativo (Teste / Auth)</label>
+          <select id="active-user-select"></select>
+          <div class="user-role-badge" id="active-role-badge">PM</div>
+        </div>
+        <div class="sync-status" id="sync-status">
+          <span class="dot"></span> <span id="sync-label">Modo Local (Demo)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-content">
+      <!-- TOPBAR -->
+      <header class="topbar glass">
+        <div class="topbar-left">
+          <select id="sprint-selector" class="select-neon"></select>
+          <span class="sprint-lock-badge" id="sprint-status-badge">LIBERADA</span>
+          <span class="sprint-dates" id="sprint-dates-label">05/10 a 16/10/2026</span>
+        </div>
+
+        <div class="topbar-right">
+          <button id="btn-sound-toggle" class="icon-btn" title="Ligar/Desligar Sons">🔊</button>
+          <button id="btn-new-card-top" class="btn-primary" data-roles="PM">+ Nova Demanda</button>
+        </div>
+      </header>
+
+      <!-- ================= TAB 1: BOARD SPM ================= -->
+      <section id="tab-board" class="tab-panel active">
+        <div class="board-toolbar">
+          <div class="filter-group">
+            <select id="filter-assignee" class="select-dark">
+              <option value="ALL">Todos os Recursos</option>
+            </select>
+            <select id="filter-risk" class="select-dark">
+              <option value="ALL">Todos os Riscos</option>
+              <option value="CRITICAL">Seara Crítica (75%+)</option>
+              <option value="PENDING_SEI">Pendente Processo SEI</option>
+              <option value="EXT_BLOCK">Bloqueio Externo</option>
+            </select>
+          </div>
+          <div class="wip-legend">
+            <span>WIP Máx. Em Dev: <strong id="wip-limit-display">2</strong>/dev</span>
+            <span class="sep">|</span>
+            <span>Conversão: <strong>1 SP = 2h</strong></span>
+          </div>
+        </div>
+
+        <div class="kanban-board" id="kanban-board">
+          <!-- Colunas geradas dinamicamente via app.js -->
+        </div>
+      </section>
+
+      <!-- ================= TAB 2: BACKLOG (INTEGRAÇÃO PLANNING POKER) ================= -->
+      <section id="tab-backlog" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Backlog Integrado — Planning Poker</h2>
+            <p>Demandas estimadas no Planning Poker caem automaticamente aqui para você alocar na Sprint.</p>
+          </div>
+        </div>
+
+        <div class="panel-box glass">
+          <div id="backlog-list" class="timesheet-list">
+            <p class="hint">Nenhuma demanda recebida do Planning Poker ainda. Assim que conectarmos o Firebase na Fase 2, os cards estimados aparecerão aqui.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 3: MEU APONTAMENTO ================= -->
+      <section id="tab-timesheet" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Apontamento Diário Minimalista</h2>
+            <p id="timesheet-subtitle">Lance suas horas do dia. As barras do Board e alertas de Seara Crítica atualizam na hora.</p>
+          </div>
+          <div class="date-picker-wrap">
+            <label for="timesheet-date">Dia do Apontamento:</label>
+            <input type="date" id="timesheet-date" class="input-dark" />
+          </div>
+        </div>
+
+        <div id="sprint-locked-banner" class="alert-banner hidden">
+          🔒 Esta Sprint está em modo <strong id="locked-state-text">RASCUNHO</strong>. O lançamento de horas pelos desenvolvedores está bloqueado pela Gestão (PM).
+        </div>
+
+        <div class="timesheet-summary-bar glass">
+          <div class="ts-metric">
+            <span>Lançado Hoje</span>
+            <strong id="ts-today-total">0h / 8h</strong>
+          </div>
+          <div class="ts-metric">
+            <span>Capacidade Líquida Sprint</span>
+            <strong id="ts-capacity-net">72h</strong>
+          </div>
+          <div class="ts-metric">
+            <span>Executado na Sprint</span>
+            <strong id="ts-sprint-exec">0h</strong>
+          </div>
+          <div class="ts-metric">
+            <span>Ocupação Real</span>
+            <strong id="ts-occupation-pct" class="neon-cyan">0%</strong>
+          </div>
+        </div>
+
+        <div class="timesheet-list" id="timesheet-list">
+          <!-- Linhas de apontamento geradas dinamicamente -->
+        </div>
+      </section>
+
+      <!-- ================= TAB 4: GESTÃO DE CAPACITY & ROLLOVER ================= -->
+      <section id="tab-capacity" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Gestão de Capacity, Liberação & Rollover</h2>
+            <p>Estruture a Sprint, ajuste Banco de Horas (BH), simule rebalanceamentos e execute o fechamento automático.</p>
+          </div>
+          <div class="action-buttons">
+            <button id="btn-create-sprint" class="btn-secondary">+ Nova Sprint</button>
+            <button id="btn-open-whatif" class="btn-secondary">🧪 Simulador What-If</button>
+            <button id="btn-toggle-sprint-lock" class="btn-primary">🔓 Liberar / Travar Sprint</button>
+            <button id="btn-close-sprint" class="btn-danger">🏁 Encerrar Sprint (Rollover)</button>
+          </div>
+        </div>
+
+        <div class="capacity-grid glass">
+          <div class="table-header-row">
+            <h3>Matriz de Capacidade & Ausências (BH)</h3>
+            <span class="hint">Altere o BH (dias de folga/ausência) para recalcular a capacidade líquida instantaneamente.</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" id="capacity-table">
+              <thead>
+                <tr>
+                  <th>Recurso</th>
+                  <th>Papel</th>
+                  <th>Dias Úteis</th>
+                  <th>BH / Ausências (d)</th>
+                  <th>Cap. Líquida</th>
+                  <th>Planejado</th>
+                  <th>Executado</th>
+                  <th>Pendente</th>
+                  <th>Saldo</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="capacity-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 5: DASHBOARD EXECUTIVO ================= -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Dashboard Executivo — Diretoria</h2>
+            <p>Indicadores consolidados em tempo real prontos para o Follow-up do Portal Operações.</p>
+          </div>
+          <div class="action-buttons">
+            <button id="btn-export-csv" class="btn-secondary">⬇ Exportar CSV</button>
+            <button id="btn-export-summary" class="btn-primary">📋 Copiar Resumo p/ Slides</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card glass">
+            <span>CAPACIDADE TOTAL</span>
+            <strong id="kpi-cap-total" class="neon-cyan">0h</strong>
+            <small id="kpi-cap-resources">0 recursos ativos</small>
+          </div>
+          <div class="kpi-card glass">
+            <span>HORAS PLANEJADAS</span>
+            <strong id="kpi-planned">0h</strong>
+            <small id="kpi-backlog-count">0 demandas na sprint</small>
+          </div>
+          <div class="kpi-card glass">
+            <span>HORAS EXECUTADAS</span>
+            <strong id="kpi-executed" class="neon-purple">0h</strong>
+            <small id="kpi-occ-global">0% ocupação global</small>
+          </div>
+          <div class="kpi-card glass">
+            <span>PENDENTE / ESFORÇO REST.</span>
+            <strong id="kpi-pending" class="neon-amber">0h</strong>
+            <small id="kpi-effort-needed">0% da cap. restante</small>
+          </div>
+          <div class="kpi-card glass">
+            <span>CYCLE TIME MÉDIO</span>
+            <strong id="kpi-cycletime" class="neon-emerald">0d</strong>
+            <small id="kpi-throughput">Throughput: 0 entregas</small>
+          </div>
+        </div>
+
+        <div class="dashboard-two-col">
+          <div class="panel-box glass">
+            <h3>Ocupação Real por Recurso</h3>
+            <div id="dash-occupancy-bars" class="bar-list"></div>
+          </div>
+
+          <div class="panel-box glass">
+            <h3>Radar de Riscos, Seara Crítica & Governança</h3>
+            <div id="dash-risk-radar" class="radar-list"></div>
+          </div>
+        </div>
+
+        <div class="panel-box glass" style="margin-top: 20px;">
+          <h3>Rastreabilidade de Portfólio (DMD / STRY / SEI / GMUD)</h3>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID / Story</th>
+                  <th>DMD</th>
+                  <th>Processo SEI</th>
+                  <th>GMUD</th>
+                  <th>Recurso</th>
+                  <th>Consumo</th>
+                  <th>Status SPM</th>
+                </tr>
+              </thead>
+              <tbody id="dash-trace-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 6: AVISOS & CONFIGURAÇÕES ================= -->
+      <section id="tab-integrations" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Central de Notificações & Integrações Gratuitas</h2>
+            <p>Configure Microsoft Teams Webhook, EmailJS e Firebase Realtime Database.</p>
+          </div>
+          <button id="btn-clear-notifs" class="btn-secondary">Limpar Histórico</button>
+        </div>
+
+        <div class="dashboard-two-col">
+          <div class="panel-box glass">
+            <h3>⚙ Conexões Externas (Salvas no Navegador / Firebase)</h3>
+            <form id="config-form" class="form-stack">
+              <div class="form-group">
+                <label>Microsoft Teams — Incoming Webhook URL (Workflows)</label>
+                <input type="url" id="cfg-teams-url" class="input-dark" placeholder="https://prod-xx.westus.logic.azure.com:443/workflows/..." />
+                <label class="checkbox-inline"><input type="checkbox" id="cfg-teams-enabled" /> Ativar disparo real para Teams</label>
+              </div>
+
+              <div class="form-group">
+                <label>Plano B: EmailJS (Service ID / Template ID / Public Key)</label>
+                <div class="grid-3">
+                  <input type="text" id="cfg-email-service" class="input-dark" placeholder="service_xxx" />
+                  <input type="text" id="cfg-email-template" class="input-dark" placeholder="template_xxx" />
+                  <input type="text" id="cfg-email-key" class="input-dark" placeholder="public_key" />
+                </div>
+                <label class="checkbox-inline"><input type="checkbox" id="cfg-email-enabled" /> Ativar disparo real por E-mail</label>
+              </div>
+
+              <div class="form-group">
+                <label>Firebase Realtime Database — Config JSON (Opcional para sincronia em nuvem)</label>
+                <textarea id="cfg-firebase-json" class="input-dark" rows="4" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://SEU-PROJETO.firebaseio.com","projectId":"..."}'></textarea>
+              </div>
+
+              <div class="form-group">
+                <label>Limite de WIP (Cards simultâneos em "Em Desenvolvimento" por Dev)</label>
+                <input type="number" id="cfg-wip-limit" class="input-dark" min="1" max="5" value="2" />
+              </div>
+
+              <button type="submit" class="btn-primary">💾 Salvar Configurações</button>
+            </form>
+          </div>
+
+          <div class="panel-box glass">
+            <h3>📡 Log em Tempo Real (Teams Adaptive Cards & E-mails)</h3>
+            <div id="notif-log-list" class="notif-log"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ================= MODAIS DE GOVERNANÇA ================= -->
+
+  <!-- Modal: Criar / Editar Demanda -->
+  <div id="modal-card" class="modal-backdrop hidden">
+    <div class="modal-box glass">
+      <div class="modal-header">
+        <h3 id="modal-card-title">Nova Demanda na Sprint</h3>
+        <button class="modal-close" data-close="modal-card">✕</button>
+      </div>
+      <form id="form-card" class="form-stack">
+        <input type="hidden" id="card-edit-id" />
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Story / RITM (ID) *</label>
+            <input type="text" id="card-story-id" class="input-dark" required placeholder="Ex: STRY0041021" />
+          </div>
+          <div class="form-group">
+            <label>Demanda Mestre (DMD / PRJ)</label>
+            <input type="text" id="card-dmd" class="input-dark" placeholder="Ex: DMND0002908" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Título da Demanda *</label>
+          <input type="text" id="card-title" class="input-dark" required placeholder="Ex: Incluir PIX no Registro de Veículo 0Km" />
+        </div>
+        <div class="grid-3">
+          <div class="form-group">
+            <label>Recurso Responsável *</label>
+            <select id="card-assignee" class="input-dark" required></select>
+          </div>
+          <div class="form-group">
+            <label>Story Points (1 SP = 2h)</label>
+            <select id="card-sp" class="input-dark">
+              <option value="0">Manual</option>
+              <option value="0.5">0.5 SP (1h)</option>
+              <option value="1">1 SP (2h)</option>
+              <option value="2">2 SP (4h)</option>
+              <option value="3">3 SP (6h)</option>
+              <option value="5">5 SP (10h)</option>
+              <option value="8">8 SP (16h)</option>
+              <option value="13">13 SP (26h)</option>
+              <option value="20">20 SP (40h)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Horas Planejadas *</label>
+            <input type="number" step="0.5" min="0.5" id="card-planned" class="input-dark" required />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Processo SEI (Rastreabilidade)</label>
+            <input type="text" id="card-sei" class="input-dark" placeholder="Ex: 140.00290227/2026-99" />
+          </div>
+          <div class="form-group">
+            <label>Número da GMUD</label>
+            <input type="text" id="card-gmud" class="input-dark" placeholder="Ex: CRQ000000755608" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close="modal-card">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar no Capacity & Board</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Portão de Governança (GMUD / Bloqueio / Homologação / Cancelamento) -->
+  <div id="modal-gate" class="modal-backdrop hidden">
+    <div class="modal-box glass">
+      <div class="modal-header">
+        <h3 id="gate-title">Validação Obrigatória SPM</h3>
+        <button class="modal-close" data-close="modal-gate">✕</button>
+      </div>
+      <form id="form-gate" class="form-stack">
+        <p id="gate-desc" class="hint"></p>
+        <div id="gate-fields"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close="modal-gate">Cancelar</button>
+          <button type="submit" class="btn-primary">Confirmar Transição</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Assistente de Fechamento & Rollover Automático -->
+  <div id="modal-rollover" class="modal-backdrop hidden">
+    <div class="modal-box modal-lg glass">
+      <div class="modal-header">
+        <h3>🏁 Encerramento de Sprint & Transbordo (Rollover)</h3>
+        <button class="modal-close" data-close="modal-rollover">✕</button>
+      </div>
+      <p class="hint">Revise as demandas que migrarão automaticamente para a próxima Sprint. Cards estourados exigem reestimativa.</p>
+      <div id="rollover-preview-list" class="rollover-list"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close="modal-rollover">Cancelar</button>
+        <button type="button" id="btn-confirm-rollover" class="btn-danger">Confirmar Encerramento & Criar Próxima Sprint</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Simulador What-If de Rebalanceamento -->
+  <div id="modal-whatif" class="modal-backdrop hidden">
+    <div class="modal-box modal-lg glass">
+      <div class="modal-header">
+        <h3>🧪 Simulador What-If — Rebalanceamento de Capacity</h3>
+        <button class="modal-close" data-close="modal-whatif">✕</button>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>Selecione a Demanda em Aberto</label>
+          <select id="whatif-card-select" class="input-dark"></select>
+        </div>
+        <div class="form-group">
+          <label>Simular Transferência Para:</label>
+          <select id="whatif-target-select" class="input-dark"></select>
+        </div>
+      </div>
+      <div id="whatif-impact-box" class="whatif-impact"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close="modal-whatif">Fechar</button>
+        <button type="button" id="btn-apply-whatif" class="btn-primary">Aplicar no Board & Notificar Teams</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="sound.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
