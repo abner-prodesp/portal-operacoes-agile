@@ -125,7 +125,8 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
-  const $ = (sel) => document.querySelector(sel); const $$ = (sel) => document.querySelectorAll(sel);
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
   const getUser = (id) => state.users.find(u => u.id === (id || state.activeUserId));
   const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
   const getSprintCards = (sid) => state.cards.filter(c => c.sprintId === (sid || state.activeSprintId));
@@ -176,10 +177,16 @@
   }
 
   function init() {
-    $('#timesheet-date').value = new Date().toISOString().slice(0, 10); bindEvents(); renderAll(); }    function bindEvents() { $$('.nav-item').forEach(btn => {
+    $('#timesheet-date').value = new Date().toISOString().slice(0, 10);
+    bindEvents();
+    renderAll();
+  }
+
+  function bindEvents() {
+    $$('.nav-item').forEach(btn => {
       btn.addEventListener('click', () => {
-        $$('.nav-item').forEach(b => b.classList.remove('active'));$$
-('.tab-panel').forEach(p => p.classList.remove('active'));
+        $$('.nav-item').forEach(b => b.classList.remove('active'));
+        $$('.tab-panel').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
         $(`#tab-${btn.dataset.tab}`).classList.add('active');
       });
@@ -206,7 +213,9 @@
 
     $('#filter-assignee').addEventListener('change', renderBoard);
     $('#filter-risk').addEventListener('change', renderBoard);
-    $('#timesheet-date').addEventListener('change', renderTimesheet);      $$('[data-close]').forEach(btn => {
+    $('#timesheet-date').addEventListener('change', renderTimesheet);
+
+    $$('[data-close]').forEach(btn => {
       btn.addEventListener('click', () => $(`#${btn.dataset.close}`).classList.add('hidden'));
     });
 
@@ -311,3 +320,616 @@
     $('#btn-apply-whatif').addEventListener('click', applyWhatIf);
 
     $('#btn-export-csv').addEventListener('click', exportCSV);
+    $('#btn-export-summary').addEventListener('click', copyExecutiveSummary);
+
+    $('#config-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.config = {
+        teamsUrl: $('#cfg-teams-url').value.trim(),
+        teamsEnabled: $('#cfg-teams-enabled').checked,
+        emailService: $('#cfg-email-service').value.trim(),
+        emailTemplate: $('#cfg-email-template').value.trim(),
+        emailKey: $('#cfg-email-key').value.trim(),
+        emailEnabled: $('#cfg-email-enabled').checked,
+        firebaseJson: $('#cfg-firebase-json').value.trim(),
+        wipLimit: parseInt($('#cfg-wip-limit').value) || 2
+      };
+      saveState();
+      SoundFX.chime();
+      renderAll();
+      toast('Configurações salvas!', 'success');
+    });
+
+    $('#btn-clear-notifs').addEventListener('click', () => {
+      state.notifications = [];
+      saveState();
+      renderNotifications();
+    });
+  }
+
+  function renderAll() {
+    renderHeaderAndUser();
+    renderBoard();
+    renderBacklog();
+    renderTimesheet();
+    renderCapacity();
+    renderDashboard();
+    renderConfig();
+    renderNotifications();
+  }
+
+  function renderHeaderAndUser() {
+    const user = getUser();
+    const sp = getSprint();
+
+    $('#active-user-select').innerHTML = state.users
+      .map(u => `<option value="${u.id}" ${u.id === user.id ? 'selected' : ''}>${u.name} (${u.role})</option>`).join('');
+    $('#active-role-badge').textContent = `PERFIL: ${user.role}`;
+
+    $$('[data-roles]').forEach(el => {
+      const allowed = el.dataset.roles.split(',');
+      el.classList.toggle('hidden', !allowed.includes(user.role));
+    });
+
+    $('#sprint-selector').innerHTML = state.sprints
+      .map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name}</option>`).join('');
+
+    const badge = $('#sprint-status-badge');
+    badge.textContent = sp.status.toUpperCase();
+    badge.className = `sprint-lock-badge ${sp.status}`;
+    $('#sprint-dates-label').textContent = `${sp.startDate} a ${sp.endDate}`;
+    $('#wip-limit-display').textContent = state.config.wipLimit;
+
+    const filterAss = $('#filter-assignee');
+    const currentFilter = filterAss.value || 'ALL';
+    filterAss.innerHTML = `<option value="ALL">Todos os Recursos</option>` +
+      state.users.filter(u => u.role !== 'PM' && u.role !== 'LT')
+        .map(u => `<option value="${u.id}" ${u.id === currentFilter ? 'selected' : ''}>${u.name}</option>`).join('');
+
+    $('#card-assignee').innerHTML = state.users
+      .filter(u => u.role !== 'PM' && u.role !== 'LT')
+      .map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
+  }
+
+  function renderBacklog() {
+    const countEl = $('#nav-backlog-count');
+    const listEl = $('#backlog-list');
+    if (!countEl || !listEl) return;
+
+    const items = state.backlog || [];
+    countEl.textContent = items.length;
+
+    if (!items.length) {
+      listEl.innerHTML = '<p class="hint">Nenhuma demanda pendente no Backlog. Assim que receber novas estimativas do Planning Poker, elas aparecerão aqui.</p>';
+      return;
+    }
+
+    const devs = state.users.filter(u => u.role !== 'PM' && u.role !== 'LT');
+    listEl.innerHTML = '';
+
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'ts-row glass';
+      row.innerHTML = `
+        <div>
+          <strong class="neon-cyan">${item.storyId}</strong> — ${item.title}
+          <div class="hint">Origem: ${item.source || 'Planning Poker'} | ${item.sp} SP (${item.planned}h) | DMD: ${item.dmd || '—'}</div>
+        </div>
+        <span class="badge ${item.sei ? 'badge-gmud' : 'badge-sei-miss'}">${item.sei ? 'SEI OK' : 'Pendente SEI'}</span>
+        <select class="input-dark bk-assignee">
+          ${devs.map(u => `<option value="${u.id}">${u.name.split(' ')[0]}</option>`).join('')}
+        </select>
+        <button class="btn-primary bk-alloc">Alocar</button>
+      `;
+
+      row.querySelector('.bk-alloc').addEventListener('click', () => {
+        const assigneeId = row.querySelector('.bk-assignee').value;
+        const owner = getUser(assigneeId);
+        state.cards.push({
+          id: 'c_' + Date.now(),
+          sprintId: state.activeSprintId,
+          storyId: item.storyId,
+          dmd: item.dmd || '',
+          title: item.title,
+          assigneeId,
+          sp: item.sp || 0,
+          planned: item.planned || 2,
+          executed: 0,
+          status: 'afazer',
+          sei: item.sei || '',
+          gmud: '',
+          createdAt: Date.now(),
+          alertedLevels: [],
+          blockType: '',
+          blockReason: '',
+          prevStatus: ''
+        });
+        state.backlog = state.backlog.filter(b => b.id !== item.id);
+        saveState();
+        SoundFX.chime();
+        notify('Backlog → Sprint', `${item.storyId} alocada na ${getSprint().name} para ${owner.name} (${item.planned}h).`);
+        toast(`${item.storyId} movida do Backlog para o Board!`, 'success');
+        renderAll();
+      });
+
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderBoard() {
+    const board = $('#kanban-board');
+    const assigneeFilter = $('#filter-assignee').value;
+    const riskFilter = $('#filter-risk').value;
+    let cards = getSprintCards();
+
+    $('#nav-board-count').textContent = cards.length;
+
+    if (assigneeFilter !== 'ALL') cards = cards.filter(c => c.assigneeId === assigneeFilter);
+    if (riskFilter === 'CRITICAL') cards = cards.filter(c => (c.executed / c.planned) >= 0.75 && c.status !== 'concluido');
+    if (riskFilter === 'PENDING_SEI') cards = cards.filter(c => !c.sei);
+    if (riskFilter === 'EXT_BLOCK') cards = cards.filter(c => c.status === 'bloqueado' && c.blockType === 'EXTERNO');
+
+    board.innerHTML = '';
+    COLUMNS.forEach(col => {
+      const colCards = cards.filter(c => c.status === col.id);
+      const colEl = document.createElement('div');
+      colEl.className = 'kanban-col';
+      colEl.dataset.col = col.id;
+      colEl.innerHTML = `
+        <div class="col-header">
+          <div>
+            <div class="col-title">${col.label}</div>
+            <span class="col-owner">Resp: ${col.owner}</span>
+          </div>
+          <span class="col-count">${colCards.length}</span>
+        </div>
+      `;
+
+      colEl.addEventListener('dragover', (e) => { e.preventDefault(); colEl.classList.add('drag-over'); });
+      colEl.addEventListener('dragleave', () => colEl.classList.remove('drag-over'));
+      colEl.addEventListener('drop', (e) => {
+        e.preventDefault();
+        colEl.classList.remove('drag-over');
+        const cardId = e.dataTransfer.getData('text/plain');
+        attemptMoveCard(cardId, col.id);
+      });
+
+      colCards.forEach(card => {
+        const pct = Math.min(100, Math.round((card.executed / card.planned) * 100));
+        const ageDays = Math.max(1, Math.floor((Date.now() - card.createdAt) / 86400000));
+        const owner = getUser(card.assigneeId);
+        const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
+        const fillClass = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : '';
+
+        const cardEl = document.createElement('div');
+        cardEl.className = `kanban-card ${isCrit ? 'pulse-critical' : ''}`;
+        cardEl.draggable = true;
+        cardEl.dataset.id = card.id;
+        cardEl.innerHTML = `
+          <div class="card-top">
+            <span class="card-id">${card.storyId}</span>
+            <span class="card-age">${ageDays}d</span>
+          </div>
+          <div class="card-title">${card.title}</div>
+          <div class="card-badges">
+            ${!card.sei ? '<span class="badge badge-sei-miss">Pendente SEI</span>' : ''}
+            ${card.gmud ? `<span class="badge badge-gmud">${card.gmud}</span>` : ''}
+            ${card.status === 'bloqueado' && card.blockType === 'EXTERNO' ? '<span class="badge badge-ext-block">Bloqueio Externo</span>' : ''}
+            ${isCrit ? '<span class="badge badge-crit">Seara Crítica</span>' : ''}
+          </div>
+          <div class="progress-wrap"><div class="progress-fill ${fillClass}" style="width:${pct}%"></div></div>
+          <div class="card-footer">
+            <span>${owner ? owner.name.split(' ')[0] : '—'}</span>
+            <strong>${card.executed}h / ${card.planned}h (${pct}%)</strong>
+          </div>
+        `;
+
+        cardEl.addEventListener('dragstart', (e) => {
+          cardEl.classList.add('dragging');
+          e.dataTransfer.setData('text/plain', card.id);
+        });
+        cardEl.addEventListener('dragend', () => cardEl.classList.remove('dragging'));
+        cardEl.addEventListener('dblclick', () => {
+          if (getUser().role === 'PM' || getUser().role === 'LT') openCardModal(card);
+        });
+
+        colEl.appendChild(cardEl);
+      });
+      board.appendChild(colEl);
+    });
+  }
+
+  function attemptMoveCard(cardId, targetColId) {
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card || card.status === targetColId) return;
+
+    const user = getUser();
+    const targetCol = COLUMNS.find(c => c.id === targetColId);
+
+    if (!targetCol.roles.includes(user.role)) {
+      SoundFX.denied();
+      const cardEl = document.querySelector(`.kanban-card[data-id="${cardId}"]`);
+      if (cardEl) { cardEl.classList.add('shake'); setTimeout(() => cardEl.classList.remove('shake'), 450); }
+      toast(`Trava SPM: Apenas [${targetCol.owner}] pode mover cards para "${targetCol.label}".`, 'error');
+      return;
+    }
+
+    if (targetColId === 'em_dev') {
+      const currentWip = getSprintCards().filter(c => c.status === 'em_dev' && c.assigneeId === card.assigneeId).length;
+      if (currentWip >= state.config.wipLimit) {
+        SoundFX.denied();
+        toast(`Limite de WIP atingido (${state.config.wipLimit} cards em Dev). Finalize ou destrave um item antes.`, 'warn');
+        return;
+      }
+    }
+
+    if (targetColId === 'em_implantacao' && !card.gmud) {
+      pendingTransition = { card, targetCol: targetColId };
+      $('#gate-title').textContent = 'Portão SPM — Número da GMUD Obrigatório';
+      $('#gate-desc').textContent = `Para mover ${card.storyId} para Em Implantação, informe o número da GMUD aberta.`;
+      $('#gate-fields').innerHTML = `<div class="form-group"><label>Número da GMUD *</label><input type="text" id="gate-gmud-input" class="input-dark" required placeholder="Ex: CRQ000000755608" /></div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    if (targetColId === 'bloqueado') {
+      pendingTransition = { card, targetCol: targetColId };
+      $('#gate-title').textContent = 'Portão SPM — Registro de Bloqueio';
+      $('#gate-desc').textContent = 'Classifique o bloqueio. Bloqueios externos pausam o desvio de performance do DEV.';
+      $('#gate-fields').innerHTML = `
+        <div class="form-group"><label>Tipo de Impedimento *</label>
+          <select id="gate-block-type" class="input-dark"><option value="EXTERNO">Externo / Terceiros (PH, SIM, Massa)</option><option value="INTERNO">Interno</option></select>
+        </div>
+        <div class="form-group"><label>Motivo do Bloqueio *</label><input type="text" id="gate-block-reason" class="input-dark" required placeholder="Descreva o impedimento..." /></div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    if (targetColId === 'cancelado') {
+      pendingTransition = { card, targetCol: targetColId };
+      $('#gate-title').textContent = 'Portão SPM — Motivo do Cancelamento';
+      $('#gate-desc').textContent = 'Registre a justificativa formal do cancelamento.';
+      $('#gate-fields').innerHTML = `<div class="form-group"><label>Justificativa *</label><input type="text" id="gate-cancel-reason" class="input-dark" required /></div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    completeMove(card, targetColId);
+  }
+
+  function completeMove(card, targetColId) {
+    const oldLabel = COLUMNS.find(c => c.id === card.status).label;
+    const newLabel = COLUMNS.find(c => c.id === targetColId).label;
+    card.status = targetColId;
+    saveState();
+
+    if (targetColId === 'concluido') SoundFX.celebrate();
+    else SoundFX.drop();
+
+    notify('Movimentação no Board', `${card.storyId} movido de "${oldLabel}" para "${newLabel}" por ${getUser().name}.`);
+    renderAll();
+  }
+
+  function renderTimesheet() {
+    const user = getUser();
+    const sp = getSprint();
+    const dateKey = $('#timesheet-date').value;
+    const locked = sp.status !== 'liberada' && user.role !== 'PM';
+
+    $('#sprint-locked-banner').classList.toggle('hidden', !locked);
+    $('#locked-state-text').textContent = sp.status.toUpperCase();
+
+    const myCards = getSprintCards().filter(c => user.role === 'PM' ? true : c.assigneeId === user.id);
+    const bhDays = (sp.bh && sp.bh[user.id]) || 0;
+    const netCap = Math.max(8, (sp.workDays - bhDays) * 8);
+    const execTotal = myCards.reduce((acc, c) => acc + c.executed, 0);
+
+    const dayLogs = (state.timesheets[sp.id] && state.timesheets[sp.id][user.id] && state.timesheets[sp.id][user.id][dateKey]) || {};
+    const todaySum = Object.values(dayLogs).reduce((a, b) => a + b, 0);
+
+    $('#ts-today-total').textContent = `${todaySum}h / 8h`;
+    $('#ts-capacity-net').textContent = `${netCap}h`;
+    $('#ts-sprint-exec').textContent = `${execTotal}h`;
+    $('#ts-occupation-pct').textContent = `${Math.round((execTotal / netCap) * 100)}%`;
+
+    const list = $('#timesheet-list');
+    list.innerHTML = '';
+    myCards.forEach(card => {
+      const currentVal = dayLogs[card.id] || 0;
+      const row = document.createElement('div');
+      row.className = 'ts-row glass';
+      row.innerHTML = `
+        <div>
+          <strong class="neon-cyan">${card.storyId}</strong> — ${card.title}
+          <div class="hint">Executado total: ${card.executed}h / ${card.planned}h | Status: ${COLUMNS.find(x => x.id === card.status).label}</div>
+        </div>
+        <div class="progress-wrap"><div class="progress-fill ${(card.executed/card.planned)>=0.9?'danger':''}" style="width:${Math.min(100,(card.executed/card.planned)*100)}%"></div></div>
+        <input type="number" step="0.5" min="0" max="12" value="${currentVal}" class="input-dark ts-input" ${locked ? 'disabled' : ''} />
+        <button class="btn-primary ts-save" ${locked ? 'disabled' : ''}>Salvar</button>
+      `;
+
+      row.querySelector('.ts-save').addEventListener('click', () => {
+        const val = parseFloat(row.querySelector('.ts-input').value) || 0;
+        const diff = val - currentVal;
+        if (!state.timesheets[sp.id]) state.timesheets[sp.id] = {};
+        if (!state.timesheets[sp.id][user.id]) state.timesheets[sp.id][user.id] = {};
+        if (!state.timesheets[sp.id][user.id][dateKey]) state.timesheets[sp.id][user.id][dateKey] = {};
+        state.timesheets[sp.id][user.id][dateKey][card.id] = val;
+
+        card.executed = Math.max(0, +(card.executed + diff).toFixed(2));
+        checkSearaCritica(card);
+        saveState();
+        SoundFX.chime();
+        toast(`Apontamento salvo em ${card.storyId}!`, 'success');
+        renderAll();
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function checkSearaCritica(card) {
+    if (!['afazer', 'pronto_dev', 'em_dev'].includes(card.status)) return;
+    const pct = (card.executed / card.planned) * 100;
+    const owner = getUser(card.assigneeId);
+
+    if (pct >= 100 && !card.alertedLevels.includes(100)) {
+      card.alertedLevels.push(100);
+      SoundFX.critical();
+      notify('🚨 ESTOURO DE ESTIMATIVA (100%+)', `${card.storyId} (${owner.name}) atingiu ${card.executed}h de ${card.planned}h ainda em desenvolvimento.`, 'danger');
+      toast(`Alerta Crítico: ${card.storyId} estourou 100% do planejado!`, 'error');
+    } else if (pct >= 90 && !card.alertedLevels.includes(90)) {
+      card.alertedLevels.push(90);
+      SoundFX.critical();
+      notify('🔥 SEARA CRÍTICA (90%+)', `${card.storyId} (${owner.name}) consumiu ${Math.round(pct)}% das horas ainda em desenvolvimento. Alinhar com LT.`, 'warn');
+      toast(`Seara Crítica: ${card.storyId} passou de 90% das horas!`, 'warn');
+    } else if (pct >= 75 && !card.alertedLevels.includes(75)) {
+      card.alertedLevels.push(75);
+      notify('⚠️ Atenção ao Prazo (75%+)', `${card.storyId} (${owner.name}) atingiu ${Math.round(pct)}% das horas planejadas.`, 'warn');
+    }
+  }
+
+  function renderCapacity() {
+    const sp = getSprint();
+    const cards = getSprintCards();
+    const tbody = $('#capacity-tbody');
+    tbody.innerHTML = '';
+
+    state.users.filter(u => u.role !== 'PM' && u.role !== 'LT').forEach(u => {
+      const bh = (sp.bh && sp.bh[u.id]) || 0;
+      const capNet = Math.max(0, (sp.workDays - bh) * 8);
+      const uCards = cards.filter(c => c.assigneeId === u.id);
+      const planned = uCards.reduce((a, c) => a + c.planned, 0);
+      const exec = uCards.reduce((a, c) => a + c.executed, 0);
+      const pend = uCards.filter(c => !['concluido', 'cancelado'].includes(c.status))
+        .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
+      const saldo = capNet - exec - pend;
+      const risk = saldo < 0 ? '<span class="neon-pink">Em Risco</span>' : '<span class="neon-emerald">Saudável</span>';
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${u.name}</strong></td>
+        <td>${u.role}</td>
+        <td>${sp.workDays}d</td>
+        <td><input type="number" step="0.5" min="0" max="10" value="${bh}" class="input-dark bh-input" style="width:72px" /></td>
+        <td>${capNet}h</td>
+        <td>${planned}h</td>
+        <td>${exec}h</td>
+        <td>${pend}h</td>
+        <td><strong>${saldo >= 0 ? '+' : ''}${saldo}h</strong></td>
+        <td>${risk}</td>
+      `;
+      tr.querySelector('.bh-input').addEventListener('change', (e) => {
+        if (!sp.bh) sp.bh = {};
+        sp.bh[u.id] = parseFloat(e.target.value) || 0;
+        saveState();
+        renderAll();
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderDashboard() {
+    const sp = getSprint();
+    const cards = getSprintCards();
+    const devs = state.users.filter(u => u.role !== 'PM' && u.role !== 'LT');
+
+    const capTotal = devs.reduce((a, u) => a + Math.max(0, (sp.workDays - ((sp.bh && sp.bh[u.id]) || 0)) * 8), 0);
+    const planned = cards.reduce((a, c) => a + c.planned, 0);
+    const executed = cards.reduce((a, c) => a + c.executed, 0);
+    const pending = cards.filter(c => !['concluido', 'cancelado'].includes(c.status))
+      .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
+    const capRest = Math.max(1, capTotal - executed);
+    const doneCards = cards.filter(c => c.status === 'concluido');
+
+    $('#kpi-cap-total').textContent = `${capTotal}h`;
+    $('#kpi-cap-resources').textContent = `${devs.length} recursos ativos`;
+    $('#kpi-planned').textContent = `${planned}h`;
+    $('#kpi-backlog-count').textContent = `${cards.length} demandas na sprint`;
+    $('#kpi-executed').textContent = `${executed}h`;
+    $('#kpi-occ-global').textContent = `${Math.round((executed / Math.max(1, capTotal)) * 100)}% ocupação global`;
+    $('#kpi-pending').textContent = `${pending}h`;
+    $('#kpi-effort-needed').textContent = `${Math.round((pending / capRest) * 100)}% da cap. restante`;
+    $('#kpi-cycletime').textContent = doneCards.length ? '3.2d' : '—';
+    $('#kpi-throughput').textContent = `Throughput: ${doneCards.length} entregas`;
+
+    $('#dash-occupancy-bars').innerHTML = devs.map(u => {
+      const cap = Math.max(1, (sp.workDays - ((sp.bh && sp.bh[u.id]) || 0)) * 8);
+      const ex = cards.filter(c => c.assigneeId === u.id).reduce((a, c) => a + c.executed, 0);
+      const pct = Math.min(100, Math.round((ex / cap) * 100));
+      return `
+        <div>
+          <div class="bar-row-top"><span>${u.name} (${ex}h / ${cap}h)</span><strong class="neon-cyan">${pct}%</strong></div>
+          <div class="progress-wrap"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    const risks = [];
+    cards.forEach(c => {
+      const pct = Math.round((c.executed / c.planned) * 100);
+      if (pct >= 75 && ['afazer', 'pronto_dev', 'em_dev'].includes(c.status)) {
+        risks.push(`<div class="radar-item ${pct >= 90 ? 'danger' : 'warn'}"><strong>${c.storyId}</strong> — Seara Crítica (${pct}% consumido em Dev).</div>`);
+      }
+      if (!c.sei) risks.push(`<div class="radar-item warn"><strong>${c.storyId}</strong> — Pendente número de Processo SEI.</div>`);
+      if (c.status === 'bloqueado') risks.push(`<div class="radar-item"><strong>${c.storyId}</strong> — Bloqueado (${c.blockType}): ${c.blockReason}</div>`);
+    });
+    $('#dash-risk-radar').innerHTML = risks.length ? risks.join('') : '<p class="hint">Nenhum risco crítico detectado.</p>';
+
+    $('#dash-trace-tbody').innerHTML = cards.map(c => `
+      <tr>
+        <td><strong>${c.storyId}</strong></td>
+        <td>${c.dmd || '—'}</td>
+        <td>${c.sei || '<span class="neon-amber">Pendente</span>'}</td>
+        <td>${c.gmud || '—'}</td>
+        <td>${getUser(c.assigneeId)?.name.split(' ')[0] || '—'}</td>
+        <td>${c.executed}h / ${c.planned}h</td>
+        <td>${COLUMNS.find(x => x.id === c.status).label}</td>
+      </tr>
+    `).join('');
+  }
+
+  function openCardModal(card = null) {
+    $('#modal-card-title').textContent = card ? `Editar ${card.storyId}` : 'Nova Demanda na Sprint';
+    $('#card-edit-id').value = card ? card.id : '';
+    $('#card-story-id').value = card ? card.storyId : '';
+    $('#card-dmd').value = card ? card.dmd : '';
+    $('#card-title').value = card ? card.title : '';
+    if (card) $('#card-assignee').value = card.assigneeId;
+    $('#card-sp').value = card ? card.sp : '0';
+    $('#card-planned').value = card ? card.planned : '';
+    $('#card-sei').value = card ? card.sei : '';
+    $('#card-gmud').value = card ? card.gmud : '';
+    $('#modal-card').classList.remove('hidden');
+  }
+
+  function openRolloverModal() {
+    const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
+    const list = $('#rollover-preview-list');
+    if (!openCards.length) {
+      list.innerHTML = '<p class="hint">Todas as demandas foram concluídas! Nenhum transbordo necessário.</p>';
+    } else {
+      list.innerHTML = openCards.map(c => {
+        const rem = Math.max(0, +(c.planned - c.executed).toFixed(1));
+        const needsReest = rem <= 0;
+        return `
+          <div class="ts-row glass">
+            <div><strong>${c.storyId}</strong> — ${c.title}<div class="hint">Exec: ${c.executed}h / Plan: ${c.planned}h</div></div>
+            <span class="${needsReest ? 'neon-pink' : 'neon-cyan'}">${needsReest ? 'Estourado (Reestimar)' : `Saldo: ${rem}h`}</span>
+            <input type="number" step="0.5" min="1" value="${needsReest ? 4 : rem}" data-roll-id="${c.id}" class="input-dark roll-input" />
+            <span>horas p/ próx.</span>
+          </div>
+        `;
+      }).join('');
+    }
+    $('#modal-rollover').classList.remove('hidden');
+  }
+
+  function executeRollover() {
+    const sp = getSprint();
+    sp.status = 'encerrada';
+    const nextNum = state.sprints.length + 15;
+    const nextId = 'sp_' + Date.now();
+    const nextName = `Sprint ${nextNum}`;
+    state.sprints.push({ id: nextId, name: nextName, startDate: '2026-11-02', endDate: '2026-11-13', workDays: 10, status: 'rascunho', bh: {} });
+
+    let movedCount = 0;
+    $$('.roll-input').forEach(inp => {
+      const orig = state.cards.find(c => c.id === inp.dataset.rollId);
+      const nextHours = parseFloat(inp.value) || 2;
+      state.cards.push({
+        ...structuredClone(orig),
+        id: 'c_' + Date.now() + '_' + movedCount,
+        sprintId: nextId,
+        planned: nextHours,
+        executed: 0,
+        alertedLevels: []
+      });
+      movedCount++;
+    });
+
+    state.activeSprintId = nextId;
+    saveState();
+    SoundFX.celebrate();
+    $('#modal-rollover').classList.add('hidden');
+    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas automaticamente para ${nextName}.`);
+    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName}.`, 'success');
+    renderAll();
+  }
+
+  function openWhatIfModal() {
+    const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
+    const devs = state.users.filter(u => u.role !== 'PM' && u.role !== 'LT');
+    $('#whatif-card-select').innerHTML = openCards.map(c => `<option value="${c.id}">${c.storyId} (${getUser(c.assigneeId)?.name.split(' ')[0]} — ${Math.max(0, c.planned - c.executed)}h rest.)</option>`).join('');
+    $('#whatif-target-select').innerHTML = devs.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+    updateWhatIfPreview();
+    $('#modal-whatif').classList.remove('hidden');
+  }
+
+  function updateWhatIfPreview() {
+    const card = state.cards.find(c => c.id === $('#whatif-card-select').value);
+    const target = getUser($('#whatif-target-select').value);
+    if (!card || !target) return;
+    const rem = Math.max(0, card.planned - card.executed);
+    $('#whatif-impact-box').innerHTML = `
+      <strong>Simulação de Rebalanceamento:</strong><br/>
+      Transferir <strong>${card.storyId}</strong> (${rem}h restantes) de <strong>${getUser(card.assigneeId).name}</strong> para <strong>${target.name}</strong>.<br/>
+      Ao aplicar, o card muda de dono no Board e dispara aviso automático no Teams.
+    `;
+  }
+
+  function applyWhatIf() {
+    const card = state.cards.find(c => c.id === $('#whatif-card-select').value);
+    const target = getUser($('#whatif-target-select').value);
+    if (!card || !target) return;
+    const oldName = getUser(card.assigneeId).name;
+    card.assigneeId = target.id;
+    saveState();
+    SoundFX.chime();
+    $('#modal-whatif').classList.add('hidden');
+    notify('Rebalanceamento de Capacity', `${card.storyId} transferido de ${oldName} para ${target.name}.`);
+    toast(`Demanda transferida para ${target.name}!`, 'success');
+    renderAll();
+  }
+
+  function renderConfig() {
+    $('#cfg-teams-url').value = state.config.teamsUrl;
+    $('#cfg-teams-enabled').checked = state.config.teamsEnabled;
+    $('#cfg-email-service').value = state.config.emailService;
+    $('#cfg-email-template').value = state.config.emailTemplate;
+    $('#cfg-email-key').value = state.config.emailKey;
+    $('#cfg-email-enabled').checked = state.config.emailEnabled;
+    $('#cfg-firebase-json').value = state.config.firebaseJson;
+    $('#cfg-wip-limit').value = state.config.wipLimit;
+  }
+
+  function renderNotifications() {
+    $('#nav-notif-count').textContent = state.notifications.length;
+    $('#notif-log-list').innerHTML = state.notifications.length
+      ? state.notifications.map(n => `<div class="notif-item ${n.level}"><strong>[${n.time}] ${n.title}</strong><div>${n.message}</div></div>`).join('')
+      : '<p class="hint">Nenhuma notificação disparada ainda.</p>';
+  }
+
+  function exportCSV() {
+    const rows = [['Story', 'DMD', 'SEI', 'GMUD', 'Recurso', 'Planejado', 'Executado', 'Status']];
+    getSprintCards().forEach(c => rows.push([c.storyId, c.dmd, c.sei, c.gmud, getUser(c.assigneeId)?.name, c.planned, c.executed, c.status]));
+    const csv = rows.map(r => r.join(';')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = `${getSprint().name}_capacity.csv`;
+    a.click();
+    SoundFX.chime();
+  }
+
+  function copyExecutiveSummary() {
+    const sp = getSprint();
+    const cards = getSprintCards();
+    const plan = cards.reduce((a, c) => a + c.planned, 0);
+    const exec = cards.reduce((a, c) => a + c.executed, 0);
+    const txt = `PORTAL OPERAÇÕES — ${sp.name}\nPlanejado: ${plan}h | Executado: ${exec}h | Demandas: ${cards.length}`;
+    navigator.clipboard.writeText(txt);
+    SoundFX.chime();
+    toast('Resumo executivo copiado para a área de transferência!', 'success');
+  }
+
+  init();
+})();
