@@ -354,10 +354,7 @@
             completedAt: null,
             workLogs: [],
             statusHistory: [{ date: formatNowBr(), from: 'Planning Poker', to: 'Backlog', by: 'Integração Automática' }],
-            alertedLevels: [],
-            blockType: '',
-            blockReason: '',
-            prevStatus: ''
+            alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
           };
           state.cards.unshift(newCard);
           saveState();
@@ -371,6 +368,30 @@
       console.error('Erro Firebase:', err);
       setSyncIndicator(false, 'Erro de Conexão (Local)');
     }
+  }
+
+  function resetDemoDataForProduction() {
+    if (!isPM()) {
+      SoundFX.denied();
+      return toast('Apenas o perfil PM (GP) pode limpar os dados de teste.', 'error');
+    }
+    const ok = confirm(
+      'Deseja limpar todos os cards, apontamentos e avisos de demonstração para iniciar a Sprint real do zero?\n\nSeu Workflow, carga horária da Sprint e configurações serão mantidos.'
+    );
+    if (!ok) return;
+
+    const spAtual = getSprint();
+    state.cards = [];
+    state.timesheets = {};
+    state.dailyRoutines = {};
+    state.notifications = [];
+    spAtual.status = 'rascunho';
+    spAtual.bh = {};
+
+    saveState();
+    SoundFX.chime();
+    toast('Base limpa e pronta para a Sprint real! Workflow e configurações mantidos.', 'success');
+    renderAll();
   }
 
   const $ = (sel) => document.querySelector(sel);
@@ -950,6 +971,20 @@
 
     if ($('#config-locked-banner')) {
       $('#config-locked-banner').classList.toggle('hidden', isPM());
+    }
+
+    // Botão seguro de Limpar Dados de Teste p/ Produção (Exclusivo PM)
+    const headerActions = $('#tab-integrations .section-header');
+    if (headerActions && !$('#btn-reset-prod-data')) {
+      const btnWrap = document.createElement('div');
+      btnWrap.className = 'action-buttons';
+      btnWrap.dataset.roles = 'PM';
+      btnWrap.innerHTML = `<button type="button" id="btn-reset-prod-data" class="btn-danger">🧹 Limpar Dados de Teste p/ Sprint Real</button>`;
+      headerActions.appendChild(btnWrap);
+      btnWrap.querySelector('#btn-reset-prod-data').addEventListener('click', resetDemoDataForProduction);
+    }
+    if ($('#btn-reset-prod-data')) {
+      $('#btn-reset-prod-data').parentElement.classList.toggle('hidden', !isPM());
     }
 
     $('#sprint-selector').innerHTML = state.sprints
@@ -1905,7 +1940,6 @@
     const baseH = getSprintBaseHours(sp);
     const grid = $('.capacity-grid');
 
-    // Barra superior de configuração direta de Horas Base da Sprint (ex: 80h, 72h, 60h)
     let bar = $('#sprint-base-hours-bar');
     if (!bar && grid) {
       bar = document.createElement('div');
