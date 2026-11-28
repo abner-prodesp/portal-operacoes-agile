@@ -1,20 +1,31 @@
 (() => {
-  const STORAGE_KEY = 'portal_operacoes_agile_v2';
+  const STORAGE_KEY = 'portal_operacoes_agile_v3';
 
-  // Matriz Oficial de Governança SPM (conforme PDF)
-  const COLUMNS = [
-    { id: 'backlog',        label: 'Backlog',            owner: 'PM / Poker',        roles: ['PM'],          from: [] },
-    { id: 'afazer',         label: 'A Fazer',            owner: 'PM',                roles: ['PM'],          from: ['backlog'] },
-    { id: 'pronto_dev',     label: 'Pronto p/ Dev',      owner: 'PM / Analista Req', roles: ['PM', 'REQ'],   from: ['afazer'] },
-    { id: 'em_dev',         label: 'Em Desenvolvimento', owner: 'DEV',               roles: ['DEV'],         from: ['pronto_dev', 'em_teste'] },
-    { id: 'pronto_teste',   label: 'Pronto p/ Testes',   owner: 'DEV',               roles: ['DEV'],         from: ['em_dev'] },
-    { id: 'em_teste',       label: 'Em Teste',           owner: 'DEV / QA',          roles: ['DEV', 'QA'],   from: ['pronto_teste'] },
-    { id: 'pronto_homol',   label: 'Pronto p/ Homol.',   owner: 'LT',                roles: ['LT'],          from: ['em_teste'] },
-    { id: 'em_homol',       label: 'Em Homologação',     owner: 'LT',                roles: ['LT'],          from: ['pronto_homol'] },
-    { id: 'em_implantacao', label: 'Em Implantação',     owner: 'LT (GMUD)',         roles: ['LT'],          from: ['em_homol'] },
-    { id: 'concluido',      label: 'Concluído',          owner: 'PM',                roles: ['PM'],          from: ['em_implantacao'] },
-    { id: 'bloqueado',      label: 'Bloqueado',          owner: 'PM (Exclusivo)',    roles: ['PM'],          from: ['ANY'] },
-    { id: 'cancelado',      label: 'Cancelado',          owner: 'PM (Exclusivo)',    roles: ['PM'],          from: ['ANY'] }
+  const EXTRA_ROLES = ['REQ', 'DEV', 'QA', 'LT'];
+
+  const GATE_OPTIONS = [
+    { id: 'none',   label: 'Sem trava extra' },
+    { id: 'assign', label: 'Exigir Recurso Responsável' },
+    { id: 'homol',  label: 'Exigir Evidência de Homologação' },
+    { id: 'gmud',   label: 'Exigir Número da GMUD' },
+    { id: 'block',  label: 'Exigir Motivo de Bloqueio' },
+    { id: 'cancel', label: 'Exigir Motivo de Cancelamento' }
+  ];
+
+  // Padrão Oficial SPM (conforme PDF) — editável pelo PM na aba Configurações
+  const DEFAULT_WORKFLOW = [
+    { id: 'backlog',        label: 'Backlog',            roles: ['PM'],          from: [],                     gate: 'none' },
+    { id: 'afazer',         label: 'A Fazer',            roles: ['PM'],          from: ['backlog'],            gate: 'assign' },
+    { id: 'pronto_dev',     label: 'Pronto p/ Dev',      roles: ['PM', 'REQ'],   from: ['afazer'],             gate: 'none' },
+    { id: 'em_dev',         label: 'Em Desenvolvimento', roles: ['DEV'],         from: ['pronto_dev', 'em_teste'], gate: 'none' },
+    { id: 'pronto_teste',   label: 'Pronto p/ Testes',   roles: ['DEV'],         from: ['em_dev'],             gate: 'none' },
+    { id: 'em_teste',       label: 'Em Teste',           roles: ['DEV', 'QA'],   from: ['pronto_teste'],       gate: 'none' },
+    { id: 'pronto_homol',   label: 'Pronto p/ Homol.',   roles: ['LT'],          from: ['em_teste'],           gate: 'none' },
+    { id: 'em_homol',       label: 'Em Homologação',     roles: ['LT'],          from: ['pronto_homol'],       gate: 'homol' },
+    { id: 'em_implantacao', label: 'Em Implantação',     roles: ['LT'],          from: ['em_homol'],           gate: 'gmud' },
+    { id: 'concluido',      label: 'Concluído',          roles: ['PM'],          from: ['em_implantacao'],     gate: 'none' },
+    { id: 'bloqueado',      label: 'Bloqueado',          roles: ['PM'],          from: ['ANY'],                gate: 'block' },
+    { id: 'cancelado',      label: 'Cancelado',          roles: ['PM'],          from: ['ANY'],                gate: 'cancel' }
   ];
 
   const DEFAULT_STATE = {
@@ -28,17 +39,19 @@
       emailKey: '',
       emailEnabled: false,
       firebaseJson: '',
-      wipLimit: 2
+      wipLimit: 2,
+      pmBypassSequence: false
     },
+    workflow: structuredClone(DEFAULT_WORKFLOW),
     users: [
-      { id: 'pm_abner',      name: 'Abner Maciel',      role: 'PM',  email: 'abner@prodesp.sp.gov.br' },
+      { id: 'pm_abner',      name: 'Abner Maciel',        role: 'PM',  email: 'abner@prodesp.sp.gov.br' },
       { id: 'req_analista',  name: 'Analista Requisitos', role: 'REQ', email: 'req@prodesp.sp.gov.br' },
-      { id: 'lt_susana',     name: 'Susana Maria',      role: 'LT',  email: 'susana@prodesp.sp.gov.br' },
-      { id: 'dev_alan',      name: 'Alan Raposo',       role: 'DEV', email: 'alan@prodesp.sp.gov.br' },
-      { id: 'dev_guilherme', name: 'Guilherme Camargo', role: 'DEV', email: 'guilherme@prodesp.sp.gov.br' },
-      { id: 'dev_gabriel',   name: 'Gabriel Ramos',     role: 'DEV', email: 'gabriel@prodesp.sp.gov.br' },
-      { id: 'dev_paulo',     name: 'Paulo Bernardino',  role: 'DEV', email: 'paulo@prodesp.sp.gov.br' },
-      { id: 'qa_diego',      name: 'Diego Fernandes',   role: 'QA',  email: 'diego@prodesp.sp.gov.br' }
+      { id: 'lt_susana',     name: 'Susana Maria',        role: 'LT',  email: 'susana@prodesp.sp.gov.br' },
+      { id: 'dev_alan',      name: 'Alan Raposo',         role: 'DEV', email: 'alan@prodesp.sp.gov.br' },
+      { id: 'dev_guilherme', name: 'Guilherme Camargo',   role: 'DEV', email: 'guilherme@prodesp.sp.gov.br' },
+      { id: 'dev_gabriel',   name: 'Gabriel Ramos',       role: 'DEV', email: 'gabriel@prodesp.sp.gov.br' },
+      { id: 'dev_paulo',     name: 'Paulo Bernardino',    role: 'DEV', email: 'paulo@prodesp.sp.gov.br' },
+      { id: 'qa_diego',      name: 'Diego Fernandes',     role: 'QA',  email: 'diego@prodesp.sp.gov.br' }
     ],
     sprints: [
       {
@@ -52,7 +65,6 @@
       }
     ],
     cards: [
-      // Cards no Backlog (vindos do Planning Poker ou inseridos manualmente)
       {
         id: 'bk_1', sprintId: 'BACKLOG', storyId: 'STRY0042100', dmd: 'DMND0003401',
         title: 'Integração PIX — Taxa de Transferência Veicular', assigneeId: 'UNASSIGNED',
@@ -67,7 +79,6 @@
         gmud: '', homolEvidence: '', source: 'Planning Poker',
         createdAt: Date.now() - 86400000, alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
-      // Cards na Sprint 15
       {
         id: 'c1', sprintId: 'sp15', storyId: 'STRY0029533', dmd: 'PRJ0032398',
         title: 'FAST TRACK - Ajuste novo formato CNPJ-A', assigneeId: 'dev_alan',
@@ -112,12 +123,17 @@
   let state = loadState();
   let pendingTransition = null;
   let draggedCardId = null;
-  let createTargetStatus = 'afazer';
+  let createTargetStatus = 'backlog';
 
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!parsed.workflow) parsed.workflow = structuredClone(DEFAULT_WORKFLOW);
+        if (parsed.config && parsed.config.pmBypassSequence === undefined) parsed.config.pmBypassSequence = false;
+        return parsed;
+      }
     } catch (e) {}
     return structuredClone(DEFAULT_STATE);
   }
@@ -128,11 +144,20 @@
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
+  const getWorkflow = () => state.workflow;
+  const getCol = (id) => getWorkflow().find(c => c.id === id);
   const getUser = (id) => state.users.find(u => u.id === (id || state.activeUserId));
+  const isPM = () => getUser().role === 'PM';
   const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
   const getTechUsers = () => state.users.filter(u => ['DEV', 'QA'].includes(u.role));
   const getBacklogCards = () => state.cards.filter(c => c.status === 'backlog');
   const getSprintCards = (sid) => state.cards.filter(c => c.sprintId === (sid || state.activeSprintId) && c.status !== 'backlog');
+
+  function formatOwnerLabel(roles) {
+    const others = roles.filter(r => r !== 'PM');
+    if (!others.length) return 'PM (Exclusivo)';
+    return `${others.join(' / ')} (+PM)`;
+  }
 
   function toast(msg, type = 'info') {
     const el = document.createElement('div');
@@ -223,6 +248,10 @@
     });
 
     $('#btn-new-card-top').addEventListener('click', () => openCardModal(null, 'backlog'));
+    if ($('#btn-new-backlog-item')) {
+      $('#btn-new-backlog-item').addEventListener('click', () => openCardModal(null, 'backlog'));
+    }
+
     $('#card-sp').addEventListener('change', (e) => {
       const sp = parseFloat(e.target.value);
       if (sp > 0) $('#card-planned').value = sp * 2;
@@ -230,6 +259,9 @@
 
     $('#form-card').addEventListener('submit', (e) => {
       e.preventDefault();
+      if (!isPM() && !['LT', 'REQ'].includes(getUser().role)) {
+        return toast('Acesso restrito para criar/editar demandas.', 'error');
+      }
       const editId = $('#card-edit-id').value;
       const data = {
         storyId: $('#card-story-id').value.trim(),
@@ -279,20 +311,20 @@
     $('#form-gate').addEventListener('submit', (e) => {
       e.preventDefault();
       if (!pendingTransition) return;
-      const { card, targetCol } = pendingTransition;
+      const { card, targetCol, gateType } = pendingTransition;
 
-      if (targetCol === 'afazer' && $('#gate-assignee-input')) {
+      if (gateType === 'assign' && $('#gate-assignee-input')) {
         card.assigneeId = $('#gate-assignee-input').value;
         card.sprintId = state.activeSprintId;
-      } else if (targetCol === 'em_homol') {
+      } else if (gateType === 'homol' && $('#gate-homol-input')) {
         card.homolEvidence = $('#gate-homol-input').value.trim();
-      } else if (targetCol === 'em_implantacao') {
+      } else if (gateType === 'gmud' && $('#gate-gmud-input')) {
         card.gmud = $('#gate-gmud-input').value.trim();
-      } else if (targetCol === 'bloqueado') {
+      } else if (gateType === 'block') {
         card.prevStatus = card.status;
         card.blockType = $('#gate-block-type').value;
         card.blockReason = $('#gate-block-reason').value.trim();
-      } else if (targetCol === 'cancelado') {
+      } else if (gateType === 'cancel') {
         card.blockReason = $('#gate-cancel-reason').value.trim();
       }
 
@@ -301,7 +333,21 @@
       pendingTransition = null;
     });
 
+    // Workflow Builder Buttons (Exclusivo PM)
+    $('#btn-save-workflow').addEventListener('click', saveWorkflowFromUI);
+    $('#btn-reset-workflow').addEventListener('click', () => {
+      if (!isPM()) return toast('Apenas o PM pode alterar o workflow.', 'error');
+      state.workflow = structuredClone(DEFAULT_WORKFLOW);
+      state.config.pmBypassSequence = false;
+      saveState();
+      SoundFX.chime();
+      renderAll();
+      toast('Workflow restaurado para o Padrão Oficial SPM (PDF)!', 'success');
+    });
+
+    // Capacity buttons (Exclusivo PM)
     $('#btn-create-sprint').addEventListener('click', () => {
+      if (!isPM()) return toast('Apenas o PM pode criar Sprints.', 'error');
       const num = state.sprints.length + 15;
       const name = prompt('Nome da nova Sprint:', `Sprint ${num}`);
       if (!name) return;
@@ -318,6 +364,7 @@
     });
 
     $('#btn-toggle-sprint-lock').addEventListener('click', () => {
+      if (!isPM()) return toast('Apenas o PM pode liberar ou travar Sprints.', 'error');
       const sp = getSprint();
       if (sp.status === 'encerrada') return toast('Sprint já encerrada.', 'warn');
       sp.status = sp.status === 'liberada' ? 'rascunho' : 'liberada';
@@ -340,7 +387,12 @@
 
     $('#config-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      if (!isPM()) {
+        SoundFX.denied();
+        return toast('Apenas o perfil PM (GP) pode alterar as configurações.', 'error');
+      }
       state.config = {
+        ...state.config,
         teamsUrl: $('#cfg-teams-url').value.trim(),
         teamsEnabled: $('#cfg-teams-enabled').checked,
         emailService: $('#cfg-email-service').value.trim(),
@@ -357,6 +409,7 @@
     });
 
     $('#btn-clear-notifs').addEventListener('click', () => {
+      if (!isPM()) return;
       state.notifications = [];
       saveState();
       renderNotifications();
@@ -371,6 +424,7 @@
     renderCapacity();
     renderDashboard();
     renderConfig();
+    renderWorkflowBuilder();
     renderNotifications();
   }
 
@@ -380,12 +434,16 @@
 
     $('#active-user-select').innerHTML = state.users
       .map(u => `<option value="${u.id}" ${u.id === user.id ? 'selected' : ''}>${u.name} (${u.role})</option>`).join('');
-    $('#active-role-badge').textContent = `PERFIL: ${user.role}`;
+    $('#active-role-badge').textContent = user.role === 'PM' ? 'PERFIL: PM (ACESSO TOTAL)' : `PERFIL: ${user.role}`;
 
     $$('[data-roles]').forEach(el => {
       const allowed = el.dataset.roles.split(',');
       el.classList.toggle('hidden', !allowed.includes(user.role));
     });
+
+    if ($('#config-locked-banner')) {
+      $('#config-locked-banner').classList.toggle('hidden', isPM());
+    }
 
     $('#sprint-selector').innerHTML = state.sprints
       .map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name}</option>`).join('');
@@ -403,6 +461,158 @@
 
     $('#card-assignee').innerHTML = `<option value="UNASSIGNED">A definir (Backlog)</option>` +
       getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
+  }
+
+  /* ================= CONSTRUTOR VISUAL DE WORKFLOW ================= */
+  function renderWorkflowBuilder() {
+    const diagramEl = $('#wf-visual-diagram');
+    const listEl = $('#wf-builder-list');
+    if (!diagramEl || !listEl) return;
+
+    const wf = getWorkflow();
+    if ($('#cfg-pm-bypass')) $('#cfg-pm-bypass').checked = !!state.config.pmBypassSequence;
+
+    // 1. Diagrama visual horizontal
+    const mainFlow = wf.filter(c => !['bloqueado', 'cancelado'].includes(c.id));
+    const excFlow = wf.filter(c => ['bloqueado', 'cancelado'].includes(c.id));
+
+    diagramEl.innerHTML = mainFlow.map((col, idx) => {
+      const gateLbl = col.gate !== 'none' ? GATE_OPTIONS.find(g => g.id === col.gate)?.label : '';
+      return `
+        <div class="wf-node">
+          <div class="wf-node-title">${col.label}</div>
+          <div class="wf-node-roles">${formatOwnerLabel(col.roles)}</div>
+          ${gateLbl ? `<div class="wf-node-gate">🔒 ${gateLbl}</div>` : ''}
+        </div>
+        ${idx < mainFlow.length - 1 ? '<span class="wf-arrow">➜</span>' : ''}
+      `;
+    }).join('') + '<span class="wf-arrow" style="opacity:0.4">|</span>' +
+    excFlow.map(col => `
+      <div class="wf-node exception">
+        <div class="wf-node-title">${col.label}</div>
+        <div class="wf-node-roles">${formatOwnerLabel(col.roles)}</div>
+        <div class="wf-node-gate">🔒 ${GATE_OPTIONS.find(g => g.id === col.gate)?.label || ''}</div>
+      </div>
+    `).join('');
+
+    // 2. Linhas editáveis por coluna
+    listEl.innerHTML = '';
+    wf.forEach(col => {
+      const isBacklog = col.id === 'backlog';
+      const isAny = col.from.includes('ANY');
+
+      const row = document.createElement('div');
+      row.className = 'wf-row';
+      row.dataset.colId = col.id;
+
+      const roleChips = `
+        <label class="wf-chip pm-locked" title="PM sempre tem acesso total">PM ✓</label>
+        ${EXTRA_ROLES.map(r => {
+          const checked = col.roles.includes(r);
+          return `<label class="wf-chip ${checked ? 'active' : ''}">
+            <input type="checkbox" class="wf-role-cb" value="${r}" ${checked ? 'checked' : ''} /> ${r}
+          </label>`;
+        }).join('')}
+      `;
+
+      const originChips = isBacklog
+        ? '<span class="hint">Coluna inicial (entrada via Planning Poker ou Manual)</span>'
+        : `
+          <label class="wf-chip ${isAny ? 'active' : ''}">
+            <input type="checkbox" class="wf-from-any" value="ANY" ${isAny ? 'checked' : ''} /> Qualquer status
+          </label>
+          ${wf.filter(o => o.id !== col.id && !['concluido', 'cancelado'].includes(o.id)).map(o => {
+            const checked = !isAny && col.from.includes(o.id);
+            return `<label class="wf-chip ${checked ? 'active' : ''}" style="${isAny ? 'opacity:0.35' : ''}">
+              <input type="checkbox" class="wf-from-cb" value="${o.id}" ${checked ? 'checked' : ''} ${isAny ? 'disabled' : ''} /> ${o.label}
+            </label>`;
+          }).join('')}
+        `;
+
+      const gateSelect = `
+        <select class="input-dark wf-gate-select" style="width:100%;font-size:12px;">
+          ${GATE_OPTIONS.map(g => `<option value="${g.id}" ${g.id === col.gate ? 'selected' : ''}>${g.label}</option>`).join('')}
+        </select>
+      `;
+
+      row.innerHTML = `
+        <div>
+          <div class="wf-row-title">${col.label}</div>
+          <span class="hint">ID: ${col.id}</span>
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:5px;">Quem pode mover p/ cá:</div>
+          <div class="wf-chip-group">${roleChips}</div>
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:5px;">Pode vir de:</div>
+          <div class="wf-chip-group">${originChips}</div>
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:5px;">Trava / Portão:</div>
+          ${gateSelect}
+        </div>
+      `;
+
+      // Interatividade visual dos chips
+      row.querySelectorAll('.wf-role-cb, .wf-from-cb').forEach(cb => {
+        cb.addEventListener('change', () => {
+          cb.closest('.wf-chip').classList.toggle('active', cb.checked);
+        });
+      });
+
+      const anyCb = row.querySelector('.wf-from-any');
+      if (anyCb) {
+        anyCb.addEventListener('change', () => {
+          anyCb.closest('.wf-chip').classList.toggle('active', anyCb.checked);
+          row.querySelectorAll('.wf-from-cb').forEach(cb => {
+            cb.disabled = anyCb.checked;
+            if (anyCb.checked) {
+              cb.checked = false;
+              cb.closest('.wf-chip').classList.remove('active');
+              cb.closest('.wf-chip').style.opacity = '0.35';
+            } else {
+              cb.closest('.wf-chip').style.opacity = '1';
+            }
+          });
+        });
+      }
+
+      listEl.appendChild(row);
+    });
+  }
+
+  function saveWorkflowFromUI() {
+    if (!isPM()) {
+      SoundFX.denied();
+      return toast('Apenas o perfil PM (GP) pode salvar alterações no Workflow.', 'error');
+    }
+
+    const updated = [];
+    $$('#wf-builder-list .wf-row').forEach(row => {
+      const colId = row.dataset.colId;
+      const orig = getCol(colId);
+      const selectedRoles = ['PM'];
+      row.querySelectorAll('.wf-role-cb:checked').forEach(cb => selectedRoles.push(cb.value));
+
+      let fromList = [];
+      const anyCb = row.querySelector('.wf-from-any');
+      if (anyCb && anyCb.checked) {
+        fromList = ['ANY'];
+      } else {
+        row.querySelectorAll('.wf-from-cb:checked').forEach(cb => fromList.push(cb.value));
+      }
+
+      const gate = row.querySelector('.wf-gate-select').value;
+      updated.push({ ...orig, roles: selectedRoles, from: fromList, gate });
+    });
+
+    state.workflow = updated;
+    state.config.pmBypassSequence = $('#cfg-pm-bypass').checked;
+    saveState();
+    SoundFX.chime();
+    renderAll();
+    toast('Workflow atualizado e aplicado no Board em tempo real!', 'success');
   }
 
   function renderBacklogTab() {
@@ -437,9 +647,10 @@
       `;
 
       row.querySelector('.bk-alloc').addEventListener('click', () => {
-        if (getUser().role !== 'PM') {
+        const afazerCol = getCol('afazer');
+        if (!isPM() && !afazerCol.roles.includes(getUser().role)) {
           SoundFX.denied();
-          return toast('Regra SPM: Apenas o PM pode mover do Backlog para A Fazer.', 'error');
+          return toast(`Regra do Workflow: Apenas [${formatOwnerLabel(afazerCol.roles)}] pode mover do Backlog para A Fazer.`, 'error');
         }
         item.assigneeId = row.querySelector('.bk-assignee').value;
         item.sprintId = state.activeSprintId;
@@ -469,18 +680,18 @@
     if (riskFilter === 'EXT_BLOCK') allVisible = allVisible.filter(c => c.status === 'bloqueado' && c.blockType === 'EXTERNO');
 
     board.innerHTML = '';
-    COLUMNS.forEach(col => {
+    getWorkflow().forEach(col => {
       const colCards = allVisible.filter(c => c.status === col.id);
       const colEl = document.createElement('div');
       colEl.className = 'kanban-col';
       colEl.dataset.col = col.id;
-      const showAddBacklog = col.id === 'backlog' && getUser().role === 'PM';
+      const showAddBacklog = col.id === 'backlog' && isPM();
 
       colEl.innerHTML = `
         <div class="col-header">
           <div>
             <div class="col-title">${col.label}</div>
-            <span class="col-owner">Resp: ${col.owner}</span>
+            <span class="col-owner">Resp: ${formatOwnerLabel(col.roles)}</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             ${showAddBacklog ? '<button class="btn-secondary btn-add-bk" style="padding:3px 8px;font-size:11px;">+ Card</button>' : ''}
@@ -512,7 +723,7 @@
         const owner = getUser(card.assigneeId);
         const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
         const fillClass = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : '';
-        const prevColLabel = card.prevStatus ? COLUMNS.find(x => x.id === card.prevStatus)?.label : '';
+        const prevColLabel = card.prevStatus ? getCol(card.prevStatus)?.label : '';
 
         const cardEl = document.createElement('div');
         cardEl.className = `kanban-card ${isCrit ? 'pulse-critical' : ''}`;
@@ -539,7 +750,7 @@
           </div>
           <div class="card-move-bar">
             <select class="card-move-select" title="Mover card para outra coluna">
-              ${COLUMNS.map(c => `<option value="${c.id}" ${c.id === card.status ? 'selected' : ''}>➜ ${c.label}</option>`).join('')}
+              ${getWorkflow().map(c => `<option value="${c.id}" ${c.id === card.status ? 'selected' : ''}>➜ ${c.label}</option>`).join('')}
             </select>
           </div>
         `;
@@ -555,7 +766,7 @@
           cardEl.classList.remove('dragging');
         });
         cardEl.addEventListener('dblclick', () => {
-          if (['PM', 'LT', 'REQ'].includes(getUser().role)) openCardModal(card);
+          if (isPM() || ['LT', 'REQ'].includes(getUser().role)) openCardModal(card);
         });
 
         const moveSelect = cardEl.querySelector('.card-move-select');
@@ -588,18 +799,19 @@
     if (!card || card.status === targetColId) return;
 
     const user = getUser();
-    const targetCol = COLUMNS.find(c => c.id === targetColId);
+    const targetCol = getCol(targetColId);
+    const userIsPM = user.role === 'PM';
 
-    // 1. Regra de Desbloqueio (PDF Pág. 2 e 6): Apenas PM desbloqueia e DEVE voltar ao status anterior
+    // 1. Regra de Desbloqueio
     if (card.status === 'bloqueado') {
-      if (user.role !== 'PM') {
+      if (!userIsPM) {
         return denyMove(cardId, 'Regra SPM: Apenas o PM pode desbloquear um card.');
       }
-      if (targetColId !== 'cancelado' && card.prevStatus && targetColId !== card.prevStatus) {
-        const prevLabel = COLUMNS.find(c => c.id === card.prevStatus)?.label || card.prevStatus;
+      if (!state.config.pmBypassSequence && targetColId !== 'cancelado' && card.prevStatus && targetColId !== card.prevStatus) {
+        const prevLabel = getCol(card.prevStatus)?.label || card.prevStatus;
         return denyMove(cardId, `Regra SPM: Ao desbloquear, o card deve retornar exatamente para "${prevLabel}".`, 'warn');
       }
-      if (targetColId === card.prevStatus) {
+      if (targetColId !== 'cancelado') {
         card.blockType = '';
         card.blockReason = '';
         card.prevStatus = '';
@@ -607,72 +819,73 @@
       }
     }
 
-    // 2. Cards encerrados não voltam para o fluxo
-    if (['concluido', 'cancelado'].includes(card.status)) {
+    // 2. Cards encerrados (PM pode reabrir se bypass estiver ligado)
+    if (['concluido', 'cancelado'].includes(card.status) && !(userIsPM && state.config.pmBypassSequence)) {
       return denyMove(cardId, 'Card encerrado não pode mais ser movimentado no fluxo.', 'warn');
     }
 
-    // 3. Trava Estrita de Papel (PDF Pág. 3, 4 e 6)
-    if (!targetCol.roles.includes(user.role)) {
-      return denyMove(cardId, `Trava SPM: Apenas [${targetCol.owner}] pode mover cards para "${targetCol.label}".`);
+    // 3. Trava de Papel (PM SEMPRE pode executar ações de todos os perfis)
+    if (!userIsPM && !targetCol.roles.includes(user.role)) {
+      return denyMove(cardId, `Trava Workflow: Apenas [${formatOwnerLabel(targetCol.roles)}] pode mover cards para "${targetCol.label}".`);
     }
 
-    // 4. Trava de Sequência Linear (PDF Pág. 4 e 5)
-    if (!targetCol.from.includes('ANY') && !targetCol.from.includes(card.status)) {
-      const allowedLabels = targetCol.from.map(id => COLUMNS.find(c => c.id === id)?.label).join(' ou ');
-      return denyMove(cardId, `Fluxo SPM: Para ir para "${targetCol.label}", o card precisa vir de "${allowedLabels}".`, 'warn');
+    // 4. Trava de Sequência (configurável no Workflow Builder)
+    const bypassSeq = userIsPM && state.config.pmBypassSequence;
+    if (!bypassSeq && !targetCol.from.includes('ANY') && !targetCol.from.includes(card.status)) {
+      const allowedLabels = targetCol.from.map(id => getCol(id)?.label).filter(Boolean).join(' ou ');
+      return denyMove(cardId, `Fluxo Workflow: Para ir para "${targetCol.label}", o card precisa vir de "${allowedLabels || 'nenhuma origem configurada'}".`, 'warn');
     }
 
     // 5. Trava de Limite de WIP em Desenvolvimento
-    if (targetColId === 'em_dev') {
+    if (targetColId === 'em_dev' && !bypassSeq) {
       const currentWip = getSprintCards().filter(c => c.status === 'em_dev' && c.assigneeId === card.assigneeId).length;
       if (currentWip >= state.config.wipLimit) {
         return denyMove(cardId, `Limite de WIP atingido (${state.config.wipLimit} cards em Dev). Finalize um item antes.`, 'warn');
       }
     }
 
-    // 6. Portão: Backlog -> A Fazer (Atribuição de Recurso se ainda não tiver)
-    if (card.status === 'backlog' && targetColId === 'afazer') {
-      if (!card.assigneeId || card.assigneeId === 'UNASSIGNED') {
-        pendingTransition = { card, targetCol: targetColId };
-        $('#gate-title').textContent = `Alocar ${card.storyId} na ${getSprint().name}`;
-        $('#gate-desc').textContent = 'Selecione o recurso técnico responsável antes de mover do Backlog para A Fazer.';
-        $('#gate-fields').innerHTML = `
-          <div class="form-group"><label>Recurso Responsável *</label>
-            <select id="gate-assignee-input" class="input-dark">
-              ${getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
-            </select>
-          </div>`;
-        $('#modal-gate').classList.remove('hidden');
-        return;
-      }
+    // 6. Portões Obrigatórios Dinâmicos (conforme configurado no Workflow Builder)
+    const gate = targetCol.gate || 'none';
+
+    if (gate === 'assign' && (!card.assigneeId || card.assigneeId === 'UNASSIGNED')) {
+      pendingTransition = { card, targetCol: targetColId, gateType: 'assign' };
+      $('#gate-title').textContent = `Alocar ${card.storyId} na ${getSprint().name}`;
+      $('#gate-desc').textContent = 'Selecione o recurso técnico responsável antes de mover este card.';
+      $('#gate-fields').innerHTML = `
+        <div class="form-group"><label>Recurso Responsável *</label>
+          <select id="gate-assignee-input" class="input-dark">
+            ${getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
+          </select>
+        </div>`;
+      $('#modal-gate').classList.remove('hidden');
+      return;
+    }
+
+    if (card.status === 'backlog' && targetColId !== 'backlog') {
       card.sprintId = state.activeSprintId;
     }
 
-    // 7. Portão SPM: Em Homologação (Evidências Obrigatórias — PDF Pág. 2 e 4)
-    if (targetColId === 'em_homol' && !card.homolEvidence) {
-      pendingTransition = { card, targetCol: targetColId };
-      $('#gate-title').textContent = 'Portão SPM — Evidências de Homologação';
-      $('#gate-desc').textContent = `Conforme Guia SPM, informe a evidência (link de print/vídeo ou aceite do negócio) para ${card.storyId}.`;
+    if (gate === 'homol' && !card.homolEvidence) {
+      pendingTransition = { card, targetCol: targetColId, gateType: 'homol' };
+      $('#gate-title').textContent = 'Portão — Evidências de Homologação';
+      $('#gate-desc').textContent = `Informe a evidência (print/vídeo ou aceite do negócio) para ${card.storyId}.`;
       $('#gate-fields').innerHTML = `<div class="form-group"><label>Evidência de Validação *</label><input type="text" id="gate-homol-input" class="input-dark" required placeholder="Ex: Print/Vídeo anexado no SPM — Aceite validado" /></div>`;
       $('#modal-gate').classList.remove('hidden');
       return;
     }
 
-    // 8. Portão SPM: Em Implantação (GMUD Obrigatória — PDF Pág. 2, 4 e 6)
-    if (targetColId === 'em_implantacao' && !card.gmud) {
-      pendingTransition = { card, targetCol: targetColId };
-      $('#gate-title').textContent = 'Portão SPM — Número da GMUD Obrigatório';
-      $('#gate-desc').textContent = `Para mover ${card.storyId} para Em Implantação, informe o número da GMUD aberta pelo LT.`;
+    if (gate === 'gmud' && !card.gmud) {
+      pendingTransition = { card, targetCol: targetColId, gateType: 'gmud' };
+      $('#gate-title').textContent = 'Portão — Número da GMUD Obrigatório';
+      $('#gate-desc').textContent = `Informe o número da GMUD para mover ${card.storyId} para "${targetCol.label}".`;
       $('#gate-fields').innerHTML = `<div class="form-group"><label>Número da GMUD *</label><input type="text" id="gate-gmud-input" class="input-dark" required placeholder="Ex: CRQ000000755608" /></div>`;
       $('#modal-gate').classList.remove('hidden');
       return;
     }
 
-    // 9. Portão SPM: Bloqueado (Exclusivo PM — PDF Pág. 2 e 6)
-    if (targetColId === 'bloqueado') {
-      pendingTransition = { card, targetCol: targetColId };
-      $('#gate-title').textContent = 'Portão SPM — Registro de Bloqueio (PM)';
+    if (gate === 'block') {
+      pendingTransition = { card, targetCol: targetColId, gateType: 'block' };
+      $('#gate-title').textContent = 'Portão — Registro de Bloqueio';
       $('#gate-desc').textContent = 'Informe a causa raiz. Ao desbloquear, o card voltará automaticamente ao status atual.';
       $('#gate-fields').innerHTML = `
         <div class="form-group"><label>Tipo de Impedimento *</label>
@@ -683,10 +896,9 @@
       return;
     }
 
-    // 10. Portão SPM: Cancelado (Exclusivo PM — PDF Pág. 6)
-    if (targetColId === 'cancelado') {
-      pendingTransition = { card, targetCol: targetColId };
-      $('#gate-title').textContent = 'Portão SPM — Motivo do Cancelamento (PM)';
+    if (gate === 'cancel') {
+      pendingTransition = { card, targetCol: targetColId, gateType: 'cancel' };
+      $('#gate-title').textContent = 'Portão — Motivo do Cancelamento';
       $('#gate-desc').textContent = 'Registre a justificativa formal do cancelamento da demanda.';
       $('#gate-fields').innerHTML = `<div class="form-group"><label>Justificativa *</label><input type="text" id="gate-cancel-reason" class="input-dark" required /></div>`;
       $('#modal-gate').classList.remove('hidden');
@@ -697,9 +909,12 @@
   }
 
   function completeMove(card, targetColId) {
-    const oldLabel = COLUMNS.find(c => c.id === card.status).label;
-    const newLabel = COLUMNS.find(c => c.id === targetColId).label;
+    const oldLabel = getCol(card.status)?.label || card.status;
+    const newLabel = getCol(targetColId)?.label || targetColId;
     card.status = targetColId;
+    if (targetColId === 'backlog') card.sprintId = 'BACKLOG';
+    else if (card.sprintId === 'BACKLOG') card.sprintId = state.activeSprintId;
+
     saveState();
 
     if (targetColId === 'concluido') SoundFX.celebrate();
@@ -713,12 +928,12 @@
     const user = getUser();
     const sp = getSprint();
     const dateKey = $('#timesheet-date').value;
-    const locked = sp.status !== 'liberada' && user.role !== 'PM';
+    const locked = sp.status !== 'liberada' && !isPM();
 
     $('#sprint-locked-banner').classList.toggle('hidden', !locked);
     $('#locked-state-text').textContent = sp.status.toUpperCase();
 
-    const myCards = getSprintCards().filter(c => user.role === 'PM' ? true : c.assigneeId === user.id);
+    const myCards = getSprintCards().filter(c => isPM() ? true : c.assigneeId === user.id);
     const bhDays = (sp.bh && sp.bh[user.id]) || 0;
     const netCap = Math.max(8, (sp.workDays - bhDays) * 8);
     const execTotal = myCards.reduce((acc, c) => acc + c.executed, 0);
@@ -740,7 +955,7 @@
       row.innerHTML = `
         <div>
           <strong class="neon-cyan">${card.storyId}</strong> — ${card.title}
-          <div class="hint">Executado total: ${card.executed}h / ${card.planned}h | Status: ${COLUMNS.find(x => x.id === card.status).label}</div>
+          <div class="hint">Executado total: ${card.executed}h / ${card.planned}h | Status: ${getCol(card.status)?.label || card.status}</div>
         </div>
         <div class="progress-wrap"><div class="progress-fill ${(card.executed/card.planned)>=0.9?'danger':''}" style="width:${Math.min(100,(card.executed/card.planned)*100)}%"></div></div>
         <input type="number" step="0.5" min="0" max="12" value="${currentVal}" class="input-dark ts-input" ${locked ? 'disabled' : ''} />
@@ -809,7 +1024,7 @@
         <td><strong>${u.name}</strong></td>
         <td>${u.role}</td>
         <td>${sp.workDays}d</td>
-        <td><input type="number" step="0.5" min="0" max="10" value="${bh}" class="input-dark bh-input" style="width:72px" /></td>
+        <td><input type="number" step="0.5" min="0" max="10" value="${bh}" class="input-dark bh-input" style="width:72px" ${!isPM() ? 'disabled' : ''} /></td>
         <td>${capNet}h</td>
         <td>${planned}h</td>
         <td>${exec}h</td>
@@ -818,6 +1033,7 @@
         <td>${risk}</td>
       `;
       tr.querySelector('.bh-input').addEventListener('change', (e) => {
+        if (!isPM()) return;
         if (!sp.bh) sp.bh = {};
         sp.bh[u.id] = parseFloat(e.target.value) || 0;
         saveState();
@@ -882,7 +1098,7 @@
         <td>${c.gmud || '—'}</td>
         <td>${getUser(c.assigneeId)?.name.split(' ')[0] || '—'}</td>
         <td>${c.executed}h / ${c.planned}h</td>
-        <td>${COLUMNS.find(x => x.id === c.status).label}</td>
+        <td>${getCol(c.status)?.label || c.status}</td>
       </tr>
     `).join('');
   }
@@ -905,6 +1121,7 @@
   }
 
   function openRolloverModal() {
+    if (!isPM()) return toast('Apenas o PM pode encerrar Sprints.', 'error');
     const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
     const list = $('#rollover-preview-list');
     if (!openCards.length) {
@@ -927,6 +1144,7 @@
   }
 
   function executeRollover() {
+    if (!isPM()) return;
     const sp = getSprint();
     sp.status = 'encerrada';
     const nextNum = state.sprints.length + 15;
@@ -959,6 +1177,7 @@
   }
 
   function openWhatIfModal() {
+    if (!isPM()) return toast('Apenas o PM pode usar o Simulador What-If.', 'error');
     const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
     const devs = getTechUsers();
     $('#whatif-card-select').innerHTML = openCards.map(c => `<option value="${c.id}">${c.storyId} (${getUser(c.assigneeId)?.name.split(' ')[0] || '—'} — ${Math.max(0, c.planned - c.executed)}h rest.)</option>`).join('');
@@ -980,6 +1199,7 @@
   }
 
   function applyWhatIf() {
+    if (!isPM()) return;
     const card = state.cards.find(c => c.id === $('#whatif-card-select').value);
     const target = getUser($('#whatif-target-select').value);
     if (!card || !target) return;
