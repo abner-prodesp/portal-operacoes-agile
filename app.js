@@ -2,7 +2,6 @@
   const STORAGE_KEY = 'portal_operacoes_agile_v6';
   const SESSION_USER_KEY = 'portal_operacoes_session_uid';
 
-  // Conexão Oficial Firebase (mesmo banco do Planning Poker)
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyAsBY2yYno5HMaFkmiDAZfKCTtLjZYikPA",
     authDomain: "planningpoker-e2caa.firebaseapp.com",
@@ -83,6 +82,7 @@
         startDate: '2026-10-19',
         endDate: '2026-10-30',
         workDays: 10,
+        baseHours: 80,
         status: 'liberada',
         bh: { dev_alan: 1, dev_guilherme: 0, dev_gabriel: 0.5, dev_paulo: 0, req_qa: 0 }
       }
@@ -215,7 +215,6 @@
   let createTargetStatus = 'backlog';
   let activePdfBlobUrl = null;
 
-  // Garante que arrays vazios vindos do Firebase não quebrem o sistema
   function normalizeState(raw) {
     const base = structuredClone(DEFAULT_STATE);
     if (!raw || typeof raw !== 'object') return base;
@@ -224,7 +223,13 @@
       ...base,
       ...raw,
       config: { ...base.config, ...(raw.config || {}) },
-      sprints: Array.isArray(raw.sprints) && raw.sprints.length ? raw.sprints.map(s => ({ ...s, bh: s.bh || {} })) : base.sprints,
+      sprints: Array.isArray(raw.sprints) && raw.sprints.length
+        ? raw.sprints.map(s => ({
+            ...s,
+            bh: s.bh || {},
+            baseHours: s.baseHours !== undefined ? parseFloat(s.baseHours) : ((s.workDays || 10) * 8)
+          }))
+        : base.sprints,
       workflow: Array.isArray(raw.workflow) && raw.workflow.length
         ? raw.workflow.map(col => ({ ...col, roles: col.roles || ['PM'], from: col.from || [] }))
         : base.workflow,
@@ -291,18 +296,15 @@
       if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       db = firebase.database();
 
-      // Monitora status da conexão
       db.ref('.info/connected').on('value', (snap) => {
         firebaseOnline = !!snap.val();
         setSyncIndicator(firebaseOnline, firebaseOnline ? 'Online (Firebase)' : 'Reconectando...');
       });
 
-      // Sincronização em tempo real do estado principal
       const stateRef = db.ref('agile_command_center/state');
       stateRef.on('value', (snap) => {
         const remote = snap.val();
         if (!remote) {
-          // Primeira carga: envia o estado atual para inicializar a nuvem
           saveState();
           return;
         }
@@ -313,14 +315,12 @@
         isApplyingRemote = false;
       });
 
-      // Caixa de entrada automática do Planning Poker -> Backlog
       const inboxRef = db.ref('agile_command_center/poker_inbox');
       inboxRef.on('child_added', (snap) => {
         const item = snap.val();
         const key = snap.key;
         if (!item) return;
 
-        // Evita duplicar se já existir
         const alreadyExists = state.cards.some(c => c.pokerInboxId === key);
         if (!alreadyExists) {
           const plannedH = parseFloat(item.planned) || (parseFloat(item.sp) ? parseFloat(item.sp) * 2 : 2);
@@ -365,7 +365,6 @@
           toast(`🃏 Nova demanda recebida do Planning Poker no Backlog: ${newCard.storyId}!`, 'success');
           renderAll();
         }
-        // Limpa da caixa de entrada após importar
         inboxRef.child(key).remove().catch(() => {});
       });
     } catch (err) {
@@ -387,6 +386,10 @@
   const isPM = () => getUser().role === 'PM';
   const canEditPdf = () => hasAnyRole(['PM', 'REQ']);
   const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
+  const getSprintBaseHours = (sp) => {
+    const s = sp || getSprint();
+    return s.baseHours !== undefined ? parseFloat(s.baseHours) : ((s.workDays || 10) * 8);
+  };
   const getTechUsers = () => AUTH_USERS.filter(u => u.perms.includes('DEV') || u.perms.includes('QA')).filter(u => u.role !== 'PM');
   const getBacklogCards = () => state.cards.filter(c => c.status === 'backlog');
   const getSprintCards = (sid) => state.cards.filter(c => c.sprintId === (sid || state.activeSprintId) && c.status !== 'backlog');
@@ -542,8 +545,9 @@
 
   function getUserCapacityStats(userId, sprintId, excludeCardId = null) {
     const sp = getSprint(sprintId);
+    const baseHours = getSprintBaseHours(sp);
     const bh = (sp.bh && sp.bh[userId]) || 0;
-    const capNet = Math.max(0, (sp.workDays - bh) * 8);
+    const capNet = Math.max(0, +(baseHours - (bh * 8)).toFixed(1));
     const uCards = getSprintCards(sp.id).filter(c => c.assigneeId === userId && c.id !== excludeCardId && c.status !== 'cancelado');
     const plannedCards = uCards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
     const execCards = uCards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
@@ -552,7 +556,7 @@
       .reduce((a, c) => a + Math.max(0, (parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)), 0);
     const available = +(capNet - plannedCards - execRoutine).toFixed(1);
     const saldo = +(capNet - execCards - execRoutine - pendCards).toFixed(1);
-    return { bh, capNet, plannedCards, execCards, execRoutine, execTotal: +(execCards + execRoutine).toFixed(1), pendCards, available, saldo };
+    return { baseHours, bh, capNet, plannedCards, execCards, execRoutine, execTotal: +(execCards + execRoutine).toFixed(1), pendCards, available, saldo };
   }
 
   function formatOwnerLabel(roles) {
@@ -847,16 +851,18 @@
       const num = state.sprints.length + 15;
       const name = prompt('Nome da nova Sprint:', `Sprint ${num}`);
       if (!name) return;
+      const hrsStr = prompt(`Capacidade base por recurso na ${name} (em horas — ex: 80, 72, 60):`, '72');
+      const baseH = Math.max(8, parseFloat(hrsStr) || 80);
       const id = 'sp_' + Date.now();
       state.sprints.push({
         id, name, startDate: '2026-11-02', endDate: '2026-11-13',
-        workDays: 10, status: 'rascunho', bh: {}
+        workDays: +(baseH / 8).toFixed(2), baseHours: baseH, status: 'rascunho', bh: {}
       });
       state.activeSprintId = id;
       saveState();
       SoundFX.chime();
       renderAll();
-      toast(`${name} criada em modo Rascunho!`, 'success');
+      toast(`${name} criada com ${baseH}h base por recurso (modo Rascunho)!`, 'success');
     });
 
     $('#btn-toggle-sprint-lock').addEventListener('click', () => {
@@ -927,6 +933,7 @@
   function renderHeaderAndUser() {
     const user = getUser();
     const sp = getSprint();
+    const baseH = getSprintBaseHours(sp);
 
     if ($('#active-user-name')) $('#active-user-name').textContent = user.name;
     $('#active-role-badge').textContent = user.role === 'PM' ? 'PERFIL: PM (ACESSO TOTAL)' : `PERFIL: ${user.role}`;
@@ -946,12 +953,12 @@
     }
 
     $('#sprint-selector').innerHTML = state.sprints
-      .map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name}</option>`).join('');
+      .map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name} (${getSprintBaseHours(s)}h)</option>`).join('');
 
     const badge = $('#sprint-status-badge');
     badge.textContent = sp.status.toUpperCase();
     badge.className = `sprint-lock-badge ${sp.status}`;
-    $('#sprint-dates-label').textContent = `${sp.startDate} a ${sp.endDate}`;
+    $('#sprint-dates-label').textContent = `${sp.startDate} a ${sp.endDate} • Base: ${baseH}h/recurso`;
     $('#wip-limit-display').textContent = state.config.wipLimit;
 
     const filterAss = $('#filter-assignee');
@@ -1727,7 +1734,8 @@
 
     const myCards = getSprintCards().filter(c => isPM() ? true : c.assigneeId === user.id);
     const bhDays = (sp.bh && sp.bh[user.id]) || 0;
-    const netCap = Math.max(8, (sp.workDays - bhDays) * 8);
+    const baseHours = getSprintBaseHours(sp);
+    const netCap = Math.max(8, +(baseHours - (bhDays * 8)).toFixed(1));
 
     const dayCardLogs = state.timesheets?.[sp.id]?.[user.id]?.[dateKey] || {};
     const dayRoutines = state.dailyRoutines?.[sp.id]?.[user.id]?.[dateKey] || [];
@@ -1894,6 +1902,51 @@
 
   function renderCapacity() {
     const sp = getSprint();
+    const baseH = getSprintBaseHours(sp);
+    const grid = $('.capacity-grid');
+
+    // Barra superior de configuração direta de Horas Base da Sprint (ex: 80h, 72h, 60h)
+    let bar = $('#sprint-base-hours-bar');
+    if (!bar && grid) {
+      bar = document.createElement('div');
+      bar.id = 'sprint-base-hours-bar';
+      bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 16px;margin-bottom:14px;border-radius:10px;background:rgba(0,243,255,0.06);border:1px solid rgba(0,243,255,0.25);';
+      grid.insertBefore(bar, grid.firstChild);
+    }
+    if (bar) {
+      bar.innerHTML = `
+        <div>
+          <strong class="neon-cyan">⏱ Carga Horária Base da ${sp.name} (por recurso)</strong>
+          <div class="hint">Defina o total de horas da Sprint antes dos descontos individuais de BH/folgas (ex: 80h, 72h, 64h, 60h).</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-secondary btn-preset-h" data-h="80" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>80h (10d)</button>
+          <button type="button" class="btn-secondary btn-preset-h" data-h="72" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>72h (9d)</button>
+          <button type="button" class="btn-secondary btn-preset-h" data-h="60" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>60h (7.5d)</button>
+          <input type="number" id="inp-sprint-base-hours" step="1" min="8" max="200" value="${baseH}" class="input-dark" style="width:84px;font-weight:700;color:var(--cyan);" ${!isPM() ? 'disabled' : ''} />
+          <button type="button" id="btn-save-base-hours" class="btn-primary" style="padding:7px 12px;" ${!isPM() ? 'disabled' : ''}>Aplicar</button>
+        </div>
+      `;
+
+      const applyBase = (val) => {
+        if (!isPM()) return toast('Apenas o PM pode alterar a carga horária da Sprint.', 'error');
+        const h = Math.max(8, parseFloat(val) || 80);
+        sp.baseHours = h;
+        sp.workDays = +(h / 8).toFixed(2);
+        saveState();
+        SoundFX.chime();
+        toast(`Capacidade base da ${sp.name} ajustada para ${h}h por recurso!`, 'success');
+        renderAll();
+      };
+
+      bar.querySelectorAll('.btn-preset-h').forEach(b => {
+        b.addEventListener('click', () => applyBase(b.dataset.h));
+      });
+      bar.querySelector('#btn-save-base-hours').addEventListener('click', () => {
+        applyBase(bar.querySelector('#inp-sprint-base-hours').value);
+      });
+    }
+
     const tbody = $('#capacity-tbody');
     tbody.innerHTML = '';
 
@@ -1905,8 +1958,8 @@
       tr.innerHTML = `
         <td><strong>${u.name}</strong></td>
         <td>${u.role}</td>
-        <td>${sp.workDays}d</td>
-        <td><input type="number" step="0.5" min="0" max="10" value="${st.bh}" class="input-dark bh-input" style="width:72px" ${!isPM() ? 'disabled' : ''} /></td>
+        <td>${sp.workDays}d (${baseH}h)</td>
+        <td><input type="number" step="0.5" min="0" max="15" value="${st.bh}" class="input-dark bh-input" style="width:72px" ${!isPM() ? 'disabled' : ''} /></td>
         <td>${st.capNet}h</td>
         <td>${st.plannedCards}h</td>
         <td><strong>${st.execTotal}h</strong><div class="hint">${st.execCards}h dem + ${st.execRoutine}h rot</div></td>
@@ -1940,7 +1993,7 @@
     const doneCards = cards.filter(c => c.status === 'concluido');
 
     $('#kpi-cap-total').textContent = `${capTotal}h`;
-    $('#kpi-cap-resources').textContent = `${devs.length} recursos ativos`;
+    $('#kpi-cap-resources').textContent = `${devs.length} recursos ativos (base ${getSprintBaseHours(sp)}h)`;
     $('#kpi-planned').textContent = `${planned}h`;
     $('#kpi-backlog-count').textContent = `${cards.length} demandas na sprint`;
     $('#kpi-executed').textContent = `${executed}h`;
@@ -2045,11 +2098,17 @@
   function executeRollover() {
     if (!isPM()) return;
     const sp = getSprint();
-    sp.status = 'encerrada';
     const nextNum = state.sprints.length + 15;
-    const nextId = 'sp_' + Date.now();
     const nextName = `Sprint ${nextNum}`;
-    state.sprints.push({ id: nextId, name: nextName, startDate: '2026-11-02', endDate: '2026-11-13', workDays: 10, status: 'rascunho', bh: {} });
+    const hrsStr = prompt(`Capacidade base por recurso na ${nextName} (em horas — ex: 80, 72, 60):`, '72');
+    const baseH = Math.max(8, parseFloat(hrsStr) || 80);
+
+    sp.status = 'encerrada';
+    const nextId = 'sp_' + Date.now();
+    state.sprints.push({
+      id: nextId, name: nextName, startDate: '2026-11-02', endDate: '2026-11-13',
+      workDays: +(baseH / 8).toFixed(2), baseHours: baseH, status: 'rascunho', bh: {}
+    });
 
     let movedCount = 0;
     $$('.roll-input').forEach(inp => {
@@ -2071,8 +2130,8 @@
     saveState();
     SoundFX.celebrate();
     $('#modal-rollover').classList.add('hidden');
-    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas automaticamente para ${nextName}.`);
-    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName}.`, 'success');
+    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas automaticamente para ${nextName} (${baseH}h/recurso).`);
+    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName} (${baseH}h).`, 'success');
     renderAll();
   }
 
