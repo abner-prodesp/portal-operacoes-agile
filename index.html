@@ -12,6 +12,30 @@
   <canvas id="confetti-canvas"></canvas>
   <div id="toast-container"></div>
 
+  <!-- ================= TELA DE LOGIN INDIVIDUAL ================= -->
+  <div id="login-overlay" class="modal-backdrop" style="z-index: 3000; background: rgba(6, 7, 14, 0.94);">
+    <div class="modal-box glass" style="max-width: 420px; text-align: center;">
+      <span class="brand-badge">PRODESP • DETRAN-SP</span>
+      <h2 style="margin: 12px 0 4px; font-size: 22px;">PORTAL OPERAÇÕES</h2>
+      <p class="hint" style="margin-bottom: 20px;">Acesso Individual — Mesmas credenciais do Planning Poker</p>
+
+      <form id="login-form" class="form-stack" style="text-align: left;">
+        <div class="form-group">
+          <label for="login-user-select">Participante / Papel</label>
+          <select id="login-user-select" class="input-dark" style="width: 100%;" required></select>
+        </div>
+        <div class="form-group">
+          <label for="login-password">Senha de Acesso</label>
+          <input type="password" id="login-password" class="input-dark" style="width: 100%;" placeholder="Digite sua senha..." required />
+        </div>
+        <div id="login-error" class="neon-pink hidden" style="font-size: 12px; text-align: center;">
+          Senha incorreta. Tente novamente.
+        </div>
+        <button type="submit" class="btn-primary" style="width: 100%; padding: 11px; margin-top: 6px;">🔓 Entrar no Sistema</button>
+      </form>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- SIDEBAR -->
     <aside class="sidebar glass">
@@ -37,7 +61,7 @@
         <button class="nav-item" data-tab="capacity" data-roles="PM,LT">
           <span class="nav-icon">⚡</span> Gestão de Capacity
         </button>
-        <button class="nav-item" data-tab="dashboard">
+        <button class="nav-item" data-tab="dashboard" data-roles="PM,LT">
           <span class="nav-icon">◈</span> Dashboard Executivo
         </button>
         <button class="nav-item" data-tab="integrations">
@@ -48,9 +72,12 @@
 
       <div class="sidebar-footer">
         <div class="role-switcher">
-          <label for="active-user-select">Perfil Ativo (Teste / Auth)</label>
-          <select id="active-user-select"></select>
+          <label>Usuário Conectado</label>
+          <div id="active-user-name" style="font-size: 13px; font-weight: 700; color: var(--text-main);">—</div>
           <div class="user-role-badge" id="active-role-badge">PM</div>
+          <button type="button" id="btn-logout" class="btn-secondary" style="width: 100%; margin-top: 8px; padding: 7px; font-size: 12px;">
+            🚪 Sair / Trocar Conta
+          </button>
         </div>
         <div class="sync-status" id="sync-status">
           <span class="dot"></span> <span id="sync-label">Modo Local (Demo)</span>
@@ -152,7 +179,7 @@
         <div class="timesheet-list" id="timesheet-list"></div>
       </section>
 
-      <!-- ================= TAB 4: GESTÃO DE CAPACITY & ROLLOVER ================= -->
+      <!-- ================= TAB 4: GESTÃO DE CAPACITY & ROLLOVER (PM / LT) ================= -->
       <section id="tab-capacity" class="tab-panel">
         <div class="section-header">
           <div>
@@ -194,7 +221,7 @@
         </div>
       </section>
 
-      <!-- ================= TAB 5: DASHBOARD EXECUTIVO ================= -->
+      <!-- ================= TAB 5: DASHBOARD EXECUTIVO (PM / LT) ================= -->
       <section id="tab-dashboard" class="tab-panel">
         <div class="section-header">
           <div>
@@ -350,7 +377,6 @@
 
   <!-- ================= MODAIS DE GOVERNANÇA ================= -->
 
-  <!-- Modal: Criar / Editar Demanda -->
   <div id="modal-card" class="modal-backdrop hidden">
     <div class="modal-box glass">
       <div class="modal-header">
@@ -423,7 +449,6 @@
     </div>
   </div>
 
-  <!-- Modal: Dossiê Completo / Auditoria da Demanda -->
   <div id="modal-dossier" class="modal-backdrop hidden">
     <div class="modal-box modal-lg glass" style="max-height:90vh;overflow-y:auto;">
       <div class="modal-header">
@@ -437,7 +462,6 @@
     </div>
   </div>
 
-  <!-- Modal: Portão de Governança -->
   <div id="modal-gate" class="modal-backdrop hidden">
     <div class="modal-box glass">
       <div class="modal-header">
@@ -455,7 +479,6 @@
     </div>
   </div>
 
-  <!-- Modal: Rollover -->
   <div id="modal-rollover" class="modal-backdrop hidden">
     <div class="modal-box modal-lg glass">
       <div class="modal-header">
@@ -471,7 +494,6 @@
     </div>
   </div>
 
-  <!-- Modal: Simulador What-If -->
   <div id="modal-whatif" class="modal-backdrop hidden">
     <div class="modal-box modal-lg glass">
       <div class="modal-header">
