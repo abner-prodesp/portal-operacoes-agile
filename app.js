@@ -183,11 +183,6 @@
     }
   }
 
-  function isOfficialRepoUrl(rawUrl) {
-    const lower = (rawUrl || '').toLowerCase();
-    return lower.includes('sharepoint') || lower.includes('onedrive') || lower.includes('1drv.ms');
-  }
-
   function buildDocObject(rawUrl, customTitle = '') {
     const cleanUrl = (rawUrl || '').trim();
     if (!isValidProdespLink(cleanUrl)) return null;
@@ -712,22 +707,13 @@
       if (sp > 0) $('#card-planned').value = sp * 2;
     });
 
-    // Substitui campo de arquivo no modal de card por link SharePoint / OneDrive (Padrão Prodesp)
     const pdfFileEl = $('#card-pdf-file');
-    if (pdfFileEl && !$('#card-prodesp-standard-note')) {
-      const linkInp = $('#card-pdf-link');
-      if (linkInp) {
-        linkInp.placeholder = 'Obrigatório: Link do SharePoint ou OneDrive (ex: https://prodesp.sharepoint.com/...)';
-        const note = document.createElement('div');
-        note.id = 'card-prodesp-standard-note';
-        note.className = 'hint';
-        note.style.cssText = 'margin-top:6px;color:var(--cyan);font-weight:600;';
-        note.textContent = '☁️ Padrão Prodesp: Anexos diretos não são utilizados. Utilize exclusivamente links do SharePoint ou OneDrive.';
-        linkInp.parentNode.appendChild(note);
-      }
-      if (pdfFileEl.parentElement) {
-        pdfFileEl.parentElement.style.display = 'none';
-      }
+    if (pdfFileEl && pdfFileEl.parentElement) {
+      pdfFileEl.parentElement.style.display = 'none';
+    }
+    const fallbackLinkEl = $('#card-pdf-link');
+    if (fallbackLinkEl && fallbackLinkEl.parentElement) {
+      fallbackLinkEl.parentElement.style.display = 'none';
     }
 
     $('#form-card').addEventListener('submit', async (e) => {
@@ -736,7 +722,10 @@
         return toast('Acesso restrito para criar/editar demandas.', 'error');
       }
       const editId = $('#card-edit-id').value;
-      const rawDocLink = $('#card-pdf-link') ? $('#card-pdf-link').value.trim() : '';
+      const directLinkInp = $('#card-doc-url-direct');
+      const fallbackLinkInp = $('#card-pdf-link');
+      const rawDocLink = (directLinkInp ? directLinkInp.value : (fallbackLinkInp ? fallbackLinkInp.value : '')).trim();
+
       if (rawDocLink && !isValidProdespLink(rawDocLink)) {
         SoundFX.denied();
         return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
@@ -759,6 +748,7 @@
         const prevAssignee = card.assigneeId;
         Object.assign(card, data);
         if (newDoc) card.reqDoc = newDoc;
+        else if (!rawDocLink) card.reqDoc = null;
 
         if (data.assigneeId && data.assigneeId !== 'UNASSIGNED' && data.assigneeId !== prevAssignee) {
           const devUser = getUser(data.assigneeId);
@@ -2373,11 +2363,32 @@
     $('#card-planned').value = card ? card.planned : '';
     $('#card-sei').value = card ? card.sei : '';
     $('#card-gmud').value = card ? card.gmud : '';
-    if ($('#card-pdf-file')) $('#card-pdf-file').value = '';
-    if ($('#card-pdf-link')) $('#card-pdf-link').value = doc?.url || '';
-    $('#card-pdf-current').innerHTML = doc?.url
-      ? `<span class="neon-emerald">☁️ SharePoint / OneDrive Atual: <a href="${doc.url}" target="_blank" rel="noopener" class="neon-cyan">${doc.title || doc.url}</a></span>`
-      : '<span class="neon-amber">☁️ Padrão Prodesp: informe o link do SharePoint ou OneDrive.</span>';
+
+    if ($('#card-pdf-file')) {
+      $('#card-pdf-file').value = '';
+      if ($('#card-pdf-file').parentElement) {
+        $('#card-pdf-file').parentElement.style.display = 'none';
+      }
+    }
+    if ($('#card-pdf-link')) {
+      $('#card-pdf-link').value = doc?.url || '';
+      if ($('#card-pdf-link').parentElement) {
+        $('#card-pdf-link').parentElement.style.display = 'none';
+      }
+    }
+
+    const curHtml = doc?.url
+      ? `<div style="margin-bottom:8px;"><span class="neon-emerald">☁️ Atual: <a href="${doc.url}" target="_blank" rel="noopener" class="neon-cyan">${doc.title || doc.url}</a></span></div>`
+      : '';
+
+    $('#card-pdf-current').innerHTML = `
+      ${curHtml}
+      <div class="form-group" style="margin-top:6px;">
+        <label style="color:var(--text-main);font-weight:600;">URL do Documento (SharePoint ou OneDrive)</label>
+        <input type="url" id="card-doc-url-direct" class="input-dark" style="width:100%;" value="${doc?.url || ''}" placeholder="https://prodesp.sharepoint.com/..." />
+      </div>
+    `;
+
     $('#modal-card').classList.remove('hidden');
   }
 
