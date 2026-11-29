@@ -62,7 +62,6 @@
     { id: 'dev_alan',      name: 'Alan Raposo',         menuLabel: 'Dev — Alan Raposo',            role: 'DEV',    perms: ['DEV'],                          pass: 'ALa47894',    email: 'alan@prodesp.sp.gov.br' }
   ];
 
-  // Estrutura detalhada de lançamentos por Sprint: state.detailedLogs[sprintId] = [ { id, date, userId, userName, type, refId, title, detail, hours } ]
   const DEFAULT_STATE = {
     activeSprintId: 'sp15',
     config: {
@@ -870,8 +869,20 @@
 
       if (editId) {
         const card = state.cards.find(c => c.id === editId);
+        const prevAssignee = card.assigneeId;
         Object.assign(card, data);
         if (newPdf) card.reqPdf = newPdf;
+
+        if (data.assigneeId && data.assigneeId !== 'UNASSIGNED' && data.assigneeId !== prevAssignee) {
+          const devUser = getUser(data.assigneeId);
+          const spName = getSprint(card.sprintId)?.name || getSprint().name;
+          const rollInfo = card.rolloverPlanned > 0 ? ` (+${card.rolloverPlanned}h transbordo)` : '';
+          notify(
+            `👨‍💻 DEV Definido — ${card.storyId}`,
+            `Resumo: ${card.title}\nDEV: ${devUser.name} | Sprint: ${spName}\nHoras na Sprint: ${card.planned}h${rollInfo}\nDMD: ${card.dmd || '—'} | SEI: ${card.sei || 'Pendente'}`,
+            'info'
+          );
+        }
         toast('Demanda atualizada!', 'success');
       } else {
         const isBacklog = createTargetStatus === 'backlog';
@@ -897,10 +908,11 @@
           prevStatus: ''
         };
         state.cards.push(newCard);
-        const owner = AUTH_USERS.find(u => u.id === data.assigneeId);
+        const hasDev = data.assigneeId && data.assigneeId !== 'UNASSIGNED';
+        const owner = hasDev ? AUTH_USERS.find(u => u.id === data.assigneeId) : null;
         notify(
           isBacklog ? 'Nova Demanda no Backlog' : 'Nova Demanda na Sprint',
-          `${newCard.storyId} — ${newCard.title} (${newCard.planned}h)${owner ? ' • ' + owner.name : ''}.`
+          `Resumo: ${newCard.storyId} — ${newCard.title} (${newCard.planned}h)${owner ? `\nDEV: ${owner.name}` : ''}\nDMD: ${newCard.dmd || '—'} | SEI: ${newCard.sei || 'Pendente'}`
         );
         toast(isBacklog ? 'Card inserido no Backlog!' : 'Demanda criada na Sprint!', 'success');
       }
@@ -941,14 +953,15 @@
           const rollH = Math.max(0, parseFloat(rollInp.value) || 0);
           card.planned = curH;
           card.rolloverPlanned = rollH;
-          if (rollH > 0) {
-            notify(
-              '⚠️ Alocação com Transbordo Previsto',
-              `${card.storyId} alocada para ${getUser(card.assigneeId).name}: ${curH}h nesta Sprint (${getSprint().name}) + ${rollH}h de transbordo para a próxima Sprint.`,
-              'warn'
-            );
-          }
         }
+
+        const devUser = getUser(card.assigneeId);
+        const rollInfo = card.rolloverPlanned > 0 ? ` + ${card.rolloverPlanned}h transbordo (próx. Sprint)` : '';
+        notify(
+          `👨‍💻 DEV Alocado — ${card.storyId}`,
+          `Resumo: ${card.title}\nDEV: ${devUser.name} | Sprint: ${getSprint().name}\nHoras na Sprint: ${card.planned}h${rollInfo}\nDMD: ${card.dmd || '—'} | SEI: ${card.sei || 'Pendente'}`,
+          card.rolloverPlanned > 0 ? 'warn' : 'info'
+        );
       } else if (gateType === 'homol') {
         const note = ($('#gate-homol-note')?.value || '').trim();
         const link = ($('#gate-homol-link')?.value || '').trim();
@@ -1925,7 +1938,6 @@
     renderAll();
   }
 
-  /* ================= APONTAMENTO DIÁRIO DETALHADO (DEMANDAS + ROTINA) ================= */
   function renderTimesheet() {
     const user = getUser();
     const sp = getSprint();
@@ -1960,7 +1972,6 @@
     const list = $('#timesheet-list');
     list.innerHTML = '';
 
-    // Se for PM, permite visualizar/lançar para si ou escolher qualquer recurso
     if (isPM()) {
       const pmBar = document.createElement('div');
       pmBar.className = 'panel-box glass';
@@ -1982,7 +1993,6 @@
       list.appendChild(pmBar);
     }
 
-    // 1. Lançamento Detalhado em Atividade de Rotina (Reuniões, Git, GMUD, etc.)
     const routinePanel = document.createElement('div');
     routinePanel.className = 'panel-box glass';
     routinePanel.style.marginBottom = '10px';
@@ -2033,7 +2043,6 @@
     });
     list.appendChild(routinePanel);
 
-    // 2. Lançamento Detalhado em Demandas da Sprint
     const cardsHeader = document.createElement('h3');
     cardsHeader.style.color = 'var(--cyan)';
     cardsHeader.style.fontSize = '15px';
@@ -2110,7 +2119,6 @@
       list.appendChild(row);
     });
 
-    // 3. Lançamentos do dia selecionado para o usuário
     const dayPanel = document.createElement('div');
     dayPanel.className = 'panel-box glass';
     dayPanel.style.marginTop = '10px';
@@ -2170,7 +2178,6 @@
     }
   }
 
-  /* ================= GESTÃO DE CAPACITY + VISÃO COMPLETA DO GP ================= */
   function renderCapacity() {
     const sp = getSprint();
     const baseH = getSprintBaseHours(sp);
@@ -2284,7 +2291,6 @@
       tbody.appendChild(tr);
     });
 
-    // Painel exclusivo do GP: Visão Dia a Dia de Todos os Recursos + Detalhamento Completo
     const tabCap = $('#tab-capacity');
     let gpAuditPanel = $('#gp-daily-audit-panel');
     if (!gpAuditPanel && tabCap) {
