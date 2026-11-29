@@ -1,5 +1,5 @@
 (() => {
-  const STORAGE_KEY = 'portal_operacoes_agile_v7';
+  const STORAGE_KEY = 'portal_operacoes_agile_v8';
   const SESSION_USER_KEY = 'portal_operacoes_session_uid';
   const THEME_KEY = 'portal_operacoes_theme_mode';
 
@@ -30,8 +30,8 @@
 
   const GATE_OPTIONS = [
     { id: 'none',   label: 'Sem trava extra' },
-    { id: 'assign', label: 'PDF Requisitos + Alocação Inteligente' },
-    { id: 'homol',  label: 'Exigir Evidência de Homologação (Fotos/Vídeos/Notas)' },
+    { id: 'assign', label: 'Link SharePoint/OneDrive + Alocação Inteligente' },
+    { id: 'homol',  label: 'Exigir Link Evidência SharePoint/OneDrive' },
     { id: 'gmud',   label: 'Exigir Número da GMUD' },
     { id: 'block',  label: 'Exigir Motivo de Bloqueio' },
     { id: 'cancel', label: 'Exigir Motivo de Cancelamento' }
@@ -94,7 +94,7 @@
         title: 'Integração PIX — Taxa de Transferência Veicular', assigneeId: 'UNASSIGNED',
         sp: 20, originalPlanned: 40, planned: 40, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '',
         gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqPdf: { name: 'Requisitos_STRY0042100_PIX.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: '' },
+        reqDoc: { title: 'Requisitos_STRY0042100_PIX', repo: 'SharePoint / OneDrive (Prodesp)', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: 'https://prodesp.sharepoint.com/sites/portal-operacoes/Documentos/Requisitos_STRY0042100_PIX.pdf' },
         createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
         workLogs: [], statusHistory: [{ date: '18/10/2026 14:20', from: 'Planning Poker', to: 'Backlog', by: 'Sistema (Poker)' }],
         alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
@@ -104,17 +104,17 @@
         title: 'Validação Biométrica — Renovação Simplificada CNH', assigneeId: 'UNASSIGNED',
         sp: 5, originalPlanned: 10, planned: 10, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '140.00491022/2026-11',
         gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqPdf: { name: 'Requisitos_STRY0042155_Biometria.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: '' },
+        reqDoc: { title: 'Requisitos_STRY0042155_Biometria', repo: 'SharePoint / OneDrive (Prodesp)', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: 'https://prodesp.sharepoint.com/sites/portal-operacoes/Documentos/Requisitos_STRY0042155_Biometria.pdf' },
         createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
         workLogs: [], statusHistory: [{ date: '18/10/2026 15:05', from: 'Planning Poker', to: 'Backlog', by: 'Sistema (Poker)' }],
         alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
       },
       {
         id: 'c0', sprintId: 'sp15', storyId: 'STRY0042199', dmd: 'DMND0003499',
-        title: 'Novo Fluxo de Transferência Digital (Manual — Sem PDF)', assigneeId: 'UNASSIGNED',
+        title: 'Novo Fluxo de Transferência Digital (Sem Link SharePoint/OneDrive)', assigneeId: 'UNASSIGNED',
         sp: 20, originalPlanned: 40, planned: 40, executed: 0, rolloverPlanned: 0, status: 'afazer', sei: '140.00492000/2026-55',
         gmud: '', homolEvidence: null, source: 'Manual',
-        reqPdf: null,
+        reqDoc: null,
         createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
         workLogs: [], statusHistory: [{ date: '19/10/2026 09:00', from: 'Backlog', to: 'A Fazer', by: 'Abner Maciel (PM)' }],
         alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
@@ -124,7 +124,7 @@
         title: 'FAST TRACK - Ajuste novo formato CNPJ-A', assigneeId: 'dev_alan',
         sp: 20, originalPlanned: 40, planned: 40, executed: 34, rolloverPlanned: 0, status: 'em_dev', sei: '140.00290227/2026-99',
         gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqPdf: { name: 'Requisitos_CNPJA_v2.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '15/10/2026', url: '' },
+        reqDoc: { title: 'Requisitos_CNPJA_v2', repo: 'SharePoint / OneDrive (Prodesp)', uploadedBy: 'Importado do Planning Poker', uploadedAt: '15/10/2026', url: 'https://prodesp.sharepoint.com/sites/portal-operacoes/Documentos/Requisitos_CNPJA_v2.pdf' },
         createdAt: Date.now() - 5 * 86400000, startedAt: '19/10/2026 09:30', completedAt: null,
         workLogs: [
           { date: '2026-10-19', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 6, detail: 'Modelagem do layout alfanumérico CNPJ-A e validação de máscara.' },
@@ -138,61 +138,6 @@
           { date: '19/10/2026 09:30', from: 'Pronto p/ Dev', to: 'Em Desenvolvimento', by: 'Alan Raposo (DEV)' }
         ],
         alertedLevels: [75], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'c2', sprintId: 'sp15', storyId: 'STRY0032554', dmd: 'DMND0003175',
-        title: 'V2 ATPV-e — Adequação Seguradoras', assigneeId: 'dev_guilherme',
-        sp: 13, originalPlanned: 26, planned: 26, executed: 12, rolloverPlanned: 0, status: 'pronto_dev', sei: '140.00338608/2026-66',
-        gmud: '', homolEvidence: null, source: 'Manual',
-        reqPdf: { name: 'Especificacao_ATPVe_Seguradoras.pdf', source: 'Anexo REQ/QA', uploadedBy: 'Analista Req / QA', uploadedAt: '19/10/2026', url: '' },
-        createdAt: Date.now() - 2 * 86400000, startedAt: null, completedAt: null,
-        workLogs: [
-          { date: '2026-10-20', userId: 'dev_guilherme', userName: 'Guilherme Eubank', sprintName: 'Sprint 15', hours: 6, detail: 'Levantamento de contratos ATPV-e V2 com seguradoras.' },
-          { date: '2026-10-21', userId: 'dev_guilherme', userName: 'Guilherme Eubank', sprintName: 'Sprint 15', hours: 6, detail: 'Desenvolvimento da rotina de validação e testes.' }
-        ],
-        statusHistory: [{ date: '19/10/2026 10:15', from: 'A Fazer', to: 'Pronto p/ Dev', by: 'Analista Req / QA (REQ/QA)' }],
-        alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'c3', sprintId: 'sp15', storyId: 'STRY0041021', dmd: 'DMND0001467',
-        title: 'Exame Teórico — Cursos Especializados', assigneeId: 'dev_gabriel',
-        sp: 8, originalPlanned: 16, planned: 16, executed: 10, rolloverPlanned: 0, status: 'pronto_homol', sei: '',
-        gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqPdf: { name: 'Requisitos_Exame_Teorico.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '17/10/2026', url: '' },
-        createdAt: Date.now() - 3 * 86400000, startedAt: '19/10/2026 10:00', completedAt: null,
-        workLogs: [
-          { date: '2026-10-19', userId: 'dev_gabriel', userName: 'Gabriel Ramos', sprintName: 'Sprint 15', hours: 5, detail: 'Criação das regras de agendamento para cursos especializados.' },
-          { date: '2026-10-20', userId: 'dev_gabriel', userName: 'Gabriel Ramos', sprintName: 'Sprint 15', hours: 5, detail: 'Validação de fluxo e testes de regressão.' }
-        ],
-        statusHistory: [{ date: '19/10/2026 10:00', from: 'Pronto p/ Dev', to: 'Em Desenvolvimento', by: 'Gabriel Ramos (DEV)' }],
-        alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'c4', sprintId: 'sp15', storyId: 'RITM0011403', dmd: 'SUSTENTAÇÃO',
-        title: 'Correção Certidão de Pontos CNH + CETRAN', assigneeId: 'dev_paulo',
-        sp: 5, originalPlanned: 10, planned: 10, executed: 8, rolloverPlanned: 0, status: 'em_homol', sei: '140.00454155/2026-14',
-        gmud: 'CRQ000000755608',
-        homolEvidence: { note: 'Aceite funcional validado com a área de negócio.', link: '', files: [], by: 'Susana Maria (LT)', date: '20/10/2026 16:10' },
-        source: 'Manual',
-        reqPdf: { name: 'Requisitos_CETRAN_Pontos.pdf', source: 'Anexo REQ/QA', uploadedBy: 'Analista Req / QA', uploadedAt: '18/10/2026', url: '' },
-        createdAt: Date.now() - 2 * 86400000, startedAt: '19/10/2026 08:30', completedAt: null,
-        workLogs: [
-          { date: '2026-10-19', userId: 'dev_paulo', userName: 'Paulo Bernardino', sprintName: 'Sprint 15', hours: 4, detail: 'Diagnóstico da divergência de pontuação CETRAN na certidão.' },
-          { date: '2026-10-20', userId: 'dev_paulo', userName: 'Paulo Bernardino', sprintName: 'Sprint 15', hours: 4, detail: 'Correção da query/cálculo e geração de evidência para homologação.' }
-        ],
-        statusHistory: [{ date: '19/10/2026 08:30', from: 'Pronto p/ Dev', to: 'Em Desenvolvimento', by: 'Paulo Bernardino (DEV)' }],
-        alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'c5', sprintId: 'sp15', storyId: 'STRY0036049', dmd: 'DMND0001811',
-        title: 'PUC Renúncia — Integração API SIM', assigneeId: 'req_qa',
-        sp: 5, originalPlanned: 10, planned: 10, executed: 4, rolloverPlanned: 0, status: 'bloqueado', sei: '140.00206613/2026-19',
-        gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqPdf: { name: 'Requisitos_PUC_Renuncia.pdf', source: 'Planning Poker', uploadedBy: 'Importado do Planning Poker', uploadedAt: '16/10/2026', url: '' },
-        createdAt: Date.now() - 5 * 86400000, startedAt: '19/10/2026 11:00', completedAt: null,
-        workLogs: [{ date: '2026-10-19', userId: 'req_qa', userName: 'Analista Req / QA', sprintName: 'Sprint 15', hours: 4, detail: 'Execução de bateria de testes e abertura de chamado API SIM #252389.' }],
-        statusHistory: [{ date: '20/10/2026 14:00', from: 'Em Teste', to: 'Bloqueado', by: 'Abner Maciel (PM)' }],
-        alertedLevels: [], blockType: 'EXTERNO', blockReason: 'Aguardando entrega API SIM #252389', prevStatus: 'em_teste'
       }
     ],
     detailedLogs: {
@@ -210,7 +155,6 @@
   let pendingTransition = null;
   let draggedCardId = null;
   let createTargetStatus = 'backlog';
-  let activePdfBlobUrl = null;
 
   function applySavedTheme() {
     const savedTheme = localStorage.getItem(THEME_KEY) || 'dark';
@@ -222,6 +166,52 @@
     localStorage.setItem(THEME_KEY, isLight ? 'light' : 'dark');
     SoundFX.drop();
     toast(isLight ? 'Tema claro (Light Mode) ativado' : 'Tema escuro (Dark Mode) ativado');
+  }
+
+  function getCardDoc(card) {
+    return card?.reqDoc || card?.reqPdf || null;
+  }
+
+  function isValidProdespLink(rawUrl) {
+    const val = (rawUrl || '').trim();
+    if (!val) return false;
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isOfficialRepoUrl(rawUrl) {
+    const lower = (rawUrl || '').toLowerCase();
+    return lower.includes('sharepoint') || lower.includes('onedrive') || lower.includes('1drv.ms');
+  }
+
+  function buildDocObject(rawUrl, customTitle = '') {
+    const cleanUrl = (rawUrl || '').trim();
+    if (!isValidProdespLink(cleanUrl)) return null;
+    let derivedName = customTitle.trim();
+    if (!derivedName) {
+      try {
+        const u = new URL(cleanUrl);
+        const lastSeg = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+        derivedName = lastSeg && !lastSeg.toLowerCase().endsWith('.aspx')
+          ? lastSeg
+          : 'Documento SharePoint / OneDrive';
+      } catch (e) {
+        derivedName = 'Documento SharePoint / OneDrive';
+      }
+    }
+    return {
+      title: derivedName,
+      name: derivedName,
+      repo: 'SharePoint / OneDrive (Prodesp)',
+      source: 'SharePoint / OneDrive',
+      uploadedBy: `${getUser().name} (${getUser().role})`,
+      uploadedAt: formatNowBr(),
+      url: cleanUrl
+    };
   }
 
   function normalizeState(raw) {
@@ -245,17 +235,26 @@
         ? raw.workflow.map(col => ({ ...col, roles: col.roles || ['PM'], from: col.from || [] }))
         : base.workflow,
       cards: Array.isArray(raw.cards)
-        ? raw.cards.map(c => ({
-            ...c,
-            workLogs: Array.isArray(c.workLogs) ? c.workLogs : [],
-            statusHistory: Array.isArray(c.statusHistory) ? c.statusHistory : [],
-            alertedLevels: Array.isArray(c.alertedLevels) ? c.alertedLevels : [],
-            homolEvidence: c.homolEvidence
-              ? (typeof c.homolEvidence === 'string'
-                  ? c.homolEvidence
-                  : { ...c.homolEvidence, files: Array.isArray(c.homolEvidence.files) ? c.homolEvidence.files : [] })
-              : null
-          }))
+        ? raw.cards.map(c => {
+            const doc = c.reqDoc || c.reqPdf || null;
+            return {
+              ...c,
+              reqDoc: doc,
+              workLogs: Array.isArray(c.workLogs) ? c.workLogs : [],
+              statusHistory: Array.isArray(c.statusHistory) ? c.statusHistory : [],
+              alertedLevels: Array.isArray(c.alertedLevels) ? c.alertedLevels : [],
+              homolEvidence: c.homolEvidence
+                ? (typeof c.homolEvidence === 'string'
+                    ? { note: c.homolEvidence, link: '', by: '', date: '' }
+                    : {
+                        note: c.homolEvidence.note || '',
+                        link: c.homolEvidence.link || c.homolEvidence.url || '',
+                        by: c.homolEvidence.by || '',
+                        date: c.homolEvidence.date || ''
+                      })
+                : null
+            };
+          })
         : base.cards,
       detailedLogs: raw.detailedLogs || {},
       notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
@@ -336,6 +335,7 @@
         const alreadyExists = state.cards.some(c => c.pokerInboxId === key);
         if (!alreadyExists) {
           const plannedH = parseFloat(item.planned) || (parseFloat(item.sp) ? parseFloat(item.sp) * 2 : 2);
+          const incomingUrl = item.docUrl || item.pdfUrl || item.reqDoc?.url || item.reqPdf?.url || '';
           const newCard = {
             id: 'bk_pk_' + Date.now(),
             pokerInboxId: key,
@@ -354,13 +354,9 @@
             gmud: '',
             homolEvidence: null,
             source: 'Planning Poker',
-            reqPdf: item.reqPdf || {
-              name: item.pdfName || 'Requisitos_PlanningPoker.pdf',
-              source: 'Planning Poker',
-              uploadedBy: item.uploadedBy || 'Importado do Planning Poker',
-              uploadedAt: formatNowBr(),
-              url: item.pdfUrl || ''
-            },
+            reqDoc: isValidProdespLink(incomingUrl)
+              ? buildDocObject(incomingUrl, item.pdfName || `Requisitos_${item.storyId || 'Poker'}`)
+              : null,
             createdAt: Date.now(),
             startedAt: null,
             completedAt: null,
@@ -497,7 +493,7 @@
     return allowedList.some(r => u.perms.includes(r));
   };
   const isPM = () => getUser().role === 'PM';
-  const canEditPdf = () => hasAnyRole(['PM', 'REQ']);
+  const canEditDoc = () => hasAnyRole(['PM', 'REQ']);
   const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
   const getSprintBaseHours = (sp) => {
     const s = sp || getSprint();
@@ -516,138 +512,6 @@
     if (!iso) return '—';
     const parts = iso.split('-');
     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
-  }
-
-  function readPdfInput(fileInput, linkInput) {
-    return new Promise((resolve) => {
-      const link = linkInput ? linkInput.value.trim() : '';
-      const file = fileInput && fileInput.files && fileInput.files[0];
-
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const isSmall = file.size <= 2.5 * 1024 * 1024;
-          resolve({
-            name: file.name,
-            source: `Anexo ${getUser().role}`,
-            uploadedBy: `${getUser().name} (${getUser().role})`,
-            uploadedAt: formatNowBr(),
-            url: isSmall ? reader.result : ''
-          });
-        };
-        reader.readAsDataURL(file);
-        return;
-      }
-      if (link) {
-        const fileName = link.split('/').pop() || 'Requisitos_Externo.pdf';
-        resolve({
-          name: fileName.includes('.pdf') ? fileName : 'PDF de Requisitos (Link)',
-          source: `Link ${getUser().role}`,
-          uploadedBy: `${getUser().name} (${getUser().role})`,
-          uploadedAt: formatNowBr(),
-          url: link
-        });
-        return;
-      }
-      resolve(null);
-    });
-  }
-
-  function readMediaFiles(fileInput) {
-    const files = Array.from(fileInput?.files || []);
-    return Promise.all(files.map(file => new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const isSmall = file.size <= 2.0 * 1024 * 1024;
-        resolve({
-          name: file.name,
-          type: file.type || 'application/octet-stream',
-          sizeKb: Math.round(file.size / 1024),
-          dataUrl: isSmall ? reader.result : ''
-        });
-      };
-      reader.readAsDataURL(file);
-    })));
-  }
-
-  function dataUrlToBlobUrl(dataUrl) {
-    const parts = dataUrl.split(',');
-    const mime = parts[0].match(/:(.*?);/)?.[1] || 'application/pdf';
-    const binary = atob(parts[1]);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return URL.createObjectURL(new Blob([bytes], { type: mime }));
-  }
-
-  function getPlayablePdfUrl(pdfObj) {
-    if (!pdfObj || !pdfObj.url) return null;
-    if (pdfObj.url.startsWith('data:')) {
-      if (activePdfBlobUrl) URL.revokeObjectURL(activePdfBlobUrl);
-      activePdfBlobUrl = dataUrlToBlobUrl(pdfObj.url);
-      return activePdfBlobUrl;
-    }
-    return pdfObj.url;
-  }
-
-  function downloadPdf(pdfObj) {
-    if (!pdfObj || !pdfObj.url) {
-      return toast('Este card é de demonstração e ainda não tem um PDF real anexado. Use "Escolher arquivo" abaixo para subir um PDF.', 'warn');
-    }
-    const url = getPlayablePdfUrl(pdfObj);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = pdfObj.name || 'requisitos.pdf';
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    SoundFX.chime();
-  }
-
-  function openPdfViewer(pdfObj) {
-    if (!pdfObj) return;
-    let modal = $('#modal-pdf-viewer');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'modal-pdf-viewer';
-      modal.className = 'modal-backdrop';
-      modal.style.zIndex = '2500';
-      document.body.appendChild(modal);
-    }
-
-    const playableUrl = getPlayablePdfUrl(pdfObj);
-    const bodyHtml = playableUrl
-      ? `<iframe id="pdf-viewer-frame" src="${playableUrl}" style="width:100%;height:72vh;border:1px solid var(--border-glass);border-radius:10px;background:#111;"></iframe>`
-      : `<div style="padding:36px 20px;text-align:center;background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.35);border-radius:10px;">
-           <strong class="neon-amber" style="font-size:15px;">📄 Arquivo de Demonstração (Sem PDF real anexado ainda)</strong>
-           <p class="hint" style="margin-top:8px;max-width:460px;margin-inline:auto;">
-             Feche esta janela, clique em <strong>Escolher arquivo</strong> na seção "Anexar ou atualizar PDF de Requisitos" e clique em <strong>Anexar PDF</strong> para visualizar e baixar um PDF real aqui na tela.
-           </p>
-         </div>`;
-
-    modal.innerHTML = `
-      <div class="modal-box glass" style="max-width:960px;width:95vw;">
-        <div class="modal-header">
-          <div>
-            <h3 style="font-size:16px;">📄 ${pdfObj.name}</h3>
-            <span class="hint">Origem: ${pdfObj.source} • Por: ${pdfObj.uploadedBy} (${pdfObj.uploadedAt})</span>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            ${playableUrl ? `<button type="button" id="pdf-btn-download" class="btn-primary">⬇ Baixar PDF</button>` : ''}
-            ${playableUrl ? `<button type="button" id="pdf-btn-newtab" class="btn-secondary">↗ Nova Aba / Imprimir</button>` : ''}
-            <button type="button" id="pdf-btn-close" class="modal-close">✕</button>
-          </div>
-        </div>
-        ${bodyHtml}
-      </div>
-    `;
-
-    modal.classList.remove('hidden');
-    modal.querySelector('#pdf-btn-close').addEventListener('click', () => modal.classList.add('hidden'));
-    const dlBtn = modal.querySelector('#pdf-btn-download');
-    if (dlBtn) dlBtn.addEventListener('click', () => downloadPdf(pdfObj));
-    const tabBtn = modal.querySelector('#pdf-btn-newtab');
-    if (tabBtn) tabBtn.addEventListener('click', () => window.open(playableUrl, '_blank'));
   }
 
   function getUserCapacityStats(userId, sprintId, excludeCardId = null) {
@@ -848,13 +712,36 @@
       if (sp > 0) $('#card-planned').value = sp * 2;
     });
 
+    // Substitui campo de arquivo no modal de card por link SharePoint / OneDrive (Padrão Prodesp)
+    const pdfFileEl = $('#card-pdf-file');
+    if (pdfFileEl && !$('#card-prodesp-standard-note')) {
+      const linkInp = $('#card-pdf-link');
+      if (linkInp) {
+        linkInp.placeholder = 'Obrigatório: Link do SharePoint ou OneDrive (ex: https://prodesp.sharepoint.com/...)';
+        const note = document.createElement('div');
+        note.id = 'card-prodesp-standard-note';
+        note.className = 'hint';
+        note.style.cssText = 'margin-top:6px;color:var(--cyan);font-weight:600;';
+        note.textContent = '☁️ Padrão Prodesp: Anexos diretos não são utilizados. Utilize exclusivamente links do SharePoint ou OneDrive.';
+        linkInp.parentNode.appendChild(note);
+      }
+      if (pdfFileEl.parentElement) {
+        pdfFileEl.parentElement.style.display = 'none';
+      }
+    }
+
     $('#form-card').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!hasAnyRole(['PM', 'LT', 'REQ'])) {
         return toast('Acesso restrito para criar/editar demandas.', 'error');
       }
       const editId = $('#card-edit-id').value;
-      const newPdf = await readPdfInput($('#card-pdf-file'), $('#card-pdf-link'));
+      const rawDocLink = $('#card-pdf-link') ? $('#card-pdf-link').value.trim() : '';
+      if (rawDocLink && !isValidProdespLink(rawDocLink)) {
+        SoundFX.denied();
+        return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
+      }
+      const newDoc = rawDocLink ? buildDocObject(rawDocLink) : null;
       const plannedVal = parseFloat($('#card-planned').value) || 1;
       const data = {
         storyId: $('#card-story-id').value.trim(),
@@ -871,7 +758,7 @@
         const card = state.cards.find(c => c.id === editId);
         const prevAssignee = card.assigneeId;
         Object.assign(card, data);
-        if (newPdf) card.reqPdf = newPdf;
+        if (newDoc) card.reqDoc = newDoc;
 
         if (data.assigneeId && data.assigneeId !== 'UNASSIGNED' && data.assigneeId !== prevAssignee) {
           const devUser = getUser(data.assigneeId);
@@ -896,7 +783,7 @@
           status: isBacklog ? 'backlog' : 'afazer',
           homolEvidence: null,
           source: 'Manual',
-          reqPdf: newPdf,
+          reqDoc: newDoc,
           createdAt: Date.now(),
           startedAt: null,
           completedAt: null,
@@ -927,17 +814,19 @@
       if (!pendingTransition) return;
       const { card, targetCol, gateType } = pendingTransition;
 
-      if (gateType === 'req_pdf') {
-        const uploaded = await readPdfInput($('#gate-pdf-file'), $('#gate-pdf-link'));
-        if (!uploaded) {
+      if (gateType === 'req_doc') {
+        const docUrl = ($('#gate-doc-link')?.value || '').trim();
+        const docTitle = ($('#gate-doc-title')?.value || '').trim();
+        if (!isValidProdespLink(docUrl)) {
           SoundFX.denied();
-          return toast('Selecione um arquivo PDF ou informe o link dos requisitos para continuar.', 'error');
+          return toast('É obrigatório informar um link válido (https://...) do SharePoint ou OneDrive.', 'error');
         }
-        card.reqPdf = uploaded;
+        const linked = buildDocObject(docUrl, docTitle);
+        card.reqDoc = linked;
         saveState();
         SoundFX.chime();
         $('#modal-gate').classList.add('hidden');
-        toast(`PDF "${uploaded.name}" anexado! Agora selecione o recurso.`, 'success');
+        toast(`Link SharePoint/OneDrive vinculado ("${linked.title}")! Agora selecione o recurso.`, 'success');
         openSmartAllocationGate(card, targetCol);
         return;
       }
@@ -963,18 +852,17 @@
           card.rolloverPlanned > 0 ? 'warn' : 'info'
         );
       } else if (gateType === 'homol') {
-        const note = ($('#gate-homol-note')?.value || '').trim();
         const link = ($('#gate-homol-link')?.value || '').trim();
-        const files = await readMediaFiles($('#gate-homol-files'));
+        const note = ($('#gate-homol-note')?.value || '').trim();
 
-        if (!note && !link && !files.length) {
+        if (!isValidProdespLink(link)) {
           SoundFX.denied();
-          return toast('Envie ao menos uma foto/vídeo, preencha as observações ou informe um link de evidência.', 'error');
+          return toast('Padrão Prodesp: Informe o link das evidências de homologação no SharePoint ou OneDrive.', 'error');
         }
         card.homolEvidence = {
-          note,
           link,
-          files,
+          note,
+          repo: 'SharePoint / OneDrive (Prodesp)',
           by: `${getUser().name} (${getUser().role})`,
           date: formatNowBr()
         };
@@ -1001,7 +889,7 @@
       saveState();
       SoundFX.chime();
       renderAll();
-      toast('Workflow restaurado para o Padrão Oficial SPM (PDF)!', 'success');
+      toast('Workflow restaurado para o Padrão Oficial SPM (SharePoint/OneDrive)!', 'success');
     });
 
     $('#btn-create-sprint').addEventListener('click', () => {
@@ -1165,67 +1053,50 @@
     const diff = +(estOriginal - card.executed).toFixed(1);
     const logs = (card.workLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
     const history = card.statusHistory || [];
+    const doc = getCardDoc(card);
 
     $('#dossier-title').textContent = `🔍 Dossiê — ${card.storyId} (${getCol(card.status)?.label || card.status})`;
 
-    const pdfBlock = card.reqPdf
+    const docBlock = doc && doc.url
       ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
            <div>
-             <strong class="neon-emerald">📄 ${card.reqPdf.name}</strong>
-             <div class="hint">Origem: ${card.reqPdf.source} • Por: ${card.reqPdf.uploadedBy} em ${card.reqPdf.uploadedAt}</div>
+             <strong class="neon-emerald">☁️ ${doc.title || doc.name}</strong>
+             <div class="hint">Repositório: ${doc.repo || 'SharePoint / OneDrive (Prodesp)'} • Por: ${doc.uploadedBy} em ${doc.uploadedAt}</div>
+             <div class="hint" style="word-break:break-all;margin-top:2px;">Link: <a href="${doc.url}" target="_blank" rel="noopener" class="neon-cyan">${doc.url}</a></div>
            </div>
-           <div style="display:flex;gap:8px;">
-             <button type="button" id="dossier-open-pdf" class="btn-primary" style="padding:7px 12px;">👁 Visualizar PDF</button>
-             <button type="button" id="dossier-download-pdf" class="btn-secondary" style="padding:7px 12px;">⬇ Baixar</button>
+           <div>
+             <a href="${doc.url}" target="_blank" rel="noopener" class="btn-primary" style="display:inline-block;text-decoration:none;padding:7px 12px;">↗ Abrir no SharePoint / OneDrive</a>
            </div>
          </div>`
-      : `<span class="neon-amber">⚠️ PDF de Requisitos ainda não anexado. Obrigatório antes de "Pronto p/ Dev".</span>`;
+      : `<div style="padding:10px 12px;border-radius:8px;background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.35);">
+           <strong class="neon-amber">⚠️ Link SharePoint / OneDrive Obrigatório Pendente</strong>
+           <div class="hint" style="margin-top:3px;">Padrão Prodesp: anexos locais não são aceitos. Vincule o link do documento no SharePoint ou OneDrive antes de avançar para "Pronto p/ Dev".</div>
+         </div>`;
 
-    const attachPdfBlock = canEditPdf()
-      ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
-           <div class="hint" style="margin-bottom:6px;">Anexar ou atualizar PDF de Requisitos (${getUser().role}):</div>
-           <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
-             <input type="file" id="dossier-pdf-file" accept=".pdf" class="input-dark" style="font-size:11px;padding:6px;" />
-             <input type="url" id="dossier-pdf-link" class="input-dark" placeholder="Ou cole link do PDF" />
-             <button type="button" id="dossier-save-pdf" class="btn-primary">Anexar PDF</button>
+    const attachDocBlock = canEditDoc()
+      ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);">
+           <div class="hint" style="margin-bottom:6px;"><strong class="neon-cyan">☁️ Padrão Prodesp — Vincular / Atualizar Link SharePoint ou OneDrive (${getUser().role}):</strong></div>
+           <div style="display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;">
+             <input type="text" id="dossier-doc-title" class="input-dark" placeholder="Nome/rótulo do documento (opcional)" value="${doc?.title || ''}" />
+             <input type="url" id="dossier-doc-link" class="input-dark" placeholder="https://...sharepoint.com/... ou OneDrive" value="${doc?.url || ''}" required />
+             <button type="button" id="dossier-save-doc" class="btn-primary">Salvar Link</button>
            </div>
          </div>`
       : '';
 
-    let homolHtml = '<p class="hint">Nenhuma evidência de homologação registrada ainda.</p>';
+    let homolHtml = '<div class="hint">☁️ Padrão Prodesp: nenhuma evidência no SharePoint / OneDrive vinculada ainda.</div>';
     if (card.homolEvidence) {
-      if (typeof card.homolEvidence === 'string') {
-        homolHtml = `<div>${card.homolEvidence}</div>`;
-      } else {
-        const ev = card.homolEvidence;
-        const filesHtml = (ev.files || []).length
-          ? `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
-              ${ev.files.map(f => {
-                if (f.type.startsWith('image/') && f.dataUrl) {
-                  return `<a href="${f.dataUrl}" download="${f.name}" target="_blank" style="text-decoration:none;">
-                    <img src="${f.dataUrl}" alt="${f.name}" style="width:110px;height:75px;object-fit:cover;border-radius:6px;border:1px solid var(--cyan);" />
-                    <div class="hint" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📷 ${f.name}</div>
-                  </a>`;
-                }
-                if (f.type.startsWith('video/') && f.dataUrl) {
-                  return `<div>
-                    <video src="${f.dataUrl}" controls style="width:160px;height:95px;border-radius:6px;border:1px solid var(--purple);"></video>
-                    <div class="hint" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎬 ${f.name}</div>
-                  </div>`;
-                }
-                return `<span class="badge badge-gmud">📎 ${f.name} (${f.sizeKb}KB)</span>`;
-              }).join('')}
-            </div>`
-          : '';
-        homolHtml = `
-          <div>
-            ${ev.note ? `<div style="margin-bottom:6px;"><strong>Observações:</strong> ${ev.note}</div>` : ''}
-            ${ev.link ? `<div style="margin-bottom:6px;"><a href="${ev.link}" target="_blank" class="neon-cyan">🔗 Abrir link da evidência</a></div>` : ''}
-            <div class="hint">Registrado por ${ev.by || '—'} em ${ev.date || '—'}</div>
-            ${filesHtml}
-          </div>
-        `;
-      }
+      const ev = typeof card.homolEvidence === 'string'
+        ? { link: '', note: card.homolEvidence, by: '', date: '' }
+        : card.homolEvidence;
+      homolHtml = `
+        <div>
+          <span class="badge badge-gmud">☁️ Padrão SharePoint / OneDrive (Prodesp)</span>
+          ${ev.link ? `<div style="margin-top:8px;"><strong>Link das Evidências:</strong> <a href="${ev.link}" target="_blank" rel="noopener" class="neon-cyan" style="word-break:break-all;">🔗 ${ev.link}</a></div>` : ''}
+          ${ev.note ? `<div style="margin-top:6px;"><strong>Observações / Validação:</strong> ${ev.note}</div>` : ''}
+          <div class="hint" style="margin-top:6px;">Registrado por ${ev.by || '—'} em ${ev.date || '—'}</div>
+        </div>
+      `;
     }
 
     $('#dossier-body').innerHTML = `
@@ -1258,13 +1129,13 @@
       </div>
 
       <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
-        <h3 style="margin-bottom:8px;">📄 Documento de Requisitos (PDF)</h3>
-        ${pdfBlock}
-        ${attachPdfBlock}
+        <h3 style="margin-bottom:8px;">☁️ Documento de Requisitos — SharePoint / OneDrive (Padrão Prodesp)</h3>
+        ${docBlock}
+        ${attachDocBlock}
       </div>
 
       <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
-        <h3 style="margin-bottom:8px;">📸 Evidências de Homologação (Fotos, Vídeos & Notas)</h3>
+        <h3 style="margin-bottom:8px;">🔗 Evidências de Homologação — SharePoint / OneDrive (Padrão Prodesp)</h3>
         ${homolHtml}
       </div>
 
@@ -1294,21 +1165,19 @@
       </div>
     `;
 
-    const openBtn = $('#dossier-open-pdf');
-    if (openBtn) openBtn.addEventListener('click', () => openPdfViewer(card.reqPdf));
-
-    const dlBtn = $('#dossier-download-pdf');
-    if (dlBtn) dlBtn.addEventListener('click', () => downloadPdf(card.reqPdf));
-
-    const savePdfBtn = $('#dossier-save-pdf');
-    if (savePdfBtn) {
-      savePdfBtn.addEventListener('click', async () => {
-        const uploaded = await readPdfInput($('#dossier-pdf-file'), $('#dossier-pdf-link'));
-        if (!uploaded) return toast('Selecione um arquivo PDF ou informe um link.', 'warn');
-        card.reqPdf = uploaded;
+    const saveDocBtn = $('#dossier-save-doc');
+    if (saveDocBtn) {
+      saveDocBtn.addEventListener('click', () => {
+        const rawUrl = ($('#dossier-doc-link')?.value || '').trim();
+        const rawTitle = ($('#dossier-doc-title')?.value || '').trim();
+        if (!isValidProdespLink(rawUrl)) {
+          SoundFX.denied();
+          return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
+        }
+        card.reqDoc = buildDocObject(rawUrl, rawTitle);
         saveState();
         SoundFX.chime();
-        toast(`PDF "${uploaded.name}" anexado à demanda ${card.storyId}!`, 'success');
+        toast(`Link SharePoint/OneDrive salvo em ${card.storyId}!`, 'success');
         renderAll();
         openDossierModal(card.id);
       });
@@ -1480,6 +1349,7 @@
 
     listEl.innerHTML = '';
     items.forEach(item => {
+      const doc = getCardDoc(item);
       const row = document.createElement('div');
       row.className = 'ts-row glass';
       row.innerHTML = `
@@ -1488,7 +1358,7 @@
           <div class="hint">Origem: ${item.source || 'Manual'} | ${item.sp} SP (${item.planned}h) | DMD: ${item.dmd || '—'}</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="badge ${item.reqPdf ? 'badge-gmud' : 'badge-crit'}">${item.reqPdf ? '📄 PDF OK' : '⚠️ Sem PDF'}</span>
+          <span class="badge ${doc?.url ? 'badge-gmud' : 'badge-crit'}">${doc?.url ? '☁️ SharePoint/OneDrive OK' : '⚠️ Sem Link SP/OneDrive'}</span>
           <span class="badge ${item.sei ? 'badge-gmud' : 'badge-sei-miss'}">${item.sei ? 'SEI OK' : 'Pendente SEI'}</span>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1548,7 +1418,7 @@
       allVisible = allVisible.filter(c => c.status === 'backlog' || c.assigneeId === assigneeFilter);
     }
     if (riskFilter === 'CRITICAL') allVisible = allVisible.filter(c => (c.executed / c.planned) >= 0.75 && !['concluido', 'backlog'].includes(c.status));
-    if (riskFilter === 'PENDING_PDF') allVisible = allVisible.filter(c => !c.reqPdf);
+    if (riskFilter === 'PENDING_PDF') allVisible = allVisible.filter(c => !getCardDoc(c)?.url);
     if (riskFilter === 'PENDING_SEI') allVisible = allVisible.filter(c => !c.sei);
     if (riskFilter === 'EXT_BLOCK') allVisible = allVisible.filter(c => c.status === 'bloqueado' && c.blockType === 'EXTERNO');
 
@@ -1558,7 +1428,7 @@
       const colEl = document.createElement('div');
       colEl.className = 'kanban-col';
       colEl.dataset.col = col.id;
-      const showAddBacklog = col.id === 'backlog' && canEditPdf();
+      const showAddBacklog = col.id === 'backlog' && canEditDoc();
 
       colEl.innerHTML = `
         <div class="col-header">
@@ -1597,6 +1467,7 @@
         const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
         const fillClass = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : '';
         const prevColLabel = card.prevStatus ? getCol(card.prevStatus)?.label : '';
+        const doc = getCardDoc(card);
 
         const cardEl = document.createElement('div');
         cardEl.className = `kanban-card ${isCrit ? 'pulse-critical' : ''}`;
@@ -1606,15 +1477,15 @@
           <div class="card-top">
             <span class="card-id">${card.storyId}</span>
             <div style="display:flex;gap:4px;align-items:center;">
-              <button class="btn-dossier-card" title="Abrir Dossiê, Datas, Horas e Evidências" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:var(--cyan);border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
+              <button class="btn-dossier-card" title="Abrir Dossiê, Links SharePoint/OneDrive e Horas" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:var(--cyan);border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
               <span class="card-age">${ageDays}d</span>
             </div>
           </div>
           <div class="card-title">${card.title}</div>
           <div class="card-badges">
             ${card.source === 'Planning Poker' ? '<span class="badge badge-ext-block">🃏 Poker</span>' : ''}
-            ${card.reqPdf ? '<span class="badge badge-gmud">📄 PDF OK</span>' : '<span class="badge badge-crit">⚠️ Sem PDF</span>'}
-            ${card.homolEvidence ? '<span class="badge badge-gmud">📸 Evidência OK</span>' : ''}
+            ${doc?.url ? '<span class="badge badge-gmud">☁️ SP/OneDrive OK</span>' : '<span class="badge badge-crit">⚠️ Link SP/OneDrive Obrig.</span>'}
+            ${card.homolEvidence?.link ? '<span class="badge badge-gmud">🔗 Evidência SP/OneDrive</span>' : ''}
             ${card.rolloverPlanned > 0 ? `<span class="badge badge-sei-miss">↪ Transb: ${card.rolloverPlanned}h</span>` : ''}
             ${!card.sei ? '<span class="badge badge-sei-miss">Pendente SEI</span>' : ''}
             ${card.gmud ? `<span class="badge badge-gmud">${card.gmud}</span>` : ''}
@@ -1679,25 +1550,29 @@
     toast(msg, type);
   }
 
-  function openReqPdfGate(card, targetColId) {
-    if (!canEditPdf()) {
+  function openReqDocGate(card, targetColId) {
+    if (!canEditDoc()) {
       return denyMove(
         card.id,
-        'Trava de Requisitos: Esta demanda ainda não tem o PDF de requisitos. Peça ao Analista de Requisitos / QA ou PM para anexar o PDF.',
+        'Padrão Prodesp: Esta demanda ainda não tem link do SharePoint ou OneDrive. Peça ao Analista de Requisitos / QA ou PM para vincular o link.',
         'error'
       );
     }
-    pendingTransition = { card, targetCol: targetColId, gateType: 'req_pdf' };
-    $('#gate-title').textContent = `📄 PDF de Requisitos Obrigatório — ${card.storyId}`;
-    $('#gate-desc').textContent = 'Demandas criadas manualmente exigem o PDF de requisitos anexado antes de irem para Pronto p/ Dev.';
+    pendingTransition = { card, targetCol: targetColId, gateType: 'req_doc' };
+    $('#gate-title').textContent = `☁️ Link SharePoint / OneDrive Obrigatório — ${card.storyId}`;
+    $('#gate-desc').textContent = 'Padrão Prodesp: Anexos diretos não são utilizados. Cole o link do documento de requisitos no SharePoint ou OneDrive antes de mover para Pronto p/ Dev.';
     $('#gate-fields').innerHTML = `
-      <div class="form-group">
-        <label>Enviar arquivo PDF do computador:</label>
-        <input type="file" id="gate-pdf-file" accept=".pdf" class="input-dark" />
+      <div class="whatif-impact" style="margin-top:0;margin-bottom:12px;border-color:rgba(0,243,255,0.45);">
+        <strong class="neon-cyan">☁️ Padrão Oficial Prodesp — SharePoint / OneDrive</strong><br/>
+        <span class="hint">Armazene o documento na pasta corporativa do projeto e cole o link abaixo.</span>
       </div>
       <div class="form-group">
-        <label>Ou colar link do PDF (SharePoint / Google Drive):</label>
-        <input type="url" id="gate-pdf-link" class="input-dark" placeholder="https://..." />
+        <label>Título / Identificação do Documento (Opcional)</label>
+        <input type="text" id="gate-doc-title" class="input-dark" placeholder="Ex: Especificação Funcional STRY0042199" />
+      </div>
+      <div class="form-group">
+        <label>Link do SharePoint ou OneDrive *</label>
+        <input type="url" id="gate-doc-link" class="input-dark" required placeholder="https://prodesp.sharepoint.com/..." />
       </div>
     `;
     $('#modal-gate').classList.remove('hidden');
@@ -1708,9 +1583,10 @@
     const sp = getSprint();
     const techs = getTechUsers();
     const totalNeeded = +(parseFloat(card.planned) + (parseFloat(card.rolloverPlanned) || 0)).toFixed(1);
+    const doc = getCardDoc(card);
 
     $('#gate-title').textContent = `⚡ Alocação Inteligente — ${card.storyId} (${totalNeeded}h)`;
-    $('#gate-desc').textContent = `PDF de Requisitos OK (${card.reqPdf?.name || 'Validado'}). Selecione o recurso para assumir esta demanda na ${sp.name}.`;
+    $('#gate-desc').textContent = `☁️ Link SharePoint/OneDrive OK (${doc?.title || doc?.url || 'Validado'}). Selecione o recurso para assumir esta demanda na ${sp.name}.`;
 
     const optionsHtml = techs.map(u => {
       const stats = getUserCapacityStats(u.id, sp.id, card.id);
@@ -1831,8 +1707,9 @@
     const gate = targetCol.gate || 'none';
 
     if (gate === 'assign') {
-      if (!card.reqPdf) {
-        openReqPdfGate(card, targetColId);
+      const doc = getCardDoc(card);
+      if (!doc || !doc.url) {
+        openReqDocGate(card, targetColId);
         return;
       }
       openSmartAllocationGate(card, targetColId);
@@ -1843,31 +1720,24 @@
       card.sprintId = state.activeSprintId;
     }
 
-    if (gate === 'homol' && !card.homolEvidence) {
+    if (gate === 'homol' && !card.homolEvidence?.link) {
       pendingTransition = { card, targetCol: targetColId, gateType: 'homol' };
-      $('#gate-title').textContent = `📸 Portão — Evidências de Homologação (${card.storyId})`;
-      $('#gate-desc').textContent = 'Envie fotos/vídeos da validação funcional e/ou registre manualmente os detalhes do aceite do negócio.';
+      $('#gate-title').textContent = `☁️ Evidência SharePoint / OneDrive — ${card.storyId}`;
+      $('#gate-desc').textContent = 'Padrão Prodesp: Anexos diretos não são utilizados. Cole o link das evidências de homologação no SharePoint ou OneDrive.';
       $('#gate-fields').innerHTML = `
-        <div class="form-group">
-          <label>Upload de Fotos e Vídeos (múltiplos arquivos):</label>
-          <input type="file" id="gate-homol-files" accept="image/*,video/*" multiple class="input-dark" style="width:100%;" />
-          <div id="gate-homol-preview" class="hint" style="margin-top:4px;">Nenhum arquivo selecionado.</div>
+        <div class="whatif-impact" style="margin-top:0;margin-bottom:12px;border-color:rgba(0,243,255,0.45);">
+          <strong class="neon-cyan">☁️ Padrão Oficial Prodesp — SharePoint / OneDrive</strong><br/>
+          <span class="hint">Salve os prints/vídeos/evidências na pasta do projeto no SharePoint ou OneDrive e informe o link abaixo.</span>
         </div>
         <div class="form-group">
-          <label>Registro Manual / Observações da Evidência:</label>
-          <textarea id="gate-homol-note" class="input-dark" rows="3" style="width:100%;" placeholder="Ex: Validado com a área de negócio em 28/11, todos os cenários aprovados sem ressalvas..."></textarea>
+          <label>Link das Evidências (SharePoint / OneDrive) *</label>
+          <input type="url" id="gate-homol-link" class="input-dark" style="width:100%;" required placeholder="https://prodesp.sharepoint.com/..." />
         </div>
         <div class="form-group">
-          <label>Link Externo das Evidências (Opcional — SharePoint / Drive / Teams):</label>
-          <input type="url" id="gate-homol-link" class="input-dark" style="width:100%;" placeholder="https://..." />
+          <label>Observações / Resumo do Aceite Funcional (Opcional)</label>
+          <textarea id="gate-homol-note" class="input-dark" rows="3" style="width:100%;" placeholder="Ex: Validado com a área de negócio em 28/11, cenários aprovados..."></textarea>
         </div>
       `;
-      $('#gate-homol-files').addEventListener('change', (e) => {
-        const list = Array.from(e.target.files || []);
-        $('#gate-homol-preview').textContent = list.length
-          ? `${list.length} arquivo(s) selecionado(s): ${list.map(f => f.name).join(', ')}`
-          : 'Nenhum arquivo selecionado.';
-      });
       $('#modal-gate').classList.remove('hidden');
       return;
     }
@@ -2454,10 +2324,11 @@
     }
     cards.forEach(c => {
       const pct = Math.round((c.executed / Math.max(0.5, c.planned)) * 100);
+      const doc = getCardDoc(c);
       if (pct >= 75 && ['afazer', 'pronto_dev', 'em_dev'].includes(c.status)) {
         risks.push(`<div class="radar-item ${pct >= 90 ? 'danger' : 'warn'}"><strong>${c.storyId}</strong> — Seara Crítica (${pct}% consumido em Dev).</div>`);
       }
-      if (!c.reqPdf) risks.push(`<div class="radar-item danger"><strong>${c.storyId}</strong> — Sem PDF de Requisitos anexado.</div>`);
+      if (!doc?.url) risks.push(`<div class="radar-item danger"><strong>${c.storyId}</strong> — Sem link SharePoint / OneDrive (Padrão Prodesp).</div>`);
       if (c.rolloverPlanned > 0) {
         risks.push(`<div class="radar-item warn"><strong>${c.storyId}</strong> — Transbordo programado de ${c.rolloverPlanned}h para a próxima Sprint.</div>`);
       }
@@ -2469,11 +2340,12 @@
     const tbody = $('#dash-trace-tbody');
     tbody.innerHTML = '';
     cards.forEach(c => {
+      const doc = getCardDoc(c);
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><strong>${c.storyId}</strong></td>
         <td>${c.dmd || '—'}</td>
-        <td>${c.reqPdf ? '<span class="neon-emerald">📄 OK</span>' : '<span class="neon-pink">Pendente</span>'}</td>
+        <td>${doc?.url ? `<a href="${doc.url}" target="_blank" rel="noopener" class="neon-emerald">☁️ Link OK</a>` : '<span class="neon-pink">Pendente</span>'}</td>
         <td>${c.sei || '<span class="neon-amber">Pendente</span>'}</td>
         <td>${c.gmud || '—'}</td>
         <td>${AUTH_USERS.find(u => u.id === c.assigneeId)?.name.split(' ')[0] || '—'}</td>
@@ -2488,6 +2360,7 @@
 
   function openCardModal(card = null, defaultStatus = 'backlog') {
     createTargetStatus = card ? card.status : defaultStatus;
+    const doc = card ? getCardDoc(card) : null;
     $('#modal-card-title').textContent = card
       ? `Editar ${card.storyId}`
       : (defaultStatus === 'backlog' ? 'Nova Demanda no Backlog' : 'Nova Demanda na Sprint');
@@ -2500,11 +2373,11 @@
     $('#card-planned').value = card ? card.planned : '';
     $('#card-sei').value = card ? card.sei : '';
     $('#card-gmud').value = card ? card.gmud : '';
-    $('#card-pdf-file').value = '';
-    $('#card-pdf-link').value = '';
-    $('#card-pdf-current').innerHTML = card && card.reqPdf
-      ? `<span class="neon-emerald">📄 Atual: ${card.reqPdf.name} (${card.reqPdf.source})</span>`
-      : 'Nenhum PDF anexado ainda.';
+    if ($('#card-pdf-file')) $('#card-pdf-file').value = '';
+    if ($('#card-pdf-link')) $('#card-pdf-link').value = doc?.url || '';
+    $('#card-pdf-current').innerHTML = doc?.url
+      ? `<span class="neon-emerald">☁️ SharePoint / OneDrive Atual: <a href="${doc.url}" target="_blank" rel="noopener" class="neon-cyan">${doc.title || doc.url}</a></span>`
+      : '<span class="neon-amber">☁️ Padrão Prodesp: informe o link do SharePoint ou OneDrive.</span>';
     $('#modal-card').classList.remove('hidden');
   }
 
@@ -2634,12 +2507,15 @@
   }
 
   function exportCSV() {
-    const rows = [['Story', 'DMD', 'PDF', 'SEI', 'GMUD', 'Recurso', 'Inicio', 'Entrega', 'Estimado', 'Executado', 'Transbordo', 'Status']];
-    getSprintCards().forEach(c => rows.push([
-      c.storyId, c.dmd, c.reqPdf ? c.reqPdf.name : 'Pendente', c.sei, c.gmud,
-      AUTH_USERS.find(u => u.id === c.assigneeId)?.name, c.startedAt || '', c.completedAt || '',
-      c.originalPlanned || c.planned, c.executed, c.rolloverPlanned || 0, c.status
-    ]));
+    const rows = [['Story', 'DMD', 'Link_SharePoint_OneDrive', 'SEI', 'GMUD', 'Recurso', 'Inicio', 'Entrega', 'Estimado', 'Executado', 'Transbordo', 'Status']];
+    getSprintCards().forEach(c => {
+      const doc = getCardDoc(c);
+      rows.push([
+        c.storyId, c.dmd, doc?.url || 'Pendente', c.sei, c.gmud,
+        AUTH_USERS.find(u => u.id === c.assigneeId)?.name, c.startedAt || '', c.completedAt || '',
+        c.originalPlanned || c.planned, c.executed, c.rolloverPlanned || 0, c.status
+      ]);
+    });
     const csv = rows.map(r => r.join(';')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
