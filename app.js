@@ -1,83 +1,30 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'portal_operacoes_spm_v1';
-  const SESSION_USER_KEY = 'portal_operacoes_session_user_v1';
+  const STORAGE_KEY = 'portal_operacoes_prodesp_v1';
+  const SESSION_USER_KEY = 'portal_operacoes_logged_user_v1';
   const THEME_STORAGE_KEY = 'portal_operacoes_theme_v1';
-  const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-spm-default-rtdb.firebaseio.com';
-
-  const ROLES_CATALOG = ['PM', 'LT', 'REQ', 'DEV', 'QA'];
-  const EXTRA_ROLES = ['LT', 'REQ', 'DEV', 'QA'];
+  const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-prodesp-default-rtdb.firebaseio.com';
 
   const MODULE_PERMISSIONS_CATALOG = [
-    { key: 'board', label: 'Board SPM' },
-    { key: 'backlog', label: 'Backlog (Poker)' },
-    { key: 'apontamento', label: 'Meu Apontamento' },
+    { key: 'board', label: 'Board SPM (Kanban)' },
+    { key: 'backlog', label: 'Backlog & Planning' },
+    { key: 'apontamento', label: 'Apontamento Diário' },
     { key: 'capacity', label: 'Gestão de Capacity' },
     { key: 'dashboard', label: 'Dashboard Executivo' },
-    { key: 'faturamento', label: 'Faturamento' },
-    { key: 'integrations', label: 'Avisos & Config' }
-  ];
-
-  const BILLING_STATUS_OPTIONS = [
-    'Não Faturado',
-    'Aguardando Aceite / Link',
-    'Pronto p/ Faturar',
-    'Faturado'
-  ];
-
-  const BILLING_APPROVERS_PRESET = [
-    'Roseli',
-    'Júlio César',
-    'Abner Maciel',
-    'Susana Maria',
-    'Sheyla Aparecida',
-    'Bruna Manali'
-  ];
-
-  const HEALTH_OPTIONS = ['Verde', 'Amarelo', 'Vermelho', 'Cinza'];
-
-  const GATE_OPTIONS = [
-    { id: 'none', label: 'Sem trava adicional' },
-    { id: 'assign', label: 'Link SharePoint/OneDrive + Alocação' },
-    { id: 'homol', label: 'Evidência SharePoint/OneDrive' },
-    { id: 'gmud', label: 'Número da GMUD obrigatório' },
-    { id: 'block', label: 'Motivo + Tipo de Bloqueio' },
-    { id: 'cancel', label: 'Justificativa de Cancelamento' }
-  ];
-
-  const ROUTINE_CATEGORIES = [
-    'Reuniões / Alinhamentos',
-    'Code Review / Git / PR',
-    'GMUD / Implantação',
-    'Suporte / Dúvidas / Outros'
-  ];
-
-  const DEFAULT_WORKFLOW = [
-    { id: 'backlog', label: 'Backlog', roles: ['PM', 'REQ', 'LT'], from: [], gate: 'none' },
-    { id: 'afazer', label: 'A Fazer', roles: ['PM', 'LT', 'REQ'], from: ['backlog', 'pronto_dev'], gate: 'none' },
-    { id: 'pronto_dev', label: 'Pronto p/ Dev', roles: ['PM', 'LT', 'REQ'], from: ['afazer'], gate: 'assign' },
-    { id: 'em_dev', label: 'Em Desenvolvimento', roles: ['PM', 'DEV'], from: ['pronto_dev', 'em_revisao_lt', 'reprovado_qa'], gate: 'none' },
-    { id: 'em_revisao_lt', label: 'Em Revisão LT', roles: ['PM', 'LT'], from: ['em_dev'], gate: 'none' },
-    { id: 'em_teste_qa', label: 'Em Teste / QA', roles: ['PM', 'QA'], from: ['em_revisao_lt'], gate: 'none' },
-    { id: 'reprovado_qa', label: 'Reprovado QA', roles: ['PM', 'QA'], from: ['em_teste_qa'], gate: 'none' },
-    { id: 'aguard_homol', label: 'Aguard. Homologação', roles: ['PM', 'LT', 'QA'], from: ['em_teste_qa'], gate: 'none' },
-    { id: 'em_homol', label: 'Em Homologação', roles: ['PM', 'LT', 'QA'], from: ['aguard_homol'], gate: 'none' },
-    { id: 'aguard_gmud', label: 'Aguard. GMUD / Prod.', roles: ['PM', 'LT'], from: ['em_homol'], gate: 'homol' },
-    { id: 'concluido', label: 'Concluído', roles: ['PM'], from: ['aguard_gmud'], gate: 'gmud' },
-    { id: 'bloqueado', label: 'Bloqueado / Impedido', roles: ['PM', 'LT', 'DEV', 'QA'], from: ['ANY'], gate: 'block' },
-    { id: 'cancelado', label: 'Cancelado', roles: ['PM'], from: ['ANY'], gate: 'cancel' }
+    { key: 'faturamento', label: 'Faturamento & Medição' },
+    { key: 'integrations', label: 'Avisos & Configurações' }
   ];
 
   const DEFAULT_USERS = [
     {
       id: 'pm_abner',
       name: 'Abner Maciel',
-      menuLabel: 'Abner Maciel (GP / PM)',
+      menuLabel: 'Abner Maciel (PM)',
       role: 'PM',
       perms: ['PM', 'LT', 'REQ', 'DEV', 'QA'],
       modules: ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento', 'integrations'],
-      pass: 'pm123',
+      pass: 'Abner@2026',
       email: 'abner.maciel@prodesp.sp.gov.br',
       mustChangePassword: false,
       active: true
@@ -85,24 +32,24 @@
     {
       id: 'lt_susana',
       name: 'Susana Maria',
-      menuLabel: 'Susana Maria (Líder Técnica)',
+      menuLabel: 'Susana Maria (LT)',
       role: 'LT',
       perms: ['LT'],
       modules: ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento'],
-      pass: 'lt123',
-      email: 'susana.carvalho@prodesp.sp.gov.br',
+      pass: 'Susana@2026',
+      email: 'susana.maria@prodesp.sp.gov.br',
       mustChangePassword: false,
       active: true
     },
     {
       id: 'req_diego',
       name: 'Diego Fernandes',
-      menuLabel: 'Diego Fernandes (Req / QA)',
+      menuLabel: 'Diego Fernandes (REQ/QA)',
       role: 'REQ/QA',
       perms: ['REQ', 'QA'],
-      modules: ['board', 'backlog', 'apontamento'],
-      pass: 'qa123',
-      email: 'diego.melo@prodesp.sp.gov.br',
+      modules: ['board', 'backlog', 'apontamento', 'faturamento'],
+      pass: 'Diego@2026',
+      email: 'diego.fernandes@prodesp.sp.gov.br',
       mustChangePassword: false,
       active: true
     },
@@ -113,47 +60,63 @@
       role: 'DEV',
       perms: ['DEV'],
       modules: ['board', 'apontamento'],
-      pass: 'dev123',
+      pass: 'Alan@2026',
       email: 'alan.raposo@prodesp.sp.gov.br',
       mustChangePassword: false,
       active: true
     },
     {
-      id: 'dev_gabriel',
-      name: 'Gabriel Ramos',
-      menuLabel: 'Gabriel Ramos (DEV)',
-      role: 'DEV',
-      perms: ['DEV'],
-      modules: ['board', 'apontamento'],
-      pass: 'dev123',
-      email: 'gabriel.sousa@prodesp.sp.gov.br',
-      mustChangePassword: false,
-      active: true
-    },
-    {
       id: 'dev_guilherme',
-      name: 'Guilherme Eubank',
-      menuLabel: 'Guilherme Eubank (DEV)',
+      name: 'Guilherme Santos',
+      menuLabel: 'Guilherme Santos (DEV)',
       role: 'DEV',
       perms: ['DEV'],
       modules: ['board', 'apontamento'],
-      pass: 'dev123',
-      email: 'guilherme.pereira@prodesp.sp.gov.br',
-      mustChangePassword: false,
-      active: true
-    },
-    {
-      id: 'dev_paulo',
-      name: 'Paulo Bernardino',
-      menuLabel: 'Paulo Bernardino (DEV)',
-      role: 'DEV',
-      perms: ['DEV'],
-      modules: ['board', 'apontamento'],
-      pass: 'dev123',
-      email: 'paulo.bernardino@prodesp.sp.gov.br',
+      pass: 'Guilherme@2026',
+      email: 'guilherme.santos@prodesp.sp.gov.br',
       mustChangePassword: false,
       active: true
     }
+  ];
+
+  const EXTRA_ROLES = ['LT', 'REQ', 'DEV', 'QA'];
+
+  const GATE_OPTIONS = [
+    { id: 'none', label: 'Nenhuma trava extra' },
+    { id: 'assign', label: 'Exigir Link SharePoint/OneDrive + Dev Alocado' },
+    { id: 'homol', label: 'Exigir Link de Evidência de Homologação' },
+    { id: 'gmud', label: 'Exigir Número da GMUD / CRQ' },
+    { id: 'block', label: 'Exigir Motivo de Bloqueio / Impedimento' },
+    { id: 'cancel', label: 'Exigir Justificativa de Cancelamento' }
+  ];
+
+  const DEFAULT_WORKFLOW = [
+    { id: 'backlog', label: 'Backlog', roles: ['PM', 'LT', 'REQ'], from: [], gate: 'none' },
+    { id: 'afazer', label: 'A Fazer', roles: ['PM', 'LT', 'REQ'], from: ['backlog', 'reprovado_qa', 'bloqueado'], gate: 'none' },
+    { id: 'pronto_dev', label: 'Pronto p/ Dev', roles: ['PM', 'LT', 'REQ'], from: ['afazer', 'reprovado_qa', 'bloqueado'], gate: 'assign' },
+    { id: 'em_dev', label: 'Em Desenvolvimento', roles: ['PM', 'LT', 'DEV'], from: ['pronto_dev', 'reprovado_qa', 'bloqueado'], gate: 'none' },
+    { id: 'em_homol', label: 'Em Homologação', roles: ['PM', 'LT', 'DEV', 'QA'], from: ['em_dev', 'bloqueado'], gate: 'homol' },
+    { id: 'reprovado_qa', label: 'Reprovado QA', roles: ['PM', 'LT', 'QA'], from: ['em_homol'], gate: 'none' },
+    { id: 'aguard_gmud', label: 'Aguardando GMUD', roles: ['PM', 'LT', 'QA'], from: ['em_homol', 'bloqueado'], gate: 'none' },
+    { id: 'concluido', label: 'Concluído (Prod)', roles: ['PM', 'LT'], from: ['aguard_gmud', 'em_homol'], gate: 'gmud' },
+    { id: 'bloqueado', label: 'Bloqueado', roles: ['PM', 'LT', 'REQ', 'DEV', 'QA'], from: ['ANY'], gate: 'block' },
+    { id: 'cancelado', label: 'Cancelado', roles: ['PM', 'LT'], from: ['ANY'], gate: 'cancel' }
+  ];
+
+  const ROUTINE_CATEGORIES = [
+    'Daily / Cerimônias Ágeis',
+    'Refinamento Técnico / Planning',
+    'Suporte N3 / Sustentação Produção',
+    'Code Review / Apoio Técnico Equipe',
+    'Alinhamento com Cliente / Prodesp',
+    'Documentação / GMUD / Infraestrutura'
+  ];
+
+  const BILLING_APPROVERS_PRESET = [
+    'Abner Maciel',
+    'Susana Maria',
+    'Diego Fernandes',
+    'Gestão Prodesp / Cliente'
   ];
 
   const DEFAULT_SPRINTS = [
@@ -165,7 +128,7 @@
       workDays: 10,
       baseHours: 80,
       status: 'liberada',
-      bh: { dev_alan: 1, dev_gabriel: 0, dev_guilherme: 0.5, dev_paulo: 0 }
+      bh: { dev_alan: 0, dev_guilherme: 1 }
     },
     {
       id: 'sp_14',
@@ -175,9 +138,10 @@
       workDays: 10,
       baseHours: 80,
       status: 'encerrada',
-      bh: {}
+      bh: { dev_alan: 0, dev_guilherme: 0 }
     }
   ];
+
   const INITIAL_CARDS = [
     {
       id: 'c_101',
@@ -433,6 +397,7 @@
       approvedAt: ''
     }
   ];
+
   const SoundFX = (() => {
     let ctx = null;
     let enabled = true;
@@ -705,6 +670,7 @@
     }
     return normalizeStateSchema(null);
   }
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -886,6 +852,7 @@
       toast(`A ${sp.name} encerra em ${formatDateBr(sp.endDate)} (${daysLeft} dia(s) restantes).`, 'info');
     }
   }
+
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
   const getWorkflow = () => state.workflow;
@@ -1025,6 +992,7 @@
       }
     }
   }
+
   function ensureFirstPasswordModal() {
     if ($('#modal-force-password')) return;
     const modal = document.createElement('div');
@@ -1327,6 +1295,7 @@
       });
     }
   }
+
   function renderHeaderAndUser() {
     const u = getUser();
     const users = getUsers();
@@ -1530,6 +1499,7 @@
       });
     });
   }
+
   function renderBoard() {
     const devFilter = $('#filter-dev').value;
     const tagFilter = $('#filter-tag').value;
@@ -1688,6 +1658,7 @@
       <span>WIP Dev: <strong style="color:${wipDev > wipLimit ? 'var(--pink)' : 'var(--cyan)'}">${wipDev}</strong></span>
     `;
   }
+
   function attemptMoveCard(cardId, targetStatus) {
     const card = state.cards.find(c => c.id === cardId);
     if (!card) return;
@@ -1834,6 +1805,7 @@
     if ($('#gate-homol-title')) $('#gate-homol-title').value = card.homolEvidence?.title || card.homolEvidence?.name || '';
     $('#gate-gmud-input').value = card.gmud || '';
     $('#gate-block-reason').value = '';
+    if ($('#gate-cancel-reason')) $('#gate-cancel-reason').value = '';
 
     if (gateType === 'assign') $('#gate-assign-fields').classList.remove('hidden');
     if (gateType === 'homol') $('#gate-homol-fields').classList.remove('hidden');
@@ -1843,6 +1815,7 @@
 
     $('#modal-gate').classList.remove('hidden');
   }
+
   function handleGateConfirm(e) {
     e.preventDefault();
     if (!pendingTransition) return;
@@ -2049,6 +2022,11 @@
       }
       if (prevStatus !== status) {
         card.status = status;
+        if (status === 'backlog') {
+          card.sprintId = null;
+        } else if (!card.sprintId) {
+          card.sprintId = state.activeSprintId;
+        }
         card.statusHistory = card.statusHistory || [];
         card.statusHistory.push({
           date: formatNowBr(),
@@ -2118,6 +2096,7 @@
     toast('Demanda removida.', 'info');
     renderAll();
   }
+
   function renderBacklog() {
     const container = $('#backlog-list');
     if (!container) return;
@@ -2383,6 +2362,7 @@
     toast('Apontamento removido.', 'info');
     renderAll();
   }
+
   function renderCapacity() {
     const sp = getSprint();
     const isLocked = sp.status === 'encerrada';
@@ -2513,6 +2493,7 @@
     SoundFX.chime();
     toast('CSV de apontamentos exportado!', 'success');
   }
+
   function renderDashboard() {
     const sp = getSprint();
     const cards = getSprintCards(sp.id).filter(c => c.status !== 'cancelado');
@@ -2627,6 +2608,7 @@
         : '<div class="radar-item">✅ Nenhum risco crítico identificado na Sprint ativa.</div>';
     }
   }
+
   function getBillingCombinedRows() {
     const manualRows = Array.isArray(state.billingManualRows) ? state.billingManualRows : [];
     const boardEligibleCards = state.cards.filter(c => {
@@ -2935,6 +2917,7 @@
       });
     });
   }
+
   function handleAddManualBillingRow() {
     if (!canCreateManualBilling()) {
       SoundFX.denied();
@@ -3062,6 +3045,7 @@
     toast('Configurações salvas e sincronizadas!', 'success');
     renderAll();
   }
+
   function handleCreateSprint(e) {
     e.preventDefault();
     if (!isPM() && !hasAnyRole(['LT'])) {
@@ -3173,7 +3157,6 @@
   }
 
   function openWhatIfModal() {
-    const sp = getSprint();
     const techUsers = getTechUsers();
     const selDev = $('#whatif-dev');
     if (selDev) {
@@ -3206,6 +3189,7 @@
       `;
     }
   }
+
   function switchTab(tabName) {
     if (!canAccessModule(tabName)) {
       SoundFX.denied();
@@ -3294,6 +3278,7 @@
     SoundFX.drop();
     renderLoginScreen();
   }
+
   function bindEvents() {
     $('#login-form')?.addEventListener('submit', handleLoginSubmit);
     $('#btn-logout')?.addEventListener('click', handleLogout);
@@ -3411,6 +3396,7 @@
       });
     });
   }
+
   function initSingleFloatingHorizontalScrollbar() {
     if (window.__portalFloatingHScrollInit) return;
     window.__portalFloatingHScrollInit = true;
@@ -3543,7 +3529,8 @@
     window.__portalSyncHScroll = scheduleSync;
     scheduleSync();
   }
-function initApp() {
+
+  function initApp() {
     applySavedTheme();
     ensureFirstPasswordModal();
     bindEvents();
@@ -3568,4 +3555,3 @@ function initApp() {
     initApp();
   }
 })();
- 
