@@ -1,495 +1,841 @@
 (() => {
-  const STORAGE_KEY = 'portal_operacoes_agile_v9';
-  const SESSION_USER_KEY = 'portal_operacoes_session_uid';
-  const THEME_KEY = 'portal_operacoes_theme_mode';
+  'use strict';
 
-  const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyAsBY2yYno5HMaFkmiDAZfKCTtLjZYikPA",
-    authDomain: "planningpoker-e2caa.firebaseapp.com",
-    databaseURL: "https://planningpoker-e2caa-default-rtdb.firebaseio.com",
-    projectId: "planningpoker-e2caa",
-    storageBucket: "planningpoker-e2caa.firebasestorage.app",
-    messagingSenderId: "153909141932",
-    appId: "1:153909141932:web:f6b042db4bbd48c9cf1a09",
-    measurementId: "G-YWFE7JBCZB"
-  };
+  const STORAGE_KEY = 'portal_operacoes_spm_v1';
+  const SESSION_USER_KEY = 'portal_operacoes_session_user_v1';
+  const THEME_STORAGE_KEY = 'portal_operacoes_theme_v1';
+  const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-spm-default-rtdb.firebaseio.com';
 
-  let db = null;
-  let firebaseOnline = false;
-  let isApplyingRemote = false;
-
-  const EXTRA_ROLES = ['REQ', 'DEV', 'QA', 'LT'];
-
-  const ROUTINE_CATEGORIES = [
-    'Reuniões / Cerimônias',
-    'Ajustes no Git / Code Review',
-    'GMUD / Deploy',
-    'Apoio / Sustentação',
-    'Outros'
-  ];
-
-  const HEALTH_OPTIONS = ['Verde', 'Amarelo', 'Vermelho', 'Cinza'];
-  const BILLING_STATUS_OPTIONS = ['Não Faturado', 'Aguardando Evidência', 'Faturado'];
-  const BILLING_APPROVERS_PRESET = ['Roseli', 'Júlio César'];
+  const ROLES_CATALOG = ['PM', 'LT', 'REQ', 'DEV', 'QA'];
+  const EXTRA_ROLES = ['LT', 'REQ', 'DEV', 'QA'];
 
   const MODULE_PERMISSIONS_CATALOG = [
-    { key: 'board',        label: 'Board SPM' },
-    { key: 'backlog',      label: 'Backlog Poker' },
-    { key: 'apontamento',  label: 'Apontamento' },
-    { key: 'capacity',     label: 'Gestão de Capacity' },
-    { key: 'dashboard',    label: 'Dashboard Executivo' },
-    { key: 'faturamento',  label: 'Faturamento' },
+    { key: 'board', label: 'Board SPM' },
+    { key: 'backlog', label: 'Backlog (Poker)' },
+    { key: 'apontamento', label: 'Meu Apontamento' },
+    { key: 'capacity', label: 'Gestão de Capacity' },
+    { key: 'dashboard', label: 'Dashboard Executivo' },
+    { key: 'faturamento', label: 'Faturamento' },
     { key: 'integrations', label: 'Avisos & Config' }
   ];
 
+  const BILLING_STATUS_OPTIONS = [
+    'Não Faturado',
+    'Aguardando Aceite / Link',
+    'Pronto p/ Faturar',
+    'Faturado'
+  ];
+
+  const BILLING_APPROVERS_PRESET = [
+    'Roseli',
+    'Júlio César',
+    'Abner Maciel',
+    'Susana Maria',
+    'Sheyla Aparecida',
+    'Bruna Manali'
+  ];
+
+  const HEALTH_OPTIONS = ['Verde', 'Amarelo', 'Vermelho', 'Cinza'];
+
   const GATE_OPTIONS = [
-    { id: 'none',   label: 'Sem trava extra' },
-    { id: 'assign', label: 'Link SharePoint/OneDrive + Alocação Inteligente' },
-    { id: 'homol',  label: 'Exigir Link Evidência SharePoint/OneDrive' },
-    { id: 'gmud',   label: 'Exigir Número da GMUD' },
-    { id: 'block',  label: 'Exigir Motivo de Bloqueio' },
-    { id: 'cancel', label: 'Exigir Motivo de Cancelamento' }
+    { id: 'none', label: 'Sem trava adicional' },
+    { id: 'assign', label: 'Link SharePoint/OneDrive + Alocação' },
+    { id: 'homol', label: 'Evidência SharePoint/OneDrive' },
+    { id: 'gmud', label: 'Número da GMUD obrigatório' },
+    { id: 'block', label: 'Motivo + Tipo de Bloqueio' },
+    { id: 'cancel', label: 'Justificativa de Cancelamento' }
+  ];
+
+  const ROUTINE_CATEGORIES = [
+    'Reuniões / Alinhamentos',
+    'Code Review / Git / PR',
+    'GMUD / Implantação',
+    'Suporte / Dúvidas / Outros'
   ];
 
   const DEFAULT_WORKFLOW = [
-    { id: 'backlog',        label: 'Backlog',            roles: ['PM'],                from: [],                          gate: 'none' },
-    { id: 'afazer',         label: 'A Fazer',            roles: ['PM'],                from: ['backlog'],                 gate: 'none' },
-    { id: 'pronto_dev',     label: 'Pronto p/ Dev',      roles: ['PM', 'LT', 'REQ'],   from: ['afazer'],                  gate: 'assign' },
-    { id: 'em_dev',         label: 'Em Desenvolvimento', roles: ['DEV'],               from: ['pronto_dev', 'em_teste'],  gate: 'none' },
-    { id: 'pronto_teste',   label: 'Pronto p/ Testes',   roles: ['DEV'],               from: ['em_dev'],                  gate: 'none' },
-    { id: 'em_teste',       label: 'Em Teste',           roles: ['DEV', 'QA'],         from: ['pronto_teste'],            gate: 'none' },
-    { id: 'pronto_homol',   label: 'Pronto p/ Homol.',   roles: ['LT'],                from: ['em_teste'],                gate: 'none' },
-    { id: 'em_homol',       label: 'Em Homologação',     roles: ['LT'],                from: ['pronto_homol'],            gate: 'homol' },
-    { id: 'em_implantacao', label: 'Em Implantação',     roles: ['LT'],                from: ['em_homol'],                gate: 'gmud' },
-    { id: 'concluido',      label: 'Concluído',          roles: ['PM'],                from: ['em_implantacao'],          gate: 'none' },
-    { id: 'bloqueado',      label: 'Bloqueado',          roles: ['PM'],                from: ['ANY'],                     gate: 'block' },
-    { id: 'cancelado',      label: 'Cancelado',          roles: ['PM'],                from: ['ANY'],                     gate: 'cancel' }
-  ];
-const DEFAULT_USERS = [
-    { id: 'pm_abner',      name: 'Abner Maciel',        menuLabel: 'Facilitador / GP (Abner)',     role: 'PM',     perms: ['PM', 'LT', 'REQ', 'DEV', 'QA'], modules: ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento', 'integrations'], pass: 'A4dmti7894@', email: 'abner@prodesp.sp.gov.br', mustChangePassword: false, active: true },
-    { id: 'lt_susana',     name: 'Susana Maria',        menuLabel: 'Líder Técnica — Susana Maria', role: 'LT',     perms: ['LT'],                           modules: ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento'], pass: 'A4dmti7894@', email: 'susana@prodesp.sp.gov.br', mustChangePassword: false, active: true },
-    { id: 'req_qa',        name: 'Analista Req / QA',   menuLabel: 'Analista de Requisitos / QA',  role: 'REQ/QA', perms: ['REQ', 'QA'],                    modules: ['board', 'backlog', 'apontamento'], pass: 'Reqqa2026@',  email: 'diego@prodesp.sp.gov.br', mustChangePassword: false, active: true },
-    { id: 'dev_gabriel',   name: 'Gabriel Ramos',       menuLabel: 'Dev — Gabriel Ramos',          role: 'DEV',    perms: ['DEV'],                          modules: ['board', 'apontamento'], pass: 'GAb17894',    email: 'gabriel@prodesp.sp.gov.br', mustChangePassword: false, active: true },
-    { id: 'dev_guilherme', name: 'Guilherme Eubank',    menuLabel: 'Dev — Guilherme Eubank',       role: 'DEV',    perms: ['DEV'],                          modules: ['board', 'apontamento'], pass: 'GUi27894',    email: 'guilherme@prodesp.sp.gov.br', mustChangePassword: false, active: true },
-    { id: 'dev_paulo',     name: 'Paulo Bernardino',    menuLabel: 'Dev — Paulo Bernardino',       role: 'DEV',    perms: ['DEV'],                          modules: ['board', 'apontamento'], pass: 'PAu37894',    email: 'paulo@prodesp.sp.gov.br', mustChangePassword: false, active: true },
-    { id: 'dev_alan',      name: 'Alan Raposo',         menuLabel: 'Dev — Alan Raposo',            role: 'DEV',    perms: ['DEV'],                          modules: ['board', 'apontamento'], pass: 'ALa47894',    email: 'alan@prodesp.sp.gov.br', mustChangePassword: false, active: true }
+    { id: 'backlog', label: 'Backlog', roles: ['PM', 'REQ', 'LT'], from: [], gate: 'none' },
+    { id: 'afazer', label: 'A Fazer', roles: ['PM', 'LT', 'REQ'], from: ['backlog', 'pronto_dev'], gate: 'none' },
+    { id: 'pronto_dev', label: 'Pronto p/ Dev', roles: ['PM', 'LT', 'REQ'], from: ['afazer'], gate: 'assign' },
+    { id: 'em_dev', label: 'Em Desenvolvimento', roles: ['PM', 'DEV'], from: ['pronto_dev', 'em_revisao_lt', 'reprovado_qa'], gate: 'none' },
+    { id: 'em_revisao_lt', label: 'Em Revisão LT', roles: ['PM', 'LT'], from: ['em_dev'], gate: 'none' },
+    { id: 'em_teste_qa', label: 'Em Teste / QA', roles: ['PM', 'QA'], from: ['em_revisao_lt'], gate: 'none' },
+    { id: 'reprovado_qa', label: 'Reprovado QA', roles: ['PM', 'QA'], from: ['em_teste_qa'], gate: 'none' },
+    { id: 'aguard_homol', label: 'Aguard. Homologação', roles: ['PM', 'LT', 'QA'], from: ['em_teste_qa'], gate: 'none' },
+    { id: 'em_homol', label: 'Em Homologação', roles: ['PM', 'LT', 'QA'], from: ['aguard_homol'], gate: 'none' },
+    { id: 'aguard_gmud', label: 'Aguard. GMUD / Prod.', roles: ['PM', 'LT'], from: ['em_homol'], gate: 'homol' },
+    { id: 'concluido', label: 'Concluído', roles: ['PM'], from: ['aguard_gmud'], gate: 'gmud' },
+    { id: 'bloqueado', label: 'Bloqueado / Impedido', roles: ['PM', 'LT', 'DEV', 'QA'], from: ['ANY'], gate: 'block' },
+    { id: 'cancelado', label: 'Cancelado', roles: ['PM'], from: ['ANY'], gate: 'cancel' }
   ];
 
-  function mergeDemandIdAndStory(dmdVal, storyVal) {
-    const d = (dmdVal || '').trim();
-    const s = (storyVal || '').trim();
-    if (!d && !s) return '';
-    if (!d) return s;
-    if (!s || d.includes(s)) return d;
-    return `${d} • ${s}`;
-  }
+  const DEFAULT_USERS = [
+    {
+      id: 'pm_abner',
+      name: 'Abner Maciel',
+      menuLabel: 'Abner Maciel (GP / PM)',
+      role: 'PM',
+      perms: ['PM', 'LT', 'REQ', 'DEV', 'QA'],
+      modules: ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento', 'integrations'],
+      pass: 'pm123',
+      email: 'abner.maciel@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    },
+    {
+      id: 'lt_susana',
+      name: 'Susana Maria',
+      menuLabel: 'Susana Maria (Líder Técnica)',
+      role: 'LT',
+      perms: ['LT'],
+      modules: ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento'],
+      pass: 'lt123',
+      email: 'susana.carvalho@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    },
+    {
+      id: 'req_diego',
+      name: 'Diego Fernandes',
+      menuLabel: 'Diego Fernandes (Req / QA)',
+      role: 'REQ/QA',
+      perms: ['REQ', 'QA'],
+      modules: ['board', 'backlog', 'apontamento'],
+      pass: 'qa123',
+      email: 'diego.melo@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    },
+    {
+      id: 'dev_alan',
+      name: 'Alan Raposo',
+      menuLabel: 'Alan Raposo (DEV)',
+      role: 'DEV',
+      perms: ['DEV'],
+      modules: ['board', 'apontamento'],
+      pass: 'dev123',
+      email: 'alan.raposo@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    },
+    {
+      id: 'dev_gabriel',
+      name: 'Gabriel Ramos',
+      menuLabel: 'Gabriel Ramos (DEV)',
+      role: 'DEV',
+      perms: ['DEV'],
+      modules: ['board', 'apontamento'],
+      pass: 'dev123',
+      email: 'gabriel.sousa@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    },
+    {
+      id: 'dev_guilherme',
+      name: 'Guilherme Eubank',
+      menuLabel: 'Guilherme Eubank (DEV)',
+      role: 'DEV',
+      perms: ['DEV'],
+      modules: ['board', 'apontamento'],
+      pass: 'dev123',
+      email: 'guilherme.pereira@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    },
+    {
+      id: 'dev_paulo',
+      name: 'Paulo Bernardino',
+      menuLabel: 'Paulo Bernardino (DEV)',
+      role: 'DEV',
+      perms: ['DEV'],
+      modules: ['board', 'apontamento'],
+      pass: 'dev123',
+      email: 'paulo.bernardino@prodesp.sp.gov.br',
+      mustChangePassword: false,
+      active: true
+    }
+  ];
+
+  const DEFAULT_SPRINTS = [
+    {
+      id: 'sp_15',
+      name: 'Sprint 15',
+      startDate: '2026-11-16',
+      endDate: '2026-11-27',
+      workDays: 10,
+      baseHours: 80,
+      status: 'liberada',
+      bh: { dev_alan: 1, dev_gabriel: 0, dev_guilherme: 0.5, dev_paulo: 0 }
+    },
+    {
+      id: 'sp_14',
+      name: 'Sprint 14',
+      startDate: '2026-11-02',
+      endDate: '2026-11-13',
+      workDays: 10,
+      baseHours: 80,
+      status: 'encerrada',
+      bh: {}
+    }
+  ];
+  const INITIAL_CARDS = [
+    {
+      id: 'c_101',
+      sprintId: 'sp_15',
+      dmd: 'DMND0003499 • STRY0042199',
+      storyId: '',
+      title: 'Novo Fluxo de Transferência Digital',
+      assigneeId: 'UNASSIGNED',
+      sp: 8,
+      planned: 16,
+      originalPlanned: 16,
+      executed: 0,
+      rolloverPlanned: 0,
+      sei: '140.00492000/2026-55',
+      gmud: '',
+      status: 'afazer',
+      homolEvidence: null,
+      source: 'Manual',
+      reqDoc: null,
+      createdAt: Date.now() - 86400000 * 3,
+      startedAt: null,
+      completedAt: null,
+      workLogs: [],
+      statusHistory: [{ date: '16/11/2026 09:00', from: 'Backlog', to: 'A Fazer', by: 'Abner Maciel (PM)' }],
+      alertedLevels: [],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    },
+    {
+      id: 'c_102',
+      sprintId: 'sp_15',
+      dmd: 'PRJ0032398 • STRY0029533',
+      storyId: '',
+      title: 'FAST TRACK - Ajuste novo formato CNPJ-A',
+      assigneeId: 'dev_alan',
+      sp: 10,
+      planned: 20,
+      originalPlanned: 20,
+      executed: 17,
+      rolloverPlanned: 0,
+      sei: '140.00290227/2026-99',
+      gmud: 'CRQ000000755120',
+      status: 'em_dev',
+      homolEvidence: null,
+      source: 'Manual',
+      reqDoc: {
+        name: 'Especificacao_CNPJ_Alfanumerico.docx',
+        title: 'Especificação CNPJ Alfanumérico',
+        url: 'https://prodesp.sharepoint.com/sites/PortalOperacoes/Documentos/Especificacao_CNPJ_Alfanumerico.docx',
+        repo: 'SharePoint / OneDrive (Prodesp)',
+        uploadedBy: 'Diego Fernandes (REQ)',
+        uploadedAt: '15/11/2026 14:20'
+      },
+      createdAt: Date.now() - 86400000 * 5,
+      startedAt: '16/11/2026 10:15',
+      completedAt: null,
+      workLogs: [
+        { date: '2026-11-18', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 8, detail: 'Validador de máscara alfanumérica e testes unitários' },
+        { date: '2026-11-19', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 9, detail: 'Integração com serviço de consulta e tratamento de exceções' }
+      ],
+      statusHistory: [
+        { date: '16/11/2026 09:30', from: 'A Fazer', to: 'Pronto p/ Dev', by: 'Susana Maria (LT)' },
+        { date: '16/11/2026 10:15', from: 'Pronto p/ Dev', to: 'Em Desenvolvimento', by: 'Alan Raposo (DEV)' }
+      ],
+      alertedLevels: [75],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    }
+  ];
+
+  const INITIAL_DETAILED_LOGS = {
+    sp_15: [
+      {
+        id: 'dl_1',
+        date: '2026-11-18',
+        userId: 'dev_alan',
+        userName: 'Alan Raposo',
+        type: 'DEMANDA',
+        cardId: 'c_102',
+        refId: 'PRJ0032398 • STRY0029533',
+        title: 'FAST TRACK - Ajuste novo formato CNPJ-A',
+        detail: 'Validador de máscara alfanumérica e testes unitários',
+        hours: 8
+      },
+      {
+        id: 'dl_2',
+        date: '2026-11-19',
+        userId: 'dev_alan',
+        userName: 'Alan Raposo',
+        type: 'DEMANDA',
+        cardId: 'c_102',
+        refId: 'PRJ0032398 • STRY0029533',
+        title: 'FAST TRACK - Ajuste novo formato CNPJ-A',
+        detail: 'Integração com serviço de consulta e tratamento de exceções',
+        hours: 9
+      }
+    ]
+  };
 
   const INITIAL_BILLING_SHEET_ROWS = [
-    { "id": "bm_csv_1", "title": "RF17 - Verificação de Veículo para Agendamento do Exame Prático 2ª Fase", "dmd": mergeDemandIdAndStory("DMND0001987", "STRY0035329"), "storyId": "", "sei": "140.00102262/2026-60", "devName": "Alan", "estimatedHours": 86.0, "completedHours": 120.0, "progressPct": 60.0, "dueDate": "10/28/2026", "health": "Amarelo", "statusText": "Entregue em homologação", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_2", "title": "#250774 [PUC] Alterações no Portal do Detran-SP sobre a Renúncia no Processo Único", "dmd": mergeDemandIdAndStory("DMND0001811", "STRY0030049"), "storyId": "", "sei": "140.00206613/2026-19", "devName": "Alan", "estimatedHours": 112.0, "completedHours": 70.0, "progressPct": 40.0, "dueDate": "A partir de 30/10/26", "health": "Amarelo", "statusText": "Aguardando a finalização da DMND0001987", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_3", "title": "#259188 - Exame Teórico - Resultado do Exame de cursos especializados no Portal Detran", "dmd": mergeDemandIdAndStory("DMND0001467", "STRY0039295"), "storyId": "", "sei": "", "devName": "Guilherme", "estimatedHours": 80.0, "completedHours": 0.0, "progressPct": 30.0, "dueDate": "5/12/2026", "health": "Verde", "statusText": "Em Desenvolvimento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_4", "title": "Certidão de propriedade de veículo na categoria aluguel (táxi)", "dmd": mergeDemandIdAndStory("DMND0002466", "STRY0037688"), "storyId": "", "sei": "", "devName": "Alan", "estimatedHours": 56.0, "completedHours": 56.0, "progressPct": 100.0, "dueDate": "10/21/2026", "health": "Verde", "statusText": "Entregue em produção, aguardando PH", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_5", "title": "Inclusão do Pix no Transferência de Propriedade de Veículo", "dmd": mergeDemandIdAndStory("DMND0002908", "STRY0035069"), "storyId": "", "sei": "140.00290227/2026-99", "devName": "Guilherme", "estimatedHours": 74.0, "completedHours": 120.0, "progressPct": 100.0, "dueDate": "Concluído", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_6", "title": "Consultar Código de Segurança", "dmd": mergeDemandIdAndStory("DMND0001894", "STRY0024588"), "storyId": "", "sei": "140.00089162/2026-31", "devName": "Alan", "estimatedHours": 40.0, "completedHours": 40.0, "progressPct": 100.0, "dueDate": "Concluído", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_7", "title": "Adequação do serviço de Indicação de Condutor PJ para o aceite de condutores não habilitados", "dmd": "DMND0002847", "storyId": "", "sei": "140.00271082/2026-27", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "Pendente", "health": "Cinza", "statusText": "A Iniciar", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_8", "title": "Adequação do serviço Emitir Autorização para Transferência de Veículo (ATPV-e)", "dmd": mergeDemandIdAndStory("DMND0003175", "F1: STRY0034192"), "storyId": "", "sei": "140.00338608/2026-66", "devName": "Guilherme", "estimatedHours": 40.0, "completedHours": 40.0, "progressPct": 100.0, "dueDate": "Concluído", "health": "Verde", "statusText": "Fase 1 (100%): Entregue (21/08)", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_9", "title": "Adequação do serviço Emitir Autorização para Transferência de Veículo (ATPV-e)", "dmd": mergeDemandIdAndStory("DMND0003175", "F2: STRY0032554"), "storyId": "", "sei": "140.00338608/2026-66", "devName": "Guilherme", "estimatedHours": 56.0, "completedHours": 56.0, "progressPct": 100.0, "dueDate": "10/23/2026", "health": "Verde", "statusText": "Entregue em Produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_10", "title": "Ajuste de serviços de Habilitação com dados de cadastro", "dmd": "DMND0002954", "storyId": "", "sei": "140.00297847/2026-59", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "Pendente", "health": "Cinza", "statusText": "A Iniciar", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_11", "title": "Ajuste operação - Serviços com emissão de CNH", "dmd": mergeDemandIdAndStory("DMND0001473", "STRY0024592, STRY0021717, STRY0020086, STRY0017950, STRY0017961, STRY0017974, STRY0024593"), "storyId": "", "sei": "140.00021861/2026-83", "devName": "Guilherme", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 100.0, "dueDate": "Concluído", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_12", "title": "Alteração de endereço de cadastro da CNH", "dmd": "DMND0003132", "storyId": "", "sei": "140.00330953/2026-51", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "Pendente", "health": "Cinza", "statusText": "A Iniciar", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_13", "title": "Ampliação e automação do serviço de emissão do cartão de estacionamento para idoso", "dmd": "DMND0002784", "storyId": "", "sei": "140.00237356/2026-59", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "Pendente", "health": "Cinza", "statusText": "A Iniciar", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_14", "title": "Aprimoramento da pesquisa pública de peças de desmontes", "dmd": "DMND0003217", "storyId": "", "sei": "140.00346697/2026-14", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "Pendente", "health": "Cinza", "statusText": "A Iniciar", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_15", "title": "Fast - Track Adequação para o uso de CIN e RG", "dmd": mergeDemandIdAndStory("DMND0002660", "STRY0028504"), "storyId": "", "sei": "140.00223183/2026-91", "devName": "Guilherme", "estimatedHours": 24.0, "completedHours": 24.0, "progressPct": 100.0, "dueDate": "Concluído", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_16", "title": "Fast Track - Ajuste para aceitação do novo formato do CNPJ", "dmd": mergeDemandIdAndStory("DMND0002835", "STRY0031529, STRY0029533"), "storyId": "", "sei": "140.00255802/2026-15", "devName": "Alan", "estimatedHours": 48.0, "completedHours": 48.0, "progressPct": 60.0, "dueDate": "11/1/2026", "health": "Amarelo", "statusText": "Em Desenvolvimento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_17", "title": "Imprimir CNH Física", "dmd": "DMND0001866", "storyId": "", "sei": "140.00083008/2026-55", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "Cancelado", "health": "Cinza", "statusText": "Cancelada (Atual 1473)", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-{ "id": "bm_csv_18", "title": "Incluir foto do veículo na consulta de peças", "dmd": mergeDemandIdAndStory("DMND0001810", "STRY0013575"), "storyId": "", "sei": "140.01343910/2025-45", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 100.0, "dueDate": "Concluido", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_19", "title": "Melhoria do serviço de acompanhar emissão da CNH/PID e rastreio pelos Correios", "dmd": mergeDemandIdAndStory("DMND0002975", "STRY0028418"), "storyId": "", "sei": "140.00299210/2026-05", "devName": "Alan", "estimatedHours": 112.0, "completedHours": 112.0, "progressPct": 100.0, "dueDate": "Concluído", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_20", "title": "Serviço de agendamento de cursos teóricos", "dmd": mergeDemandIdAndStory("DMND0001857", "STRY0013131"), "storyId": "", "sei": "140.00080988/2026-34", "devName": "Gabriel", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 100.0, "dueDate": "Concluido", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_21", "title": "PIX no Registro de 0KM - 1ª Etapa", "dmd": mergeDemandIdAndStory("DMND0002908", "STRY0041021"), "storyId": "", "sei": "", "devName": "Gabriel", "estimatedHours": 70.0, "completedHours": 70.0, "progressPct": 100.0, "dueDate": "10/23/2026", "health": "Verde", "statusText": "Entregue em produção", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_22", "title": "PIX no Registro de 0KM - 2ª Etapa", "dmd": mergeDemandIdAndStory("DMND0002908", "STRY0043252"), "storyId": "", "sei": "", "devName": "Gabriel", "estimatedHours": 56.0, "completedHours": 70.0, "progressPct": 100.0, "dueDate": "3/11/2026", "health": "Verde", "statusText": "Entregue em homologação", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_24", "title": "5.1 - 2908_Transferir Localidade de Veículo - Sem Mudança do Proprietário", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Doc em elaboração v1 - Alinhamento sendo realizado com o DEV (Previsão 26/11)", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_25", "title": "5.2 -2908_Imprimir Licenciamento Digital (CRLV-e) - Pessoa Jurídica", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Doc v1 em elaboração v1,, finalizando demanda atual PIX Placa personalizada para realização de alinhamento com o DEV", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_26", "title": "5.3 - 2908_Liberar Veículo Recolhido", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Em Especificação", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_27", "title": "5.4 - 2908_Serviços de Infrações", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Na fila", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_28", "title": "5.5 - 2908_Transferir Propriedade de Veículo Registrado em São Paulo (Demanda entregue, falta documentação)", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Na fila", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_29", "title": "6.1 -3779 _Inclusão do Campo Valor no Serviço de Consulta de Peças no Portal DETRAN-SP e Aplicativos", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Na fila", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_30", "title": "7.1 - RITM0012147 - DMND0002784 - Ampliação e automação do serviço de emissão do Cartão de Estacionamento para Idoso no Portal Detran", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Acompanhamento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_31", "title": "7.2 - DMND0002847 - RITM0012157 - \"adequação do serviço de Indicação de Condutor PJ", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Acompanhamento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_32", "title": "7.3 - DMND0002954 - Ajuste serviços de Habilitação com dados de cadastro", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Acompanhamento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_33", "title": "7.4 - DMND0003147 - Página Consulta ao Cronograma de exames Práticos de Direção", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Acompanhamento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_34", "title": "7.5 - DMND0003217 - Aprimoramento da Pesquisa Pública de Peças de Desmontes no Portal DETRAN-SP", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Acompanhamento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" },
-    { "id": "bm_csv_35", "title": "7.6 - RITM0012403 - Disponibilização dos Dados de Execução dos Serviços no Sistema Operações", "dmd": "", "storyId": "", "sei": "", "devName": "A definir", "estimatedHours": 0.0, "completedHours": 0.0, "progressPct": 0.0, "dueDate": "", "health": "Cinza", "statusText": "Acompanhamento", "billingStatus": "Não Faturado", "evidenceUrl": "", "approved": false, "approvedBy": "", "approvedAt": "", "lastUpdatedBy": "Importação Planilha Base (PM)", "lastUpdatedAt": "01/12/2026 15:00", "lastActionSummary": "Linha carregada da planilha de acompanhamento" }
+    {
+      id: 'bm_init_1',
+      title: 'RF17 - Verificação de Veículo para Agendamento do Exame Prático 2ª Fase',
+      dmd: 'DMND0001987 • STRY0035329',
+      storyId: '',
+      sei: '140.00102262/2026-60',
+      devName: 'Alan',
+      estimatedHours: 86,
+      completedHours: 51.6,
+      progressPct: 60,
+      dueDate: '10/28/2026',
+      health: 'Amarelo',
+      statusText: 'Entregue em homologação',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_2',
+      title: '#250774 [PUC] Alterações no Portal do Detran-SP sobre a Renúncia no Processo Único',
+      dmd: 'DMND0001811 • STRY0030049',
+      storyId: '',
+      sei: '140.00206613/2026-19',
+      devName: 'Alan',
+      estimatedHours: 112,
+      completedHours: 44.8,
+      progressPct: 40,
+      dueDate: 'A partir de 30/10/26',
+      health: 'Amarelo',
+      statusText: 'Aguardando a finalização da DMND0001987',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_3',
+      title: '#259188 - Exame Teórico - Resultado do Exame de cursos especializados no Portal Detran',
+      dmd: 'DMND0001467 • STRY0039295',
+      storyId: '',
+      sei: '',
+      devName: 'Guilherme',
+      estimatedHours: 80,
+      completedHours: 24,
+      progressPct: 30,
+      dueDate: '5/12/2026',
+      health: 'Verde',
+      statusText: 'Em Desenvolvimento',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_4',
+      title: 'Certidão de propriedade de veículo na categoria aluguel (táxi)',
+      dmd: 'DMND0002466 • STRY0037688',
+      storyId: '',
+      sei: '',
+      devName: 'Alan',
+      estimatedHours: 56,
+      completedHours: 56,
+      progressPct: 100,
+      dueDate: '10/21/2026',
+      health: 'Verde',
+      statusText: 'Entregue em produção, aguardando PH',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_5',
+      title: 'Inclusão do Pix no Transferência de Propriedade de Veículo',
+      dmd: 'DMND0002908 • STRY0035069',
+      storyId: '',
+      sei: '140.00290227/2026-99',
+      devName: 'Guilherme',
+      estimatedHours: 74,
+      completedHours: 74,
+      progressPct: 100,
+      dueDate: 'Concluído',
+      health: 'Verde',
+      statusText: 'Entregue em produção',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_6',
+      title: 'Consultar Código de Segurança',
+      dmd: 'DMND0001894 • STRY0024588',
+      storyId: '',
+      sei: '140.00089162/2026-31',
+      devName: 'Alan',
+      estimatedHours: 40,
+      completedHours: 40,
+      progressPct: 100,
+      dueDate: 'Concluído',
+      health: 'Verde',
+      statusText: 'Entregue em produção',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_7',
+      title: 'Adequação do serviço de Indicação de Condutor PJ para o aceite de condutores não habilitados',
+      dmd: 'DMND0002847',
+      storyId: '',
+      sei: '140.00271082/2026-27',
+      devName: 'A definir',
+      estimatedHours: 0,
+      completedHours: 0,
+      progressPct: 0,
+      dueDate: 'Pendente',
+      health: 'Cinza',
+      statusText: 'A Iniciar',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    },
+    {
+      id: 'bm_init_8',
+      title: 'Adequação do serviço Emitir Autorização para Transferência de Veículo (ATPV-e)',
+      dmd: 'DMND0003175 • F1: STRY0034192',
+      storyId: '',
+      sei: '140.00338608/2026-66',
+      devName: 'Guilherme',
+      estimatedHours: 40,
+      completedHours: 40,
+      progressPct: 100,
+      dueDate: 'Concluído',
+      health: 'Verde',
+      statusText: 'Fase 1 (100%): Entregue (21/08)',
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    }
   ];
+  const SoundFX = (() => {
+    let ctx = null;
+    let enabled = true;
+    function getCtx() {
+      if (!ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) ctx = new AudioCtx();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    function tone(freq, type = 'sine', duration = 0.14, delay = 0, gainVal = 0.12) {
+      if (!enabled) return;
+      const c = getCtx();
+      if (!c) return;
+      const now = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+    return {
+      toggle() { enabled = !enabled; return enabled; },
+      chime() { tone(587.33, 'triangle', 0.12, 0, 0.12); tone(880, 'sine', 0.18, 0.08, 0.12); },
+      drop() { tone(440, 'sine', 0.09, 0, 0.1); },
+      denied() { tone(190, 'sawtooth', 0.16, 0, 0.13); tone(145, 'sawtooth', 0.2, 0.11, 0.13); },
+      critical() { tone(740, 'square', 0.11, 0, 0.09); tone(554.37, 'square', 0.11, 0.12, 0.09); tone(740, 'square', 0.14, 0.24, 0.09); },
+      celebrate() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 'triangle', 0.18, i * 0.09, 0.13));
+        launchConfetti();
+      }
+    };
+  })();
 
-  const DEFAULT_STATE = {
-    activeSprintId: 'sp15',
-    users: structuredClone(DEFAULT_USERS),
-    config: {
-      teamsUrl: '',
-      teamsEnabled: false,
-      emailService: '',
-      emailTemplate: '',
-      emailKey: '',
-      emailEnabled: false,
-      firebaseJson: JSON.stringify(FIREBASE_CONFIG),
-      wipLimit: 2,
-      pmBypassSequence: false
-    },
-    billingPermissions: {
-      operators: ['lt_susana'],
-      manualCreators: []
-    },
-    billingByCard: {},
-    billingManualRows: structuredClone(INITIAL_BILLING_SHEET_ROWS),
-    workflow: structuredClone(DEFAULT_WORKFLOW),
-    sprints: [
-      {
-        id: 'sp15',
-        name: 'Sprint 15',
-        startDate: '2026-10-19',
-        endDate: '2026-10-30',
-        workDays: 10,
-        baseHours: 80,
-        status: 'liberada',
-        bh: { dev_alan: 1, dev_guilherme: 0, dev_gabriel: 0.5, dev_paulo: 0, req_qa: 0 }
-      }
-    ],
-    cards: [
-      {
-        id: 'bk_1', sprintId: 'BACKLOG', storyId: 'STRY0042100', dmd: mergeDemandIdAndStory('DMND0003401', 'STRY0042100'),
-        title: 'Integração PIX — Taxa de Transferência Veicular', assigneeId: 'UNASSIGNED',
-        sp: 20, originalPlanned: 40, planned: 40, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '',
-        gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqDoc: { title: 'Requisitos_STRY0042100_PIX', repo: 'SharePoint / OneDrive (Prodesp)', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: 'https://prodesp.sharepoint.com/sites/portal-operacoes/Documentos/Requisitos_STRY0042100_PIX.pdf' },
-        createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
-        workLogs: [], statusHistory: [{ date: '18/10/2026 14:20', from: 'Planning Poker', to: 'Backlog', by: 'Sistema (Poker)' }],
-        alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'bk_2', sprintId: 'BACKLOG', storyId: 'STRY0042155', dmd: mergeDemandIdAndStory('DMND0003418', 'STRY0042155'),
-        title: 'Validação Biométrica — Renovação Simplificada CNH', assigneeId: 'UNASSIGNED',
-        sp: 5, originalPlanned: 10, planned: 10, executed: 0, rolloverPlanned: 0, status: 'backlog', sei: '140.00491022/2026-11',
-        gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqDoc: { title: 'Requisitos_STRY0042155_Biometria', repo: 'SharePoint / OneDrive (Prodesp)', uploadedBy: 'Importado do Planning Poker', uploadedAt: '18/10/2026', url: 'https://prodesp.sharepoint.com/sites/portal-operacoes/Documentos/Requisitos_STRY0042155_Biometria.pdf' },
-        createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
-        workLogs: [], statusHistory: [{ date: '18/10/2026 15:05', from: 'Planning Poker', to: 'Backlog', by: 'Sistema (Poker)' }],
-        alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'c0', sprintId: 'sp15', storyId: 'STRY0042199', dmd: mergeDemandIdAndStory('DMND0003499', 'STRY0042199'),
-        title: 'Novo Fluxo de Transferência Digital (Sem Link SharePoint/OneDrive)', assigneeId: 'UNASSIGNED',
-        sp: 20, originalPlanned: 40, planned: 40, executed: 0, rolloverPlanned: 0, status: 'afazer', sei: '140.00492000/2026-55',
-        gmud: '', homolEvidence: null, source: 'Manual',
-        reqDoc: null,
-        createdAt: Date.now() - 86400000, startedAt: null, completedAt: null,
-        workLogs: [], statusHistory: [{ date: '19/10/2026 09:00', from: 'Backlog', to: 'A Fazer', by: 'Abner Maciel (PM)' }],
-        alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-      },
-      {
-        id: 'c1', sprintId: 'sp15', storyId: 'STRY0029533', dmd: mergeDemandIdAndStory('PRJ0032398', 'STRY0029533'),
-        title: 'FAST TRACK - Ajuste novo formato CNPJ-A', assigneeId: 'dev_alan',
-        sp: 20, originalPlanned: 40, planned: 40, executed: 34, rolloverPlanned: 0, status: 'em_dev', sei: '140.00290227/2026-99',
-        gmud: '', homolEvidence: null, source: 'Planning Poker',
-        reqDoc: { title: 'Requisitos_CNPJA_v2', repo: 'SharePoint / OneDrive (Prodesp)', uploadedBy: 'Importado do Planning Poker', uploadedAt: '15/10/2026', url: 'https://prodesp.sharepoint.com/sites/portal-operacoes/Documentos/Requisitos_CNPJA_v2.pdf' },
-        createdAt: Date.now() - 5 * 86400000, startedAt: '19/10/2026 09:30', completedAt: null,
-        workLogs: [
-          { date: '2026-10-19', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 6, detail: 'Modelagem do layout alfanumérico CNPJ-A e validação de máscara.' },
-          { date: '2026-10-20', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 8, detail: 'Implementação da regra de validação no backend e testes locais.' },
-          { date: '2026-10-21', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 8, detail: 'Ajuste de payloads de integração e correção de casos de borda.' },
-          { date: '2026-10-22', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 6, detail: 'Testes integrados em homologação e refinamento com QA.' },
-          { date: '2026-10-23', userId: 'dev_alan', userName: 'Alan Raposo', sprintName: 'Sprint 15', hours: 6, detail: 'Ajustes finais pós-teste e preparação de pacote.' }
-        ],
-        statusHistory: [
-          { date: '19/10/2026 09:00', from: 'A Fazer', to: 'Pronto p/ Dev', by: 'Abner Maciel (PM)' },
-          { date: '19/10/2026 09:30', from: 'Pronto p/ Dev', to: 'Em Desenvolvimento', by: 'Alan Raposo (DEV)' }
-        ],
-        alertedLevels: [75], blockType: '', blockReason: '', prevStatus: ''
-      }
-    ],
-    detailedLogs: {
-      sp15: [
-        { id: 'dl_1', date: '2026-10-19', userId: 'dev_alan', userName: 'Alan Raposo', type: 'ROTINA', refId: 'Reuniões / Cerimônias', title: 'Daily + Refinamento', detail: 'Alinhamento diário da squad e refinamento técnico das histórias.', hours: 2 },
-        { id: 'dl_2', date: '2026-10-19', userId: 'dev_alan', userName: 'Alan Raposo', type: 'ROTINA', refId: 'Ajustes no Git / Code Review', title: 'Merge branch CNPJ-A', detail: 'Organização de branches e revisão de pull requests.', hours: 2 }
-      ]
-    },
-    notifications: [],
-    sprintClosingAlerts: {}
-  };
-let state = normalizeState(loadLocalState());
+  function launchConfetti() {
+    const canvas = document.getElementById('confetti-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const colors = ['#00f3ff', '#b026ff', '#00ff9d', '#ffb800', '#ff3366'];
+    const parts = Array.from({ length: 85 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * 120,
+      w: 6 + Math.random() * 6,
+      h: 4 + Math.random() * 5,
+      vx: (Math.random() - 0.5) * 4,
+      vy: 2.5 + Math.random() * 4,
+      rot: Math.random() * 360,
+      vr: (Math.random() - 0.5) * 8,
+      color: colors[Math.floor(Math.random() * colors.length)]
+    }));
+    let frames = 0;
+    function draw() {
+      frames++;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      parts.forEach(p => {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+      if (frames < 140) requestAnimationFrame(draw);
+      else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    draw();
+  }
+
+  function applySavedTheme() {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'light') document.body.classList.add('light-mode');
+    else document.body.classList.remove('light-mode');
+  }
+
+  function toggleTheme() {
+    const isLight = document.body.classList.toggle('light-mode');
+    localStorage.setItem(THEME_STORAGE_KEY, isLight ? 'light' : 'dark');
+    SoundFX.drop();
+  }
+
+  let state = loadState();
   let currentUserId = sessionStorage.getItem(SESSION_USER_KEY) || null;
   let pendingTransition = null;
   let draggedCardId = null;
   let createTargetStatus = 'backlog';
   let selectedAdminUserId = null;
 
-  function getUsers() {
-    return Array.isArray(state.users) && state.users.length ? state.users : DEFAULT_USERS;
+  function mergeDemandIdAndStory(dmdVal, storyVal) {
+    const a = (dmdVal || '').trim();
+    const b = (storyVal || '').trim();
+    if (!a && !b) return '';
+    if (!a) return b;
+    if (!b || b === '—') return a;
+    if (a.toLowerCase().includes(b.toLowerCase())) return a;
+    return `${a} • ${b}`;
   }
 
-  function applySavedTheme() {
-    const savedTheme = localStorage.getItem(THEME_KEY) || 'dark';
-    document.body.classList.toggle('light-mode', savedTheme === 'light');
-  }
-
-  function toggleTheme() {
-    const isLight = document.body.classList.toggle('light-mode');
-    localStorage.setItem(THEME_KEY, isLight ? 'light' : 'dark');
-    SoundFX.drop();
-    toast(isLight ? 'Tema claro (Light Mode) ativado' : 'Tema escuro (Dark Mode) ativado');
-  }
-
-  function getCardDoc(card) {
-    return card?.reqDoc || card?.reqPdf || null;
-  }
-
-  function isValidProdespLink(rawUrl) {
-    const val = (rawUrl || '').trim();
-    if (!val) return false;
+  function isValidProdespLink(url) {
+    if (!url) return false;
     try {
-      const parsed = new URL(val);
+      const parsed = new URL(url.trim());
       return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-    } catch (e) {
+    } catch {
       return false;
     }
   }
 
-  function buildDocObject(rawUrl, customTitle = '') {
-    const cleanUrl = (rawUrl || '').trim();
-    if (!isValidProdespLink(cleanUrl)) return null;
-    let derivedName = customTitle.trim();
-    if (!derivedName) {
+  function getCardDoc(card) {
+    if (!card) return null;
+    if (card.reqDoc && card.reqDoc.url) return card.reqDoc;
+    if (card.reqPdf && card.reqPdf.url) return card.reqPdf;
+    return null;
+  }
+
+  function buildDocObject(url, customTitle = '') {
+    const cleanUrl = (url || '').trim();
+    let label = (customTitle || '').trim();
+    if (!label) {
       try {
         const u = new URL(cleanUrl);
         const lastSeg = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
-        derivedName = lastSeg && !lastSeg.toLowerCase().endsWith('.aspx')
-          ? lastSeg
-          : 'Documento SharePoint / OneDrive';
-      } catch (e) {
-        derivedName = 'Documento SharePoint / OneDrive';
+        label = lastSeg || u.hostname;
+      } catch {
+        label = 'Documento SharePoint / OneDrive';
       }
     }
+    const uObj = getUser();
     return {
-      title: derivedName,
-      name: derivedName,
+      name: label,
+      title: label,
+      url: cleanUrl,
       repo: 'SharePoint / OneDrive (Prodesp)',
-      source: 'SharePoint / OneDrive',
-      uploadedBy: `${getUser().name} (${getUser().role})`,
-      uploadedAt: formatNowBr(),
-      url: cleanUrl
+      uploadedBy: `${uObj.name} (${uObj.role})`,
+      uploadedAt: formatNowBr()
     };
   }
 
-  function normalizeState(raw) {
-    const base = structuredClone(DEFAULT_STATE);
-    if (!raw || typeof raw !== 'object') return base;
+  function getUsers() {
+    if (!Array.isArray(state.users) || !state.users.length) {
+      state.users = structuredClone(DEFAULT_USERS);
+    }
+    return state.users;
+  }
 
-    const rawUsers = Array.isArray(raw.users) && raw.users.length ? raw.users : base.users;
-    const normalizedUsers = rawUsers.map(u => {
-      const fallback = DEFAULT_USERS.find(du => du.id === u.id);
-      const mods = Array.isArray(u.modules)
-        ? u.modules
-        : (u.role === 'PM'
-            ? ['board', 'backlog', 'apontamento', 'capacity', 'dashboard', 'faturamento', 'integrations']
-            : (fallback?.modules || ['board', 'apontamento']));
-      return {
-        ...u,
-        email: u.email || fallback?.email || '',
-        perms: Array.isArray(u.perms) && u.perms.length ? u.perms : (fallback?.perms || ['DEV']),
-        modules: mods,
-        mustChangePassword: !!u.mustChangePassword,
-        active: u.active !== false
-      };
-    });
+  function normalizeStateSchema(raw) {
+    const fallback = {
+      activeSprintId: 'sp_15',
+      sprints: structuredClone(DEFAULT_SPRINTS),
+      cards: structuredClone(INITIAL_CARDS),
+      detailedLogs: structuredClone(INITIAL_DETAILED_LOGS),
+      workflow: structuredClone(DEFAULT_WORKFLOW),
+      users: structuredClone(DEFAULT_USERS),
+      billingManualRows: structuredClone(INITIAL_BILLING_SHEET_ROWS),
+      billingByCard: {},
+      billingPermissions: { operators: [], manualCreators: [] },
+      notifications: [],
+      sprintClosingAlerts: {},
+      config: {
+        teamsUrl: '', teamsEnabled: false,
+        emailService: '', emailTemplate: '', emailKey: '', emailEnabled: false,
+        firebaseJson: DEFAULT_FIREBASE_URL,
+        wipLimit: 2, pmBypassSequence: false
+      }
+    };
+    if (!raw || typeof raw !== 'object') return fallback;
 
-    const hasExplicitManualRows = Array.isArray(raw.billingManualRows) && raw.billingManualRows.length > 0;
-    const normalizedManualRows = (hasExplicitManualRows ? raw.billingManualRows : structuredClone(INITIAL_BILLING_SHEET_ROWS))
-      .map(m => ({
+    const merged = {
+      ...fallback,
+      ...raw,
+      config: { ...fallback.config, ...(raw.config || {}) },
+      billingByCard: { ...(raw.billingByCard || {}) },
+      billingPermissions: {
+        operators: Array.isArray(raw.billingPermissions?.operators) ? raw.billingPermissions.operators : [],
+        manualCreators: Array.isArray(raw.billingPermissions?.manualCreators) ? raw.billingPermissions.manualCreators : []
+      },
+      detailedLogs: { ...(raw.detailedLogs || {}) },
+      sprintClosingAlerts: { ...(raw.sprintClosingAlerts || {}) }
+    };
+
+    if (!merged.config.firebaseJson) {
+      merged.config.firebaseJson = DEFAULT_FIREBASE_URL;
+    }
+
+    if (!Array.isArray(merged.sprints) || !merged.sprints.length) {
+      merged.sprints = structuredClone(DEFAULT_SPRINTS);
+    } else {
+      merged.sprints = merged.sprints.map(s => ({
+        ...s,
+        baseHours: s.baseHours !== undefined ? parseFloat(s.baseHours) : ((s.workDays || 10) * 8)
+      }));
+    }
+
+    if (!Array.isArray(merged.users) || !merged.users.length) {
+      merged.users = structuredClone(DEFAULT_USERS);
+    } else {
+      merged.users = merged.users.map(u => {
+        const def = DEFAULT_USERS.find(d => d.id === u.id) || DEFAULT_USERS[3];
+        return {
+          ...def,
+          ...u,
+          modules: Array.isArray(u.modules) ? u.modules : structuredClone(def.modules),
+          mustChangePassword: u.mustChangePassword !== undefined ? !!u.mustChangePassword : false,
+          active: u.active !== undefined ? !!u.active : true
+        };
+      });
+    }
+
+    if (!Array.isArray(merged.cards)) {
+      merged.cards = structuredClone(INITIAL_CARDS);
+    } else {
+      merged.cards = merged.cards.map(c => {
+        const mergedId = mergeDemandIdAndStory(c.dmd, c.storyId);
+        const existingDoc = c.reqDoc || c.reqPdf || null;
+        return {
+          ...c,
+          dmd: mergedId,
+          storyId: '',
+          reqDoc: existingDoc ? { ...existingDoc, repo: 'SharePoint / OneDrive (Prodesp)' } : null,
+          reqPdf: null
+        };
+      });
+    }
+
+    if (!Array.isArray(merged.billingManualRows)) {
+      merged.billingManualRows = structuredClone(INITIAL_BILLING_SHEET_ROWS);
+    } else {
+      merged.billingManualRows = merged.billingManualRows.map(m => ({
         ...m,
         dmd: mergeDemandIdAndStory(m.dmd, m.storyId),
         storyId: ''
       }));
-
-    const merged = {
-      ...base,
-      ...raw,
-      users: normalizedUsers,
-      config: { ...base.config, ...(raw.config || {}) },
-      billingPermissions: {
-        operators: Array.isArray(raw.billingPermissions?.operators) ? raw.billingPermissions.operators : ['lt_susana'],
-        manualCreators: Array.isArray(raw.billingPermissions?.manualCreators) ? raw.billingPermissions.manualCreators : []
-      },
-      billingByCard: raw.billingByCard && typeof raw.billingByCard === 'object' ? raw.billingByCard : {},
-      billingManualRows: normalizedManualRows,
-      sprints: Array.isArray(raw.sprints) && raw.sprints.length
-        ? raw.sprints.map(s => ({
-            ...s,
-            startDate: s.startDate || '2026-10-19',
-            endDate: s.endDate || '2026-10-30',
-            bh: s.bh || {},
-            baseHours: s.baseHours !== undefined ? parseFloat(s.baseHours) : ((s.workDays || 10) * 8)
-          }))
-        : base.sprints,
-      workflow: Array.isArray(raw.workflow) && raw.workflow.length
-        ? raw.workflow.map(col => ({ ...col, roles: col.roles || ['PM'], from: col.from || [] }))
-        : base.workflow,
-      cards: Array.isArray(raw.cards)
-        ? raw.cards.map(c => {
-            const doc = c.reqDoc || c.reqPdf || null;
-            return {
-              ...c,
-              dmd: mergeDemandIdAndStory(c.dmd, c.storyId),
-              reqDoc: doc,
-              workLogs: Array.isArray(c.workLogs) ? c.workLogs : [],
-              statusHistory: Array.isArray(c.statusHistory) ? c.statusHistory : [],
-              alertedLevels: Array.isArray(c.alertedLevels) ? c.alertedLevels : [],
-              homolEvidence: c.homolEvidence
-                ? (typeof c.homolEvidence === 'string'
-                    ? { note: c.homolEvidence, link: '', by: '', date: '' }
-                    : {
-                        note: c.homolEvidence.note || '',
-                        link: c.homolEvidence.link || c.homolEvidence.url || '',
-                        by: c.homolEvidence.by || '',
-                        date: c.homolEvidence.date || ''
-                      })
-                : null
-            };
-          })
-        : base.cards,
-      detailedLogs: raw.detailedLogs || {},
-      notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
-      sprintClosingAlerts: raw.sprintClosingAlerts || {}
-    };
-
-    if (!merged.sprints.some(s => s.id === merged.activeSprintId)) {
-      merged.activeSprintId = merged.sprints[0].id;
     }
+
+    if (!Array.isArray(merged.workflow) || !merged.workflow.length) {
+      merged.workflow = structuredClone(DEFAULT_WORKFLOW);
+    } else {
+      merged.workflow = merged.workflow.map(col => {
+        const defCol = DEFAULT_WORKFLOW.find(d => d.id === col.id);
+        return {
+          ...col,
+          gate: defCol ? defCol.gate : (col.gate || 'none')
+        };
+      });
+    }
+
+    if (!Array.isArray(merged.notifications)) {
+      merged.notifications = [];
+    }
+
     return merged;
   }
 
-  function loadLocalState() {
+  function loadState() {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return null;
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        return normalizeStateSchema(JSON.parse(raw));
+      }
+    } catch (e) {
+      console.warn('Erro ao ler localStorage:', e);
+    }
+    return normalizeStateSchema(null);
   }
-
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
-      toast('Aviso: Limite local atingido; salvando direto na nuvem.', 'warn');
+      console.warn('Erro ao salvar localStorage:', e);
     }
+    pushFirebaseState();
+  }
 
-    if (db && !isApplyingRemote) {
-      const cleanPayload = JSON.parse(JSON.stringify(state));
-      db.ref('agile_command_center/state').set(cleanPayload).catch(err => {
-        console.warn('Erro ao sincronizar com Firebase:', err);
+  let firebasePollTimer = null;
+  let lastRemoteSignature = '';
+
+  function getFirebaseBaseUrl() {
+    const raw = (state.config?.firebaseJson || DEFAULT_FIREBASE_URL).trim();
+    return raw.replace(/\/+$/, '');
+  }
+
+  function setSyncIndicator(online, labelText) {
+    const el = $('.sync-status');
+    if (!el) return;
+    el.classList.toggle('online', !!online);
+    const span = el.querySelector('span:last-child');
+    if (span && labelText) span.textContent = labelText;
+  }
+
+  async function pushFirebaseState() {
+    const base = getFirebaseBaseUrl();
+    if (!base) return;
+    try {
+      const payload = {
+        ...state,
+        updatedAt: Date.now(),
+        updatedBy: getUser()?.id || 'system'
+      };
+      const serialized = JSON.stringify(payload);
+      lastRemoteSignature = JSON.stringify({
+        activeSprintId: state.activeSprintId,
+        sprints: state.sprints,
+        cards: state.cards,
+        detailedLogs: state.detailedLogs,
+        workflow: state.workflow,
+        users: state.users,
+        billingManualRows: state.billingManualRows,
+        billingByCard: state.billingByCard,
+        billingPermissions: state.billingPermissions,
+        notifications: state.notifications,
+        config: state.config
       });
+      const res = await fetch(`${base}/portal_operacoes_state.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: serialized
+      });
+      if (res.ok) setSyncIndicator(true, 'Online (Firebase)');
+    } catch (e) {
+      setSyncIndicator(false, 'Offline / Local');
     }
   }
 
-  function setSyncIndicator(online, text) {
-    const el = $('#sync-status');
-    const lbl = $('#sync-label');
-    if (el) el.classList.toggle('online', online);
-    if (lbl) lbl.textContent = text;
+  async function pullFirebaseState() {
+    const base = getFirebaseBaseUrl();
+    if (!base) return;
+    try {
+      const res = await fetch(`${base}/portal_operacoes_state.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        setSyncIndicator(false, 'LocalStorage');
+        return;
+      }
+      const remote = await res.json();
+      setSyncIndicator(true, 'Online (Firebase)');
+      if (!remote || typeof remote !== 'object') return;
+
+      const remoteComparable = {
+        activeSprintId: remote.activeSprintId,
+        sprints: remote.sprints,
+        cards: remote.cards,
+        detailedLogs: remote.detailedLogs,
+        workflow: remote.workflow,
+        users: remote.users,
+        billingManualRows: remote.billingManualRows,
+        billingByCard: remote.billingByCard,
+        billingPermissions: remote.billingPermissions,
+        notifications: remote.notifications,
+        config: remote.config
+      };
+      const sig = JSON.stringify(remoteComparable);
+      if (sig && sig !== lastRemoteSignature) {
+        lastRemoteSignature = sig;
+        const mergedCfg = { ...remote.config, firebaseJson: state.config.firebaseJson || remote.config?.firebaseJson || DEFAULT_FIREBASE_URL };
+        state = normalizeStateSchema({ ...remote, config: mergedCfg });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        renderAll();
+      }
+    } catch (e) {
+      setSyncIndicator(false, 'LocalStorage');
+    }
   }
 
   function initFirebaseSync() {
-    if (typeof firebase === 'undefined') {
-      setSyncIndicator(false, 'Modo Local (Sem SDK Firebase)');
-      return;
-    }
-    try {
-      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
-      db = firebase.database();
+    pullFirebaseState();
+    if (firebasePollTimer) clearInterval(firebasePollTimer);
+    firebasePollTimer = setInterval(pullFirebaseState, 5000);
+  }
 
-      db.ref('.info/connected').on('value', (snap) => {
-        firebaseOnline = !!snap.val();
-        setSyncIndicator(firebaseOnline, firebaseOnline ? 'Online (Firebase)' : 'Reconectando...');
-      });
-
-      const stateRef = db.ref('agile_command_center/state');
-      stateRef.on('value', (snap) => {
-        const remote = snap.val();
-        if (!remote) {
-          saveState();
-          return;
-        }
-        isApplyingRemote = true;
-        state = normalizeState(remote);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-        renderAll();
-        checkSprintClosingAlert(false);
-        isApplyingRemote = false;
-      });
-
-      const inboxRef = db.ref('agile_command_center/poker_inbox');
-      inboxRef.on('child_added', (snap) => {
-        const item = snap.val();
-        const key = snap.key;
-        if (!item) return;
-
-        const alreadyExists = state.cards.some(c => c.pokerInboxId === key);
-        if (!alreadyExists) {
-          const plannedH = parseFloat(item.planned) || (parseFloat(item.sp) ? parseFloat(item.sp) * 2 : 2);
-          const incomingUrl = item.docUrl || item.pdfUrl || item.reqDoc?.url || item.reqPdf?.url || '';
-          const mergedId = mergeDemandIdAndStory(item.dmd, item.storyId || 'STRY-POKER');
-          const newCard = {
-            id: 'bk_pk_' + Date.now(),
-            pokerInboxId: key,
-            sprintId: 'BACKLOG',
-            storyId: item.storyId || 'STRY-POKER',
-            dmd: mergedId,
-            title: item.title || 'Demanda importada do Planning Poker',
-            assigneeId: 'UNASSIGNED',
-            sp: parseFloat(item.sp) || 0,
-            originalPlanned: plannedH,
-            planned: plannedH,
-            executed: 0,
-            rolloverPlanned: 0,
-            status: 'backlog',
-            sei: item.sei || '',
-            gmud: '',
-            homolEvidence: null,
-            source: 'Planning Poker',
-            reqDoc: isValidProdespLink(incomingUrl)
-              ? buildDocObject(incomingUrl, item.pdfName || `Requisitos_${item.storyId || 'Poker'}`)
-              : null,
-            createdAt: Date.now(),
-            startedAt: null,
-            completedAt: null,
-            workLogs: [],
-            statusHistory: [{ date: formatNowBr(), from: 'Planning Poker', to: 'Backlog', by: 'Integração Automática' }],
-            alertedLevels: [], blockType: '', blockReason: '', prevStatus: ''
-          };
-          state.cards.unshift(newCard);
-          saveState();
-          SoundFX.chime();
-          toast(`🃏 Nova demanda recebida do Planning Poker no Backlog: ${newCard.dmd}!`, 'success');
-          renderAll();
-        }
-        inboxRef.child(key).remove().catch(() => {});
-      });
-    } catch (err) {
-      console.error('Erro Firebase:', err);
-      setSyncIndicator(false, 'Erro de Conexão (Local)');
-    }
+  function resetDemoDataForProduction() {
+    if (!isPM()) return toast('Apenas o PM pode limpar dados de teste.', 'error');
+    const ok = confirm('Deseja limpar todos os cards, apontamentos e notificações de teste para iniciar com base limpa?');
+    if (!ok) return;
+    state.cards = [];
+    state.detailedLogs = {};
+    state.billingByCard = {};
+    state.billingManualRows = [];
+    state.notifications = [];
+    state.sprintClosingAlerts = {};
+    saveState();
+    SoundFX.chime();
+    toast('Base limpa para operação real!', 'success');
+    renderAll();
   }
 
   function getSprintDetailedLogs(sprintId) {
-    const spId = sprintId || state.activeSprintId;
-    if (!state.detailedLogs) state.detailedLogs = {};
-    if (!Array.isArray(state.detailedLogs[spId])) state.detailedLogs[spId] = [];
-    return state.detailedLogs[spId];
+    const sid = sprintId || state.activeSprintId;
+    if (!state.detailedLogs[sid]) state.detailedLogs[sid] = [];
+    return state.detailedLogs[sid];
   }
 
   function getUserRoutineHours(userId, sprintId) {
     const logs = getSprintDetailedLogs(sprintId);
     return +logs
       .filter(l => l.userId === userId && l.type === 'ROTINA')
-      .reduce((acc, item) => acc + (parseFloat(item.hours) || 0), 0)
+      .reduce((a, l) => a + (parseFloat(l.hours) || 0), 0)
       .toFixed(1);
   }
 
@@ -497,93 +843,50 @@ let state = normalizeState(loadLocalState());
     const logs = getSprintDetailedLogs(sprintId);
     return +logs
       .filter(l => l.userId === userId && l.type === 'DEMANDA' && l.cardId === cardId)
-      .reduce((acc, item) => acc + (parseFloat(item.hours) || 0), 0)
+      .reduce((a, l) => a + (parseFloat(l.hours) || 0), 0)
       .toFixed(1);
   }
 
-  function getDaysUntilEnd(endDateStr) {
-    if (!endDateStr) return null;
-    const parts = endDateStr.split('-').map(Number);
+  function getDaysUntilEnd(endDateIso) {
+    if (!endDateIso) return null;
+    const parts = endDateIso.split('-').map(Number);
     if (parts.length !== 3) return null;
+    const endUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
     const now = new Date();
     const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-    const endUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
     return Math.round((endUtc - todayUtc) / 86400000);
   }
 
-  function checkSprintClosingAlert(forceManual = false) {
+  function checkSprintClosingAlert(forceNotify = false) {
     const sp = getSprint();
     if (!sp || sp.status === 'encerrada') return;
     const daysLeft = getDaysUntilEnd(sp.endDate);
     if (daysLeft === null) return;
 
-    let alertTag = null;
-    let title = '';
-    let msg = '';
-    let level = 'warn';
+    if (daysLeft <= 1) {
+      const alertKey = `${sp.id}_${sp.endDate}_d${daysLeft}`;
+      if (!state.sprintClosingAlerts) state.sprintClosingAlerts = {};
+      if (!forceNotify && state.sprintClosingAlerts[alertKey]) return;
 
-    if (daysLeft === 1) {
-      alertTag = '1d';
-      title = `⏳ Fechamento da ${sp.name} Amanhã (Falta 1 Dia)`;
-      msg = `A ${sp.name} encerra em ${formatDateBr(sp.endDate)} (falta 1 dia). Revise apontamentos pendentes e prepare o Rollover.`;
-      level = 'warn';
-    } else if (daysLeft === 0) {
-      alertTag = '0d';
-      title = `🚨 Último Dia da ${sp.name} (${formatDateBr(sp.endDate)})`;
-      msg = `Hoje é a data final da ${sp.name}. Realize o encerramento e o transbordo (Rollover) para a próxima Sprint.`;
-      level = 'danger';
-    } else if (daysLeft < 0) {
-      alertTag = `overdue_${Math.abs(daysLeft)}d`;
-      title = `⚠️ Prazo da ${sp.name} Vencido há ${Math.abs(daysLeft)} Dia(s)`;
-      msg = `A data final (${formatDateBr(sp.endDate)}) já passou e a ${sp.name} ainda consta aberta.`;
-      level = 'danger';
-    } else if (forceManual) {
-      toast(`${sp.name}: encerramento em ${formatDateBr(sp.endDate)} (faltam ${daysLeft} dia(s)).`, 'info');
-      return;
-    }
+      state.sprintClosingAlerts[alertKey] = true;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
-    if (!alertTag) return;
+      const msg = daysLeft === 1
+        ? `A ${sp.name} encerra amanhã (${formatDateBr(sp.endDate)}). Prepare o encerramento e o rollover das demandas pendentes.`
+        : daysLeft === 0
+          ? `A ${sp.name} encerra hoje (${formatDateBr(sp.endDate)})! Realize o fechamento da Sprint.`
+          : `A ${sp.name} atingiu a data final em ${formatDateBr(sp.endDate)} (há ${Math.abs(daysLeft)} dia(s)).`;
 
-    if (!state.sprintClosingAlerts) state.sprintClosingAlerts = {};
-    const key = `${sp.id}_${sp.endDate}_${alertTag}`;
-    if (!forceManual && state.sprintClosingAlerts[key]) return;
-
-    state.sprintClosingAlerts[key] = true;
-    saveState();
-
-    if (isPM()) {
       SoundFX.critical();
-      toast(`${title} — ${msg}`, level === 'danger' ? 'error' : 'warn');
+      toast(`⏳ Fechamento de Sprint: ${msg}`, 'warn');
+      if (forceNotify || isPM()) {
+        notify(`⏳ Fechamento Próximo — ${sp.name}`, msg, 'warn');
+      }
+    } else if (forceNotify) {
+      toast(`A ${sp.name} encerra em ${formatDateBr(sp.endDate)} (${daysLeft} dia(s) restantes).`, 'info');
     }
-    notify(title, msg, level);
   }
-
-  function resetDemoDataForProduction() {
-    if (!isPM()) {
-      SoundFX.denied();
-      return toast('Apenas o perfil PM (GP) pode limpar os dados de teste.', 'error');
-    }
-    const ok = confirm(
-      'Deseja limpar todos os cards, lançamentos de faturamento, apontamentos detalhados e avisos de demonstração para iniciar a Sprint real do zero?\n\nUsuários, Workflow, datas/carga da Sprint e configurações serão mantidos.'
-    );
-    if (!ok) return;
-
-    const spAtual = getSprint();
-    state.cards = [];
-    state.billingByCard = {};
-    state.billingManualRows = [];
-    state.detailedLogs = {};
-    state.notifications = [];
-    state.sprintClosingAlerts = {};
-    spAtual.status = 'rascunho';
-    spAtual.bh = {};
-
-    saveState();
-    SoundFX.chime();
-    toast('Base limpa e pronta para a Sprint real! Usuários, Workflow e configurações mantidos.', 'success');
-    renderAll();
-  }
-const $ = (sel) => document.querySelector(sel);
+  const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
   const getWorkflow = () => state.workflow;
   const getCol = (id) => getWorkflow().find(c => c.id === id);
@@ -722,7 +1025,6 @@ const $ = (sel) => document.querySelector(sel);
       }
     }
   }
-
   function ensureFirstPasswordModal() {
     if ($('#modal-force-password')) return;
     const modal = document.createElement('div');
@@ -1025,2919 +1327,2245 @@ const $ = (sel) => document.querySelector(sel);
       });
     }
   }
-
-  function ensureBillingDom() {
-    const navMenu = $('.nav-menu');
-    if (navMenu && !$('.nav-item[data-tab="faturamento"]')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'nav-item';
-      btn.dataset.tab = 'faturamento';
-      btn.innerHTML = `<span>💰</span><span>Faturamento</span><span id="nav-billing-count" class="nav-pill">0</span>`;
-      const wfBtn = $('.nav-item[data-tab="workflow"]');
-      if (wfBtn && wfBtn.parentNode === navMenu) {
-        navMenu.insertBefore(btn, wfBtn);
-      } else {
-        navMenu.appendChild(btn);
-      }
-      btn.addEventListener('click', () => switchToTab('faturamento'));
-    }
-
-    const mainContent = $('.main-content');
-    if (mainContent && !$('#tab-faturamento')) {
-      const sec = document.createElement('section');
-      sec.id = 'tab-faturamento';
-      sec.className = 'tab-panel';
-      sec.innerHTML = `
-        <div class="section-header">
-          <div>
-            <h2>💰 Controle de Faturamento & Aceite</h2>
-            <p>Estimativas editáveis manualmente; horas concluídas e % de conclusão sincronizados automaticamente com o Board do SPM; evidências via SharePoint / OneDrive.</p>
-          </div>
-          <div class="action-buttons" id="billing-header-actions"></div>
-        </div>
-        <div id="billing-content"></div>
-      `;
-      mainContent.appendChild(sec);
-    }
-
-    if (!$('#modal-billing-manual')) {
-      const modal = document.createElement('div');
-      modal.id = 'modal-billing-manual';
-      modal.className = 'modal-backdrop hidden';
-      modal.style.zIndex = '2200';
-      modal.innerHTML = `
-        <div class="modal-box modal-lg glass" style="max-height:92vh;overflow-y:auto;">
-          <div class="modal-header">
-            <h3 id="billing-manual-title">➕ Incluir Linha Manual de Faturamento</h3>
-            <button type="button" id="billing-manual-close" class="modal-close">✕</button>
-          </div>
-          <form id="form-billing-manual" class="form-stack">
-            <input type="hidden" id="bm-edit-id" />
-            <div class="form-group">
-              <label>Demanda (Título) *</label>
-              <input type="text" id="bm-title" class="input-dark" required placeholder="Ex: Ajuste de faturamento / Entrega faseada / Demanda legada" />
-            </div>
-            <div class="grid-2">
-              <div class="form-group">
-                <label>ID Demanda (inclua DMD e Story juntos, ex: DMND0003175 • STRY0032554)</label>
-                <input type="text" id="bm-dmd" class="input-dark" placeholder="Ex: DMND0003175 • STRY0032554" />
-              </div>
-              <div class="form-group">
-                <label>Processo SEI</label>
-                <input type="text" id="bm-sei" class="input-dark" placeholder="Ex: 140.00338608/2026-66" />
-              </div>
-            </div>
-            <div class="grid-3">
-              <div class="form-group">
-                <label>DEV Responsável</label>
-                <input type="text" id="bm-dev" class="input-dark" placeholder="Ex: Alan, Guilherme, Gabriel..." />
-              </div>
-              <div class="form-group">
-                <label>Horas Estimadas (h) — Manual</label>
-                <input type="number" step="0.5" min="0" id="bm-est" class="input-dark" value="0" />
-              </div>
-              <div class="form-group">
-                <label>Horas Conclusão (h) — Fallback se fora do Board</label>
-                <input type="number" step="0.5" min="0" id="bm-exec" class="input-dark" value="0" />
-              </div>
-            </div>
-            <div class="grid-3">
-              <div class="form-group">
-                <label>Concluído (%) — Fallback se fora do Board</label>
-                <input type="number" step="1" min="0" max="100" id="bm-pct" class="input-dark" value="0" />
-              </div>
-              <div class="form-group">
-                <label>Prazo</label>
-                <input type="text" id="bm-due" class="input-dark" placeholder="Ex: 30/11/2026 ou Concluído" />
-              </div>
-              <div class="form-group">
-                <label>Saúde</label>
-                <select id="bm-health" class="input-dark">
-                  ${HEALTH_OPTIONS.map(h => `<option value="${h}">${h}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Status / Impedimento</label>
-              <input type="text" id="bm-status-note" class="input-dark" placeholder="Ex: Entregue em produção / Aguardando validação" />
-            </div>
-            <div class="grid-2">
-              <div class="form-group">
-                <label>Status de Faturamento</label>
-                <select id="bm-billing-status" class="input-dark">
-                  ${BILLING_STATUS_OPTIONS.map(s => `<option value="${s}">${s}</option>`).join('')}
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Link de Evidência — SharePoint / OneDrive (Padrão Prodesp)</label>
-                <input type="url" id="bm-evidence-link" class="input-dark" placeholder="https://prodesp.sharepoint.com/..." />
-              </div>
-            </div>
-            <div class="grid-2">
-              <label class="checkbox-inline">
-                <input type="checkbox" id="bm-ok-check" />
-                <span>OK no Faturamento (Aprovado)</span>
-              </label>
-              <div class="form-group">
-                <label>Quem deu o OK no Faturamento (ex: Roseli, Júlio César)</label>
-                <input type="text" id="bm-approved-by" list="billing-approvers-list" class="input-dark" placeholder="Ex: Roseli ou Júlio César" />
-              </div>
-            </div>
-            <div class="modal-footer">
-              <button type="button" id="billing-manual-cancel" class="btn-secondary">Cancelar</button>
-              <button type="submit" class="btn-primary">Salvar Linha Manual</button>
-            </div>
-          </form>
-        </div>
-      `;
-      document.body.appendChild(modal);
-
-      modal.querySelector('#billing-manual-close').addEventListener('click', () => modal.classList.add('hidden'));
-      modal.querySelector('#billing-manual-cancel').addEventListener('click', () => modal.classList.add('hidden'));
-      modal.querySelector('#form-billing-manual').addEventListener('submit', handleManualBillingSubmit);
-    }
-
-    if (!$('#billing-approvers-list')) {
-      const dl = document.createElement('datalist');
-      dl.id = 'billing-approvers-list';
-      dl.innerHTML = BILLING_APPROVERS_PRESET.map(n => `<option value="${n}"></option>`).join('');
-      document.body.appendChild(dl);
-    }
-  }
-
-  function getCardBillingMeta(cardId) {
-    const saved = state.billingByCard?.[cardId] || {};
-    return {
-      estimatedOverride: saved.estimatedOverride !== undefined ? saved.estimatedOverride : null,
-      billingStatus: saved.billingStatus || (saved.approved ? 'Faturado' : 'Não Faturado'),
-      evidenceUrl: saved.evidenceUrl || '',
-      approved: !!saved.approved,
-      approvedBy: saved.approvedBy || '',
-      approvedAt: saved.approvedAt || '',
-      lastUpdatedBy: saved.lastUpdatedBy || '',
-      lastUpdatedAt: saved.lastUpdatedAt || '',
-      lastActionSummary: saved.lastActionSummary || ''
-    };
-  }
-
-  function stampAudit(targetObj, actionSummary) {
+  function renderHeaderAndUser() {
     const u = getUser();
-    targetObj.lastUpdatedBy = `${u.name} (${u.role})`;
-    targetObj.lastUpdatedAt = formatNowBr();
-    targetObj.lastActionSummary = actionSummary;
-  }
-
-  function findMatchingSpmCard(idStr, titleStr) {
-    const cleanId = (idStr || '').replace(/—/g, '').trim().toLowerCase();
-    if (!cleanId) return null;
-    const tokens = cleanId.split(/[•,;/|]+/).map(t => t.trim()).filter(t => t.length >= 4);
-
-    for (const c of state.cards) {
-      const cId = mergeDemandIdAndStory(c.dmd, c.storyId).toLowerCase();
-      if (cId && (cId === cleanId || cId.includes(cleanId) || cleanId.includes(cId))) {
-        return c;
-      }
-      for (const tk of tokens) {
-        if (cId.includes(tk)) return c;
-      }
-    }
-    if (titleStr) {
-      const tLower = titleStr.trim().toLowerCase();
-      const byTitle = state.cards.find(c => (c.title || '').trim().toLowerCase() === tLower);
-      if (byTitle) return byTitle;
-    }
-    return null;
-  }
-
-  function computeBoardCompletion(card, estHoursFallback = 0) {
-    if (!card) return null;
-    const execH = +(parseFloat(card.executed || 0)).toFixed(1);
-    const denom = Math.max(0.5, parseFloat(estHoursFallback || card.originalPlanned || card.planned || 1));
-    const pct = card.status === 'concluido'
-      ? 100
-      : Math.min(100, Math.round((execH / denom) * 100));
-    return {
-      completedHours: execH,
-      progressPct: pct,
-      boardStatusLabel: getCol(card.status)?.label || card.status,
-      isConcluido: card.status === 'concluido'
-    };
-  }
-
-  function buildCombinedBillingRows() {
     const users = getUsers();
-    const autoRows = state.cards.map(c => {
-      const spObj = getSprint(c.sprintId);
-      const owner = users.find(u => u.id === c.assigneeId);
-      const meta = getCardBillingMeta(c.id);
-      const baseEst = parseFloat(c.originalPlanned || c.planned || 0);
-      const estH = meta.estimatedOverride !== null && meta.estimatedOverride !== undefined && meta.estimatedOverride !== ''
-        ? (parseFloat(meta.estimatedOverride) || 0)
-        : baseEst;
+    $('#user-role-badge').textContent = `PERFIL: ${u.role} (${(u.perms || []).join('+')})`;
+    const uNameEl = $('#logged-user-name');
+    if (uNameEl) uNameEl.textContent = u.name;
 
-      const boardComp = computeBoardCompletion(c, estH);
-      const execH = boardComp ? boardComp.completedHours : parseFloat(c.executed || 0);
-      const calcPct = boardComp ? boardComp.progressPct : 0;
+    const selRole = $('#current-role-select');
+    if (selRole) {
+      selRole.innerHTML = users
+        .filter(usr => usr.active !== false || usr.id === u.id)
+        .map(usr => `<option value="${usr.id}" ${usr.id === u.id ? 'selected' : ''}>${usr.menuLabel || (usr.name + ' (' + usr.role + ')')}</option>`)
+        .join('');
+    }
 
-      const docUrl = meta.evidenceUrl || c.homolEvidence?.link || getCardDoc(c)?.url || '';
-      const statusText = c.status === 'bloqueado'
-        ? `Bloqueado (${c.blockType || '—'}): ${c.blockReason || ''}`
-        : (getCol(c.status)?.label || c.status);
-
-      let health = 'Verde';
-      if (c.status === 'bloqueado' || (calcPct >= 100 && c.status !== 'concluido')) health = 'Vermelho';
-      else if (calcPct >= 75 && c.status !== 'concluido') health = 'Amarelo';
-      else if (c.status === 'backlog') health = 'Cinza';
-
-      return {
-        rowId: c.id,
-        sourceType: 'AUTO',
-        cardId: c.id,
-        syncedFromBoard: true,
-        boardStatusLabel: boardComp?.boardStatusLabel || '',
-        title: c.title,
-        dmd: mergeDemandIdAndStory(c.dmd, c.storyId) || '—',
-        sei: c.sei || 'Pendente',
-        devName: owner ? owner.name : 'A definir',
-        estimatedHours: estH,
-        completedHours: execH,
-        progressPct: calcPct,
-        statusText,
-        dueDate: spObj?.endDate ? formatDateBr(spObj.endDate) : (c.sprintId === 'BACKLOG' ? 'Backlog' : '—'),
-        health,
-        billingStatus: meta.billingStatus,
-        evidenceUrl: docUrl,
-        approved: meta.approved,
-        approvedBy: meta.approvedBy,
-        approvedAt: meta.approvedAt,
-        lastUpdatedBy: meta.lastUpdatedBy,
-        lastUpdatedAt: meta.lastUpdatedAt,
-        lastActionSummary: meta.lastActionSummary
-      };
+    document.querySelectorAll('.nav-item[data-tab]').forEach(btn => {
+      const tab = btn.dataset.tab;
+      const allowed = canAccessModule(tab);
+      btn.classList.toggle('hidden', !allowed);
     });
 
-    const manualRows = (state.billingManualRows || []).map(m => {
-      const mergedId = mergeDemandIdAndStory(m.dmd, m.storyId) || '—';
-      const estH = parseFloat(m.estimatedHours) || 0;
-      const matchedCard = findMatchingSpmCard(mergedId, m.title);
-      const boardComp = computeBoardCompletion(matchedCard, estH);
+    const activeTabBtn = document.querySelector('.nav-item.active');
+    if (activeTabBtn && activeTabBtn.classList.contains('hidden')) {
+      const firstAllowed = Array.from(document.querySelectorAll('.nav-item[data-tab]')).find(b => !b.classList.contains('hidden'));
+      if (firstAllowed) switchTab(firstAllowed.dataset.tab);
+    }
 
-      const execH = boardComp ? boardComp.completedHours : (parseFloat(m.completedHours) || 0);
-      const calcPct = boardComp ? boardComp.progressPct : Math.min(100, Math.max(0, parseFloat(m.progressPct) || 0));
+    const sp = getSprint();
+    const selSp = $('#sprint-select');
+    selSp.innerHTML = state.sprints.map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name}</option>`).join('');
 
-      return {
-        rowId: m.id,
-        sourceType: 'MANUAL',
-        cardId: matchedCard ? matchedCard.id : null,
-        syncedFromBoard: !!boardComp,
-        boardStatusLabel: boardComp ? boardComp.boardStatusLabel : '',
-        title: m.title,
-        dmd: mergedId,
-        sei: m.sei || '—',
-        devName: m.devName || (matchedCard ? (users.find(u => u.id === matchedCard.assigneeId)?.name || 'A definir') : 'A definir'),
-        estimatedHours: estH,
-        completedHours: execH,
-        progressPct: calcPct,
-        statusText: boardComp && m.statusText === 'Acompanhamento'
-          ? boardComp.boardStatusLabel
-          : (m.statusText || 'Acompanhamento'),
-        dueDate: m.dueDate || '—',
-        health: m.health || 'Cinza',
-        billingStatus: m.billingStatus || (m.approved ? 'Faturado' : 'Não Faturado'),
-        evidenceUrl: m.evidenceUrl || '',
-        approved: !!m.approved,
-        approvedBy: m.approvedBy || '',
-        approvedAt: m.approvedAt || '',
-        lastUpdatedBy: m.lastUpdatedBy || '',
-        lastUpdatedAt: m.lastUpdatedAt || '',
-        lastActionSummary: m.lastActionSummary || ''
-      };
-    });
+    const badge = $('#sprint-lock-badge');
+    badge.textContent = sp.status.toUpperCase();
+    badge.className = `sprint-lock-badge ${sp.status}`;
+    $('#sprint-dates').textContent = `${formatDateBr(sp.startDate)} → ${formatDateBr(sp.endDate)} (${getSprintBaseHours(sp)}h base)`;
 
-    return [...autoRows, ...manualRows];
+    const canManageSprint = isPM() || hasAnyRole(['LT']);
+    $('#btn-new-sprint').classList.toggle('hidden', !canManageSprint);
+    $('#btn-close-sprint').classList.toggle('hidden', !canManageSprint || sp.status === 'encerrada');
+    $('#btn-new-card').classList.toggle('hidden', sp.status === 'encerrada' || !canAccessModule('board'));
+    $('#btn-whatif').classList.toggle('hidden', !canManageSprint);
+
+    const pillNotif = $('#pill-notif-count');
+    if (pillNotif) {
+      pillNotif.textContent = state.notifications.length;
+      pillNotif.classList.toggle('alert', state.notifications.some(n => n.level === 'danger' || n.level === 'warn'));
+    }
+
+    checkSprintClosingAlert(false);
   }
 
-  function csvEscape(val) {
-    const str = String(val ?? '').replace(/\r?\n/g, ' ').trim();
-    return `"${str.replace(/"/g, '""')}"`;
+  function renderNotifications() {
+    const list = $('#notif-list');
+    if (!list) return;
+    if (!state.notifications.length) {
+      list.innerHTML = '<div class="notif-item">Nenhuma notificação registrada até o momento.</div>';
+      return;
+    }
+    list.innerHTML = state.notifications.map(n => `
+      <div class="notif-item ${n.level}">
+        <strong>[${n.time}] ${n.title}</strong>
+        <div>${n.message}</div>
+      </div>
+    `).join('');
   }
 
-  function exportBillingCSV(rowsToExport = null) {
-    const rows = Array.isArray(rowsToExport) ? rowsToExport : buildCombinedBillingRows();
-    const headers = [
-      'Origem', 'Demanda (Título)', 'ID Demanda', 'Processo SEI', 'DEV',
-      'Horas Estimativas (h)', 'Horas Conclusão (h)', 'Concluído (%)',
-      'Status / Impedimento', 'Prazo', 'Saúde', 'Status Faturamento',
-      'OK Faturamento', 'Quem deu OK', 'Data/Hora OK',
-      'Link Evidência SharePoint/OneDrive', 'Última Atualização (Usuário)',
-      'Última Atualização (Data/Hora)', 'Resumo Última Ação'
-    ];
+  function checkHourAlerts(card, prevExecuted) {
+    if (!card.planned || card.planned <= 0) return;
+    const pct = (card.executed / card.planned) * 100;
+    const prevPct = (prevExecuted / card.planned) * 100;
+    card.alertedLevels = card.alertedLevels || [];
+    const devName = getUser(card.assigneeId).name;
 
-    const lines = [headers.map(csvEscape).join(';')];
-    rows.forEach(r => {
-      lines.push([
-        r.sourceType === 'MANUAL' ? 'Planilha / Manual' : 'Board',
-        r.title, r.dmd, r.sei, r.devName, r.estimatedHours, r.completedHours,
-        r.progressPct, r.statusText, r.dueDate, r.health, r.billingStatus,
-        r.approved ? 'SIM' : 'NÃO', r.approvedBy || '', r.approvedAt || '',
-        r.evidenceUrl || '', r.lastUpdatedBy || '', r.lastUpdatedAt || '',
-        r.lastActionSummary || ''
-      ].map(csvEscape).join(';'));
-    });
-
-    const stamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `faturamento_atualizado_${stamp}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    SoundFX.chime();
-    toast(`CSV do faturamento exportado (${rows.length} linha(s))!`, 'success');
+    if (pct >= 100 && prevPct < 100) {
+      SoundFX.critical();
+      card.alertedLevels.push(100);
+      toast(`🚨 100% das horas atingidas em ${card.dmd}!`, 'error');
+      notify(`🚨 100% Horas Atingidas — ${card.dmd}`, `${card.title} (${devName}) consumiu ${card.executed}h de ${card.planned}h planejadas.`, 'danger');
+    } else if (pct >= 75 && prevPct < 75 && !card.alertedLevels.includes(75)) {
+      SoundFX.critical();
+      card.alertedLevels.push(75);
+      toast(`⚠️ 75% das horas consumidas em ${card.dmd}!`, 'warn');
+      notify(`⚠️ Alerta 75% de Horas — ${card.dmd}`, `${card.title} (${devName}) atingiu ${pct.toFixed(0)}% (${card.executed}h / ${card.planned}h).`, 'warn');
+    }
   }
 
-  function openManualBillingModal(existingId = null) {
-    if (!canCreateManualBilling()) {
-      SoundFX.denied();
-      return toast('Apenas o PM (Gestão) ou usuários autorizados por ele podem incluir/editar linhas manuais de faturamento.', 'error');
-    }
+  function renderWorkflowBuilder() {
+    const diagram = $('#wf-diagram');
+    const list = $('#wf-builder-list');
+    if (!diagram || !list) return;
 
-    const row = existingId ? (state.billingManualRows || []).find(r => r.id === existingId) : null;
-    $('#billing-manual-title').textContent = row
-      ? `✏️ Editar Linha — ${row.dmd || row.title}`
-      : '➕ Incluir Linha Manual de Faturamento';
+    const wf = getWorkflow();
+    const canEditWf = isPM();
 
-    $('#bm-edit-id').value = row ? row.id : '';
-    $('#bm-title').value = row ? row.title : '';
-    $('#bm-dmd').value = row && row.dmd !== '—' ? row.dmd : '';
-    $('#bm-sei').value = row && row.sei !== '—' && row.sei !== 'Pendente' ? row.sei : '';
-    $('#bm-dev').value = row && row.devName !== 'A definir' ? row.devName : '';
-    $('#bm-est').value = row ? row.estimatedHours : 0;
-    $('#bm-exec').value = row ? row.completedHours : 0;
-    $('#bm-pct').value = row ? row.progressPct : 0;
-    $('#bm-due').value = row && row.dueDate !== '—' ? row.dueDate : '';
-    $('#bm-health').value = row ? row.health : 'Verde';
-    $('#bm-status-note').value = row ? row.statusText : 'Entregue em produção';
-    $('#bm-billing-status').value = row ? row.billingStatus : 'Não Faturado';
-    $('#bm-evidence-link').value = row ? row.evidenceUrl : '';
-    $('#bm-ok-check').checked = row ? !!row.approved : false;
-    $('#bm-approved-by').value = row ? row.approvedBy : '';
-
-    $('#modal-billing-manual').classList.remove('hidden');
-  }
-
-  function handleManualBillingSubmit(e) {
-    e.preventDefault();
-    if (!canCreateManualBilling()) {
-      SoundFX.denied();
-      return toast('Permissão negada para salvar linha manual de faturamento.', 'error');
-    }
-
-    const editId = $('#bm-edit-id').value;
-    const title = $('#bm-title').value.trim();
-    if (!title) return toast('Informe o título da demanda.', 'warn');
-
-    const linkVal = $('#bm-evidence-link').value.trim();
-    if (linkVal && !isValidProdespLink(linkVal)) {
-      SoundFX.denied();
-      return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
-    }
-
-    const approved = $('#bm-ok-check').checked;
-    const approvedBy = $('#bm-approved-by').value.trim() || (approved ? getUser().name : '');
-    let billingStatus = $('#bm-billing-status').value;
-    if (approved && billingStatus === 'Não Faturado') billingStatus = 'Faturado';
-
-    const existing = editId ? (state.billingManualRows || []).find(r => r.id === editId) : null;
-    const record = {
-      id: existing ? existing.id : ('bm_' + Date.now()),
-      title,
-      dmd: mergeDemandIdAndStory($('#bm-dmd').value.trim(), ''),
-      storyId: '',
-      sei: $('#bm-sei').value.trim(),
-      devName: $('#bm-dev').value.trim(),
-      estimatedHours: parseFloat($('#bm-est').value) || 0,
-      completedHours: parseFloat($('#bm-exec').value) || 0,
-      progressPct: Math.min(100, Math.max(0, parseFloat($('#bm-pct').value) || 0)),
-      dueDate: $('#bm-due').value.trim(),
-      health: $('#bm-health').value,
-      statusText: $('#bm-status-note').value.trim() || 'Acompanhamento',
-      billingStatus,
-      evidenceUrl: linkVal,
-      approved,
-      approvedBy: approved ? approvedBy : '',
-      approvedAt: approved ? (existing?.approved && existing?.approvedBy === approvedBy && existing?.approvedAt ? existing.approvedAt : formatNowBr()) : ''
-    };
-
-    stampAudit(record, existing ? 'Linha atualizada' : 'Linha manual incluída');
-
-    if (!Array.isArray(state.billingManualRows)) state.billingManualRows = [];
-    if (existing) {
-      const idx = state.billingManualRows.findIndex(r => r.id === editId);
-      state.billingManualRows[idx] = record;
-    } else {
-      state.billingManualRows.unshift(record);
-    }
-
-    saveState();
-    SoundFX.chime();
-    $('#modal-billing-manual').classList.add('hidden');
-    notify(
-      existing ? 'Faturamento Atualizado' : 'Nova Linha Manual de Faturamento',
-      `${record.dmd || record.title} — Estimativa: ${record.estimatedHours}h | Status: ${record.billingStatus}${record.approved ? ` | OK: ${record.approvedBy}` : ''} | Por: ${record.lastUpdatedBy} em ${record.lastUpdatedAt}`
-    );
-    toast(existing ? 'Linha atualizada!' : 'Linha manual incluída no Faturamento!', 'success');
-    renderBilling();
-  }
-
-  function updateAutoBillingRow(cardId, patch, summaryLabel) {
-    if (!canOperateBilling()) {
-      SoundFX.denied();
-      return toast('Apenas o PM ou usuários autorizados pela Gestão podem alterar o faturamento.', 'error');
-    }
-
-    if (!state.billingByCard || typeof state.billingByCard !== 'object') state.billingByCard = {};
-    const prev = getCardBillingMeta(cardId);
-    const next = { ...prev, ...patch };
-
-    if (next.approved && !next.approvedAt) {
-      next.approvedAt = formatNowBr();
-    }
-    if (!next.approved) {
-      next.approvedAt = '';
-    }
-    if (next.approved && next.billingStatus === 'Não Faturado') {
-      next.billingStatus = 'Faturado';
-    }
-
-    stampAudit(next, summaryLabel || 'Atualização de faturamento');
-    state.billingByCard[cardId] = next;
-
-    const card = state.cards.find(c => c.id === cardId);
-    if (next.estimatedOverride !== null && next.estimatedOverride !== undefined && card) {
-      const estNum = Math.max(0, parseFloat(next.estimatedOverride) || 0);
-      card.originalPlanned = estNum;
-      card.planned = estNum;
-    }
-    if (next.evidenceUrl && isValidProdespLink(next.evidenceUrl) && card && !getCardDoc(card)?.url) {
-      card.reqDoc = buildDocObject(next.evidenceUrl, `Evidência_${card.dmd || card.id}`);
-    }
-
-    saveState();
-    SoundFX.chime();
-    const labelRef = card ? `${card.dmd || card.title}` : cardId;
-    notify(
-      `Faturamento — ${labelRef}`,
-      `Status: ${next.billingStatus}${next.approved ? ` | OK: ${next.approvedBy || getUser().name} (${next.approvedAt})` : ''}\nAtualizado por: ${next.lastUpdatedBy} em ${next.lastUpdatedAt}`
-    );
-    renderBilling();
-  }
-function renderBilling() {
-    ensureBillingDom();
-    const container = $('#billing-content');
-    const actionsEl = $('#billing-header-actions');
-    if (!container) return;
-
-    const allRows = buildCombinedBillingRows();
-    if ($('#nav-billing-count')) $('#nav-billing-count').textContent = allRows.length;
-
-    const canOp = canOperateBilling();
-    const canManual = canCreateManualBilling();
-
-    const prevStatusFilter = $('#bill-filter-status')?.value || 'ALL';
-    const prevOriginFilter = $('#bill-filter-origin')?.value || 'ALL';
-    const prevSearch = ($('#bill-search-input')?.value || '').trim().toLowerCase();
-
-    const filtered = allRows.filter(r => {
-      if (prevStatusFilter === 'BILLED' && !r.approved && r.billingStatus !== 'Faturado') return false;
-      if (prevStatusFilter === 'PENDING' && (r.approved || r.billingStatus === 'Faturado')) return false;
-      if (prevStatusFilter === 'NO_LINK' && isValidProdespLink(r.evidenceUrl)) return false;
-      if (prevOriginFilter !== 'ALL' && r.sourceType !== prevOriginFilter) return false;
-      if (prevSearch) {
-        const hay = `${r.title} ${r.dmd} ${r.sei} ${r.devName} ${r.approvedBy} ${r.lastUpdatedBy}`.toLowerCase();
-        if (!hay.includes(prevSearch)) return false;
-      }
-      return true;
-    });
-
-    if (actionsEl) {
-      actionsEl.innerHTML = `
-        <button type="button" id="btn-export-billing-csv" class="btn-secondary">📥 Exportar CSV Faturamento</button>
-        ${canManual
-          ? `<button type="button" id="btn-add-billing-manual" class="btn-primary">+ Incluir Linha Manual</button>`
-          : `<span class="hint">🔒 Inclusão manual restrita à Gestão (PM) ou delegados</span>`}
+    diagram.innerHTML = wf.map((col, idx) => {
+      const isEx = col.id === 'bloqueado' || col.id === 'cancelado' || col.id === 'reprovado_qa';
+      const gateObj = GATE_OPTIONS.find(g => g.id === col.gate);
+      return `
+        <div class="wf-node ${isEx ? 'exception' : ''}">
+          <div class="wf-node-title">${col.label}</div>
+          <div class="wf-node-roles">${col.roles.join(' · ')}</div>
+          ${col.gate && col.gate !== 'none' ? `<div class="wf-node-gate">🔒 ${gateObj ? gateObj.label : col.gate}</div>` : ''}
+        </div>
+        ${idx < wf.length - 1 ? '<div class="wf-arrow">→</div>' : ''}
       `;
-      actionsEl.querySelector('#btn-export-billing-csv')?.addEventListener('click', () => exportBillingCSV(filtered));
-      actionsEl.querySelector('#btn-add-billing-manual')?.addEventListener('click', () => openManualBillingModal(null));
-    }
+    }).join('');
 
-    const billedCount = allRows.filter(r => r.approved || r.billingStatus === 'Faturado').length;
-    const billedHours = +allRows
-      .filter(r => r.approved || r.billingStatus === 'Faturado')
-      .reduce((acc, r) => acc + (r.completedHours || r.estimatedHours || 0), 0)
-      .toFixed(1);
-    const pendingBillingCount = allRows.length - billedCount;
-    const manualCount = allRows.filter(r => r.sourceType === 'MANUAL').length;
+    list.innerHTML = wf.map(col => {
+      const fromOptions = wf.filter(x => x.id !== col.id);
+      const isAnyFrom = col.from.includes('ANY');
 
-    let permsPanelHtml = '';
-    if (isPM()) {
-      const nonPmUsers = getUsers().filter(u => u.role !== 'PM');
-      permsPanelHtml = `
-        <div class="panel-box glass" style="margin-bottom:16px;">
-          <h3 style="margin-bottom:6px;">🛡️ Governança de Permissões do Faturamento (Gestão / PM)</h3>
-          <div class="hint" style="margin-bottom:12px;">
-            O <strong>PM</strong> sempre possui acesso total. Marque abaixo quais usuários têm permissão delegada para <strong>operar/dar OK no faturamento</strong> e/ou <strong>incluir linha manual</strong>.
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
-            ${nonPmUsers.map(u => {
-              const isOp = (state.billingPermissions?.operators || []).includes(u.id);
-              const isMan = (state.billingPermissions?.manualCreators || []).includes(u.id);
+      return `
+        <div class="wf-row" data-col-id="${col.id}">
+          <div class="wf-row-title">${col.label}</div>
+
+          <div class="wf-chip-group">
+            <span class="wf-chip pm-locked" title="PM sempre possui acesso total">PM (Fixo)</span>
+            ${EXTRA_ROLES.map(r => {
+              const active = col.roles.includes(r);
               return `
-                <div style="padding:10px 12px;border-radius:8px;background:var(--bg-surface-soft);border:1px solid var(--border-glass);">
-                  <div style="font-weight:700;font-size:13px;margin-bottom:6px;">${u.name} <span class="hint">(${u.role})</span></div>
-                  <label class="checkbox-inline" style="margin-top:2px;">
-                    <input type="checkbox" class="bill-perm-op" data-uid="${u.id}" ${isOp ? 'checked' : ''} />
-                    <span>Pode operar / dar OK no faturamento</span>
-                  </label>
-                  <label class="checkbox-inline" style="margin-top:4px;">
-                    <input type="checkbox" class="bill-perm-man" data-uid="${u.id}" ${isMan ? 'checked' : ''} />
-                    <span>Pode incluir / editar linha manual</span>
-                  </label>
-                </div>
+                <label class="wf-chip ${active ? 'active' : ''}" data-role="${r}">
+                  <input type="checkbox" class="wf-role-cb" value="${r}" ${active ? 'checked' : ''} ${!canEditWf ? 'disabled' : ''} />
+                  <span>${r}</span>
+                </label>
               `;
             }).join('')}
           </div>
+
+          <div class="wf-chip-group">
+            ${col.from.length === 0 && !isAnyFrom
+              ? '<span class="hint">Etapa inicial (sem origem)</span>'
+              : `
+                <label class="wf-chip ${isAnyFrom ? 'active' : ''}">
+                  <input type="checkbox" class="wf-from-any" ${isAnyFrom ? 'checked' : ''} ${!canEditWf ? 'disabled' : ''} />
+                  <span>QUALQUER ETAPA</span>
+                </label>
+                ${fromOptions.map(src => {
+                  const active = !isAnyFrom && col.from.includes(src.id);
+                  return `
+                    <label class="wf-chip ${active ? 'active' : ''}" data-from="${src.id}">
+                      <input type="checkbox" class="wf-from-cb" value="${src.id}" ${active ? 'checked' : ''} ${isAnyFrom || !canEditWf ? 'disabled' : ''} />
+                      <span>← ${src.label}</span>
+                    </label>
+                  `;
+                }).join('')}
+              `
+            }
+          </div>
+
+          <div>
+            <select class="select-dark wf-gate-select" style="width:100%" ${!canEditWf ? 'disabled' : ''}>
+              ${GATE_OPTIONS.map(g => `<option value="${g.id}" ${col.gate === g.id ? 'selected' : ''}>${g.label}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    list.querySelectorAll('.wf-role-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const row = cb.closest('.wf-row');
+        const col = getCol(row.dataset.colId);
+        const checked = Array.from(row.querySelectorAll('.wf-role-cb:checked')).map(x => x.value);
+        col.roles = ['PM', ...checked];
+        cb.closest('.wf-chip').classList.toggle('active', cb.checked);
+        saveState();
+        renderWorkflowBuilder();
+        renderBoard();
+      });
+    });
+
+    list.querySelectorAll('.wf-from-any').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const row = cb.closest('.wf-row');
+        const col = getCol(row.dataset.colId);
+        col.from = cb.checked ? ['ANY'] : [];
+        saveState();
+        renderWorkflowBuilder();
+      });
+    });
+
+    list.querySelectorAll('.wf-from-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const row = cb.closest('.wf-row');
+        const col = getCol(row.dataset.colId);
+        col.from = Array.from(row.querySelectorAll('.wf-from-cb:checked')).map(x => x.value);
+        cb.closest('.wf-chip').classList.toggle('active', cb.checked);
+        saveState();
+        renderWorkflowBuilder();
+      });
+    });
+
+    list.querySelectorAll('.wf-gate-select').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const row = sel.closest('.wf-row');
+        const col = getCol(row.dataset.colId);
+        col.gate = sel.value;
+        saveState();
+        renderWorkflowBuilder();
+        toast(`Regra de transição atualizada em "${col.label}".`, 'info');
+      });
+    });
+  }
+  function renderBoard() {
+    const devFilter = $('#filter-dev').value;
+    const tagFilter = $('#filter-tag').value;
+    const sp = getSprint();
+    const isLocked = sp.status === 'encerrada';
+    const wf = getWorkflow();
+
+    const selDev = $('#filter-dev');
+    const prevDev = selDev.value;
+    const techUsers = getTechUsers();
+    selDev.innerHTML = `<option value="ALL">Todos os Devs</option>` +
+      `<option value="UNASSIGNED" ${prevDev === 'UNASSIGNED' ? 'selected' : ''}>A Definir (Não Alocado)</option>` +
+      techUsers.map(d => `<option value="${d.id}" ${prevDev === d.id ? 'selected' : ''}>${d.name}</option>`).join('');
+    if (prevDev) selDev.value = prevDev;
+
+    const cards = getSprintCards(sp.id).filter(c => {
+      if (devFilter !== 'ALL' && c.assigneeId !== devFilter) return false;
+      if (tagFilter === 'NO_SEI' && c.sei) return false;
+      if (tagFilter === 'GMUD' && !c.gmud) return false;
+      if (tagFilter === 'BLOCKED' && c.status !== 'bloqueado') return false;
+      if (tagFilter === 'CRITICAL' && !(c.planned > 0 && c.executed / c.planned >= 0.75)) return false;
+      return true;
+    });
+
+    const board = $('#kanban-board');
+    board.innerHTML = '';
+
+    wf.forEach(col => {
+      const colCards = cards.filter(c => c.status === col.id);
+      const colEl = document.createElement('div');
+      colEl.className = 'kanban-col';
+      colEl.dataset.status = col.id;
+
+      colEl.innerHTML = `
+        <div class="col-header">
+          <div>
+            <span class="col-title">${col.label}</span>
+            <span class="col-owner">${formatOwnerLabel(col.roles)}</span>
+          </div>
+          <span class="col-count">${colCards.length}</span>
+        </div>
+      `;
+
+      if (!isLocked) {
+        colEl.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          colEl.classList.add('drag-over');
+        });
+        colEl.addEventListener('dragleave', () => colEl.classList.remove('drag-over'));
+        colEl.addEventListener('drop', (e) => {
+          e.preventDefault();
+          colEl.classList.remove('drag-over');
+          const cid = draggedCardId || e.dataTransfer.getData('text/plain');
+          if (cid) attemptMoveCard(cid, col.id);
+        });
+      }
+
+      colCards.forEach(card => {
+        const dev = card.assigneeId === 'UNASSIGNED'
+          ? { name: 'A Definir', id: 'UNASSIGNED' }
+          : getUser(card.assigneeId);
+        const pct = card.planned > 0 ? Math.min(999, Math.round((card.executed / card.planned) * 100)) : 0;
+        const isCrit = card.planned > 0 && (card.executed / card.planned) >= 0.75;
+        const barClass = pct >= 100 ? 'danger' : pct >= 75 ? 'warn' : '';
+        const ageDays = Math.max(1, Math.floor((Date.now() - (card.createdAt || Date.now())) / 86400000));
+        const hasDoc = !!getCardDoc(card);
+
+        const cardEl = document.createElement('div');
+        cardEl.className = `kanban-card ${isCrit ? 'pulse-critical' : ''}`;
+        cardEl.draggable = !isLocked;
+        cardEl.dataset.id = card.id;
+
+        const moveOptionsHtml = wf
+          .filter(targetCol => targetCol.id !== card.status)
+          .map(targetCol => `<option value="${targetCol.id}">Mover para: ${targetCol.label}</option>`)
+          .join('');
+
+        cardEl.innerHTML = `
+          <div class="card-top">
+            <span class="card-id">${card.dmd}</span>
+            <span class="card-age">${ageDays}d</span>
+          </div>
+          <div class="card-title">${card.title}</div>
+          <div class="card-badges">
+            ${!card.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : ''}
+            ${card.gmud ? `<span class="badge badge-gmud">GMUD: ${card.gmud}</span>` : ''}
+            ${hasDoc ? `<span class="badge badge-gmud">🔗 DOC</span>` : ''}
+            ${card.status === 'bloqueado' ? `<span class="badge badge-ext-block">🔒 ${card.blockType || 'BLOQUEADO'}</span>` : ''}
+            ${isCrit ? `<span class="badge badge-crit">🔥 ${pct}% HORAS</span>` : ''}
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-fill ${barClass}" style="width:${Math.min(100, pct)}%"></div>
+          </div>
+          <div class="card-footer">
+            <span>👤 ${dev.name}</span>
+            <span><strong>${card.executed}h</strong> / ${card.planned}h (${card.sp || 0} SP)</span>
+          </div>
+          ${!isLocked ? `
+            <div class="card-move-bar">
+              <select class="card-move-select" aria-label="Mover demanda">
+                <option value="">⇄ Mover para etapa...</option>
+                ${moveOptionsHtml}
+              </select>
+            </div>
+          ` : ''}
+        `;
+
+        cardEl.addEventListener('dragstart', (e) => {
+          draggedCardId = card.id;
+          e.dataTransfer.setData('text/plain', card.id);
+          cardEl.classList.add('dragging');
+          SoundFX.drop();
+        });
+        cardEl.addEventListener('dragend', () => {
+          cardEl.classList.remove('dragging');
+          draggedCardId = null;
+        });
+        cardEl.addEventListener('click', (e) => {
+          if (e.target.closest('.card-move-bar')) return;
+          openCardModal(card.id);
+        });
+
+        const moveSel = cardEl.querySelector('.card-move-select');
+        if (moveSel) {
+          moveSel.addEventListener('click', (e) => e.stopPropagation());
+          moveSel.addEventListener('change', (e) => {
+            const targetStatus = e.target.value;
+            e.target.value = '';
+            if (targetStatus) attemptMoveCard(card.id, targetStatus);
+          });
+        }
+
+        colEl.appendChild(cardEl);
+      });
+
+      board.appendChild(colEl);
+    });
+
+    const totalSp = cards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
+    const totalPlanned = cards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
+    const totalExec = cards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
+    const capTotal = techUsers.reduce((a, d) => a + getUserCapacityStats(d.id, sp.id).capNet, 0);
+    const saldoTotal = +(capTotal - totalExec).toFixed(1);
+    const wipDev = getSprintCards(sp.id).filter(c => c.status === 'em_dev').length;
+    const wipLimit = state.config.wipLimit || 2;
+
+    $('#wip-summary').innerHTML = `
+      <span>SP na Sprint: <strong>${totalSp} SP</strong></span>
+      <span class="sep">|</span>
+      <span>Horas Planejadas: <strong>${totalPlanned}h</strong></span>
+      <span class="sep">|</span>
+      <span>Executado: <strong>${totalExec}h</strong></span>
+      <span class="sep">|</span>
+      <span>Saldo vs Cap. Líquida (${capTotal}h): <strong style="color:${saldoTotal < 0 ? 'var(--pink)' : 'var(--emerald)'}">${saldoTotal}h</strong></span>
+      <span class="sep">|</span>
+      <span>WIP Dev: <strong style="color:${wipDev > wipLimit ? 'var(--pink)' : 'var(--cyan)'}">${wipDev}</strong></span>
+    `;
+  }
+  function attemptMoveCard(cardId, targetStatus) {
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) return;
+    const sp = getSprint(card.sprintId);
+    if (sp && sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: movimentações bloqueadas.', 'error');
+    }
+    if (card.status === targetStatus) return;
+
+    const targetCol = getCol(targetStatus);
+    const fromCol = getCol(card.status);
+    if (!targetCol) return;
+
+    const isPMUser = isPM();
+    const bypassSeq = isPMUser && !!state.config.pmBypassSequence;
+
+    if (!isPMUser && !hasAnyRole(targetCol.roles)) {
+      SoundFX.denied();
+      shakeCard(cardId);
+      return toast(`Acesso negado: etapa "${targetCol.label}" exige perfil ${targetCol.roles.join(' ou ')}.`, 'error');
+    }
+
+    if (!bypassSeq && targetCol.from.length > 0 && !targetCol.from.includes('ANY')) {
+      if (!targetCol.from.includes(card.status)) {
+        SoundFX.denied();
+        shakeCard(cardId);
+        const allowedNames = targetCol.from.map(id => getCol(id)?.label || id).join(' ou ');
+        return toast(`Fluxo inválido: "${targetCol.label}" só pode vir de ${allowedNames}.`, 'error');
+      }
+    }
+
+    if (targetStatus === 'em_dev' && !bypassSeq) {
+      const wipLimit = state.config.wipLimit || 2;
+      const devWip = getSprintCards(card.sprintId).filter(c => c.assigneeId === card.assigneeId && c.status === 'em_dev' && c.id !== card.id).length;
+      if (devWip >= wipLimit) {
+        SoundFX.denied();
+        shakeCard(cardId);
+        return toast(`Limite WIP (${wipLimit}) atingido para este desenvolvedor em "Em Desenvolvimento".`, 'error');
+      }
+    }
+
+    const gate = targetCol.gate || 'none';
+    if (gate === 'assign' && (!getCardDoc(card) || !card.assigneeId || card.assigneeId === 'UNASSIGNED')) {
+      openGateModal(card, targetStatus, 'assign');
+      return;
+    }
+    if (gate === 'homol' && !card.homolEvidence) {
+      openGateModal(card, targetStatus, 'homol');
+      return;
+    }
+    if (gate === 'gmud' && !card.gmud) {
+      openGateModal(card, targetStatus, 'gmud');
+      return;
+    }
+    if (gate === 'block') {
+      openGateModal(card, targetStatus, 'block');
+      return;
+    }
+    if (gate === 'cancel') {
+      openGateModal(card, targetStatus, 'cancel');
+      return;
+    }
+
+    finalizeCardMove(card, targetStatus, fromCol, targetCol);
+  }
+
+  function finalizeCardMove(card, targetStatus, fromCol, targetCol, extra = {}) {
+    const prevStatus = card.status;
+    if (targetStatus === 'bloqueado' && prevStatus !== 'bloqueado') {
+      card.prevStatus = prevStatus;
+    } else if (prevStatus === 'bloqueado' && targetStatus !== 'bloqueado') {
+      card.blockType = '';
+      card.blockReason = '';
+      card.prevStatus = '';
+    }
+
+    if (extra.blockType) card.blockType = extra.blockType;
+    if (extra.blockReason) card.blockReason = extra.blockReason;
+    if (extra.gmud) card.gmud = extra.gmud;
+    if (extra.homolEvidence) card.homolEvidence = extra.homolEvidence;
+
+    card.status = targetStatus;
+    if (!card.startedAt && targetStatus === 'em_dev') {
+      card.startedAt = formatNowBr();
+    }
+    if (targetStatus === 'concluido' && !card.completedAt) {
+      card.completedAt = formatNowBr();
+    }
+
+    const u = getUser();
+    card.statusHistory = card.statusHistory || [];
+    card.statusHistory.push({
+      date: formatNowBr(),
+      from: fromCol ? fromCol.label : prevStatus,
+      to: targetCol.label,
+      by: `${u.name} (${u.role})`,
+      note: extra.blockReason ? `${extra.blockType || 'Bloqueio'}: ${extra.blockReason}` : (extra.gmud ? `GMUD: ${extra.gmud}` : '')
+    });
+
+    saveState();
+    renderAll();
+
+    if (targetStatus === 'concluido') {
+      SoundFX.celebrate();
+      toast(`🎉 ${card.dmd} concluída!`, 'success');
+      notify(`✅ Demanda Concluída — ${card.dmd}`, `${card.title} movida para Concluído por ${u.name}.`, 'info');
+    } else if (targetStatus === 'bloqueado') {
+      SoundFX.critical();
+      toast(`🔒 ${card.dmd} marcada como Bloqueada.`, 'warn');
+      notify(`🔒 Demanda Bloqueada — ${card.dmd}`, `${card.title} bloqueada (${extra.blockType || 'Impedimento'}): ${extra.blockReason || ''}`, 'danger');
+    } else {
+      SoundFX.chime();
+      toast(`${card.dmd} → ${targetCol.label}`, 'success');
+    }
+  }
+
+  function shakeCard(cardId) {
+    const el = document.querySelector(`.kanban-card[data-id="${cardId}"]`);
+    if (!el) return;
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+  }
+
+  function openGateModal(card, targetStatus, gateType) {
+    pendingTransition = { cardId: card.id, targetStatus, gateType };
+    const targetCol = getCol(targetStatus);
+    $('#gate-modal-title').textContent = `Regra de Etapa — ${targetCol ? targetCol.label : targetStatus}`;
+    $('#gate-card-summary').textContent = `${card.dmd} — ${card.title}`;
+
+    $$('.gate-step').forEach(s => s.classList.add('hidden'));
+    $('#gate-error').classList.add('hidden');
+
+    const techUsers = getTechUsers();
+    const selDev = $('#gate-assignee');
+    selDev.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+      techUsers.map(d => `<option value="${d.id}" ${card.assigneeId === d.id ? 'selected' : ''}>${d.name}</option>`).join('');
+
+    const existingDoc = getCardDoc(card);
+    if ($('#gate-doc-url')) $('#gate-doc-url').value = existingDoc?.url || '';
+    if ($('#gate-doc-title')) $('#gate-doc-title').value = existingDoc?.title || existingDoc?.name || '';
+    if ($('#gate-homol-url')) $('#gate-homol-url').value = card.homolEvidence?.url || '';
+    if ($('#gate-homol-title')) $('#gate-homol-title').value = card.homolEvidence?.title || card.homolEvidence?.name || '';
+    $('#gate-gmud-input').value = card.gmud || '';
+    $('#gate-block-reason').value = '';
+
+    if (gateType === 'assign') $('#gate-assign-fields').classList.remove('hidden');
+    if (gateType === 'homol') $('#gate-homol-fields').classList.remove('hidden');
+    if (gateType === 'gmud') $('#gate-gmud-fields').classList.remove('hidden');
+    if (gateType === 'block') $('#gate-block-fields').classList.remove('hidden');
+    if (gateType === 'cancel') $('#gate-cancel-fields').classList.remove('hidden');
+
+    $('#modal-gate').classList.remove('hidden');
+  }
+  function handleGateConfirm(e) {
+    e.preventDefault();
+    if (!pendingTransition) return;
+    const { cardId, targetStatus, gateType } = pendingTransition;
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) return;
+
+    const fromCol = getCol(card.status);
+    const targetCol = getCol(targetStatus);
+    const errEl = $('#gate-error');
+    errEl.classList.add('hidden');
+
+    if (gateType === 'assign') {
+      const assigneeId = $('#gate-assignee').value;
+      const docUrl = ($('#gate-doc-url')?.value || '').trim();
+      const docTitle = ($('#gate-doc-title')?.value || '').trim();
+      const hasExistingDoc = !!getCardDoc(card);
+
+      if (!assigneeId || assigneeId === 'UNASSIGNED') {
+        SoundFX.denied();
+        errEl.textContent = 'Selecione um desenvolvedor responsável para mover para Pronto p/ Dev.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!hasExistingDoc && !isValidProdespLink(docUrl)) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe um link válido do SharePoint/OneDrive (https://...) para a especificação.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      card.assigneeId = assigneeId;
+      if (docUrl && isValidProdespLink(docUrl)) {
+        card.reqDoc = buildDocObject(docUrl, docTitle);
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol);
+      return;
+    }
+
+    if (gateType === 'homol') {
+      const hUrl = ($('#gate-homol-url')?.value || '').trim();
+      const hTitle = ($('#gate-homol-title')?.value || '').trim();
+      if (!card.homolEvidence && !isValidProdespLink(hUrl)) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe um link válido do SharePoint/OneDrive (https://...) para a evidência de homologação.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (hUrl && isValidProdespLink(hUrl)) {
+        card.homolEvidence = buildDocObject(hUrl, hTitle || 'Evidência de Homologação');
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { homolEvidence: card.homolEvidence });
+      return;
+    }
+
+    if (gateType === 'gmud') {
+      const gmud = $('#gate-gmud-input').value.trim();
+      if (!gmud) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe o número da GMUD / CRQ para concluir a demanda.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { gmud });
+      return;
+    }
+
+    if (gateType === 'block') {
+      const blockType = $('#gate-block-type').value;
+      const blockReason = $('#gate-block-reason').value.trim();
+      if (!blockReason) {
+        SoundFX.denied();
+        errEl.textContent = 'Descreva o motivo do bloqueio/impedimento.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { blockType, blockReason });
+      return;
+    }
+
+    if (gateType === 'cancel') {
+      const cancelReason = $('#gate-cancel-reason').value.trim();
+      if (!cancelReason) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe a justificativa de cancelamento.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { blockType: 'Cancelamento', blockReason: cancelReason });
+    }
+  }
+
+  function openCardModal(cardId = null, forcedStatus = null) {
+    const isEdit = !!cardId;
+    const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
+    const sp = getSprint(card ? card.sprintId : state.activeSprintId);
+    const isLocked = sp && sp.status === 'encerrada';
+    const techUsers = getTechUsers();
+
+    $('#card-modal-title').textContent = isEdit ? `Demanda — ${card.dmd}` : 'Nova Demanda / Card';
+    $('#card-edit-id').value = isEdit ? card.id : '';
+    $('#card-dmd').value = isEdit ? card.dmd : '';
+    $('#card-title').value = isEdit ? card.title : '';
+    $('#card-sei').value = isEdit ? (card.sei || '') : '';
+    $('#card-gmud').value = isEdit ? (card.gmud || '') : '';
+    $('#card-sp').value = isEdit ? (card.sp || 0) : 5;
+    $('#card-planned').value = isEdit ? (card.planned || 0) : 10;
+    $('#card-executed').value = isEdit ? (card.executed || 0) : 0;
+
+    const selStatus = $('#card-status');
+    selStatus.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+    selStatus.value = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
+
+    const selAss = $('#card-assignee');
+    selAss.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+      techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+    selAss.value = isEdit ? (card.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+
+    const docObj = isEdit ? getCardDoc(card) : null;
+    const docUrlInput = $('#card-doc-url');
+    const docTitleInput = $('#card-doc-title');
+    if (docUrlInput) docUrlInput.value = docObj?.url || '';
+    if (docTitleInput) docTitleInput.value = docObj?.title || docObj?.name || '';
+
+    const docLinkArea = $('#card-doc-preview');
+    if (docLinkArea) {
+      if (docObj && docObj.url) {
+        docLinkArea.innerHTML = `
+          <a href="${docObj.url}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+            🔗 Abrir no SharePoint / OneDrive: ${docObj.title || docObj.name}
+          </a>
+          <span class="hint" style="display:block;margin-top:4px;">Atualizado por ${docObj.uploadedBy || 'Equipe'} em ${docObj.uploadedAt || ''}</span>
+        `;
+      } else {
+        docLinkArea.innerHTML = `<span class="hint">Nenhum link SharePoint/OneDrive vinculado ainda.</span>`;
+      }
+    }
+
+    const histEl = $('#card-history-list');
+    if (histEl) {
+      const hist = (card && card.statusHistory) || [];
+      histEl.innerHTML = hist.length
+        ? hist.slice().reverse().map(h => `<div class="notif-item"><strong>${h.date}</strong> • ${h.from} → <strong>${h.to}</strong> (${h.by})${h.note ? `<div class="hint">${h.note}</div>` : ''}</div>`).join('')
+        : '<div class="hint">Sem histórico de movimentações.</div>';
+    }
+
+    const canSave = !isLocked && (isPM() || hasAnyRole(['LT', 'REQ', 'DEV', 'QA']));
+    $('#btn-save-card').classList.toggle('hidden', !canSave);
+    $('#btn-delete-card').classList.toggle('hidden', !isEdit || !isPM());
+
+    $('#modal-card').classList.remove('hidden');
+  }
+
+  function handleCardSubmit(e) {
+    e.preventDefault();
+    const editId = $('#card-edit-id').value;
+    const dmd = $('#card-dmd').value.trim();
+    const title = $('#card-title').value.trim();
+    const sei = $('#card-sei').value.trim();
+    const gmud = $('#card-gmud').value.trim();
+    const sp = Math.max(0, parseFloat($('#card-sp').value) || 0);
+    const planned = Math.max(0, parseFloat($('#card-planned').value) || 0);
+    const executed = Math.max(0, parseFloat($('#card-executed').value) || 0);
+    const status = $('#card-status').value;
+    const assigneeId = $('#card-assignee').value;
+    const docUrl = ($('#card-doc-url')?.value || '').trim();
+    const docTitle = ($('#card-doc-title')?.value || '').trim();
+
+    if (!dmd || !title) {
+      SoundFX.denied();
+      return toast('Preencha o ID da Demanda/Story e o Título.', 'error');
+    }
+    if (docUrl && !isValidProdespLink(docUrl)) {
+      SoundFX.denied();
+      return toast('Informe uma URL válida começando com https:// ou http:// para o SharePoint/OneDrive.', 'error');
+    }
+
+    const u = getUser();
+    if (editId) {
+      const card = state.cards.find(c => c.id === editId);
+      if (!card) return;
+      const prevExec = card.executed || 0;
+      const prevStatus = card.status;
+      card.dmd = dmd;
+      card.title = title;
+      card.sei = sei;
+      card.gmud = gmud;
+      card.sp = sp;
+      card.planned = planned;
+      card.executed = executed;
+      card.assigneeId = assigneeId;
+      if (docUrl) {
+        card.reqDoc = buildDocObject(docUrl, docTitle);
+      }
+      if (prevStatus !== status) {
+        card.status = status;
+        card.statusHistory = card.statusHistory || [];
+        card.statusHistory.push({
+          date: formatNowBr(),
+          from: getCol(prevStatus)?.label || prevStatus,
+          to: getCol(status)?.label || status,
+          by: `${u.name} (${u.role})`
+        });
+      }
+      checkHourAlerts(card, prevExec);
+      saveState();
+      SoundFX.chime();
+      toast(`Card ${card.dmd} atualizado!`, 'success');
+    } else {
+      const newCard = {
+        id: 'c_' + Date.now(),
+        sprintId: status === 'backlog' ? null : state.activeSprintId,
+        dmd,
+        storyId: '',
+        title,
+        assigneeId,
+        sp,
+        planned,
+        originalPlanned: planned,
+        executed,
+        rolloverPlanned: 0,
+        sei,
+        gmud,
+        status,
+        homolEvidence: null,
+        source: 'Manual',
+        reqDoc: docUrl ? buildDocObject(docUrl, docTitle) : null,
+        createdAt: Date.now(),
+        startedAt: status === 'em_dev' ? formatNowBr() : null,
+        completedAt: status === 'concluido' ? formatNowBr() : null,
+        workLogs: [],
+        statusHistory: [{
+          date: formatNowBr(),
+          from: 'Criação',
+          to: getCol(status)?.label || status,
+          by: `${u.name} (${u.role})`
+        }],
+        alertedLevels: [],
+        blockType: '',
+        blockReason: '',
+        prevStatus: ''
+      };
+      state.cards.push(newCard);
+      saveState();
+      SoundFX.chime();
+      toast(`Demanda ${newCard.dmd} criada!`, 'success');
+    }
+
+    $('#modal-card').classList.add('hidden');
+    renderAll();
+  }
+
+  function handleDeleteCard() {
+    if (!isPM()) return toast('Apenas o PM pode excluir cards.', 'error');
+    const id = $('#card-edit-id').value;
+    if (!id) return;
+    if (!confirm('Excluir permanentemente esta demanda?')) return;
+    state.cards = state.cards.filter(c => c.id !== id);
+    delete state.billingByCard[id];
+    saveState();
+    $('#modal-card').classList.add('hidden');
+    SoundFX.drop();
+    toast('Demanda removida.', 'info');
+    renderAll();
+  }
+  function renderBacklog() {
+    const container = $('#backlog-list');
+    if (!container) return;
+    const sp = getSprint();
+    const isLocked = sp && sp.status === 'encerrada';
+    const backlogCards = getBacklogCards();
+
+    const pill = $('#pill-backlog-count');
+    if (pill) pill.textContent = backlogCards.length;
+
+    if (!backlogCards.length) {
+      container.innerHTML = `
+        <div class="panel-box glass" style="text-align:center;padding:28px;">
+          <p class="hint" style="font-size:13px;">Nenhuma demanda no Backlog no momento.</p>
+          <button type="button" class="btn-primary" style="margin-top:12px;" onclick="window.__openNewBacklogCard && window.__openNewBacklogCard()">+ Nova Demanda no Backlog</button>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = backlogCards.map(c => {
+      const hasDoc = !!getCardDoc(c);
+      return `
+        <div class="glass" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="flex:1;min-width:240px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="card-id">${c.dmd}</span>
+              ${!c.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : `<span class="badge badge-gmud">SEI: ${c.sei}</span>`}
+              ${hasDoc ? '<span class="badge badge-gmud">🔗 DOC</span>' : ''}
+              <span class="badge badge-ext-block">${c.sp || 0} SP • ${c.planned || 0}h</span>
+            </div>
+            <div style="font-size:14px;font-weight:700;">${c.title}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-secondary btn-edit-backlog" data-id="${c.id}">Editar / Doc</button>
+            ${!isLocked ? `<button type="button" class="btn-primary btn-send-sprint" data-id="${c.id}">⚡ Enviar p/ ${sp.name}</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.btn-edit-backlog').forEach(btn => {
+      btn.addEventListener('click', () => openCardModal(btn.dataset.id));
+    });
+
+    container.querySelectorAll('.btn-send-sprint').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const card = state.cards.find(x => x.id === btn.dataset.id);
+        if (!card) return;
+        const u = getUser();
+        card.sprintId = sp.id;
+        card.status = 'afazer';
+        card.statusHistory = card.statusHistory || [];
+        card.statusHistory.push({
+          date: formatNowBr(),
+          from: 'Backlog',
+          to: 'A Fazer',
+          by: `${u.name} (${u.role})`,
+          note: `Planejado na ${sp.name}`
+        });
+        saveState();
+        SoundFX.chime();
+        toast(`${card.dmd} enviada para ${sp.name} (A Fazer)!`, 'success');
+        renderAll();
+      });
+    });
+  }
+
+  function renderTimesheet() {
+    const u = getUser();
+    const sp = getSprint();
+    const isLocked = sp.status === 'encerrada';
+    const techUsers = getTechUsers();
+    const targetUserId = (isPM() || hasAnyRole(['LT'])) && $('#ts-user-select')?.value
+      ? $('#ts-user-select').value
+      : (techUsers.some(t => t.id === u.id) ? u.id : (techUsers[0]?.id || u.id));
+
+    const tsUserSel = $('#ts-user-select');
+    if (tsUserSel) {
+      const canPickUser = isPM() || hasAnyRole(['LT']);
+      tsUserSel.closest('.form-group')?.classList.toggle('hidden', !canPickUser);
+      tsUserSel.innerHTML = techUsers.map(t => `<option value="${t.id}" ${t.id === targetUserId ? 'selected' : ''}>${t.name}</option>`).join('');
+      tsUserSel.value = targetUserId;
+    }
+
+    const stats = getUserCapacityStats(targetUserId, sp.id);
+    const summaryEl = $('#timesheet-summary');
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <div class="ts-box glass"><span>Capacidade Líquida</span><strong>${stats.capNet}h</strong></div>
+        <div class="ts-box glass"><span>Horas em Demandas</span><strong>${stats.execCards}h</strong></div>
+        <div class="ts-box glass"><span>Horas em Rotina</span><strong>${stats.execRoutine}h</strong></div>
+        <div class="ts-box glass"><span>Saldo Restante</span><strong style="color:${stats.saldo < 0 ? 'var(--pink)' : 'var(--emerald)'}">${stats.saldo}h</strong></div>
+      `;
+    }
+
+    const lockedBanner = $('#ts-locked-banner');
+    if (lockedBanner) lockedBanner.classList.toggle('hidden', !isLocked);
+
+    const cardSel = $('#ts-card-select');
+    const sprintCards = getSprintCards(sp.id).filter(c => c.status !== 'cancelado');
+    if (cardSel) {
+      const myCards = sprintCards.filter(c => c.assigneeId === targetUserId);
+      const pool = myCards.length ? myCards : sprintCards;
+      cardSel.innerHTML = pool.map(c => `<option value="${c.id}">${c.dmd} — ${c.title} (${c.executed}h/${c.planned}h)</option>`).join('');
+    }
+
+    const routineCatSel = $('#ts-routine-cat');
+    if (routineCatSel && !routineCatSel.options.length) {
+      routineCatSel.innerHTML = ROUTINE_CATEGORIES.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+    }
+
+    const dateInp = $('#ts-date');
+    if (dateInp && !dateInp.value) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      dateInp.value = (todayIso >= sp.startDate && todayIso <= sp.endDate) ? todayIso : sp.startDate;
+    }
+
+    const logs = getSprintDetailedLogs(sp.id).filter(l => l.userId === targetUserId);
+    const listEl = $('#ts-logs-list');
+    if (!listEl) return;
+
+    if (!logs.length) {
+      listEl.innerHTML = '<div class="panel-box glass"><p class="hint">Nenhum apontamento registrado nesta Sprint para este usuário.</p></div>';
+      return;
+    }
+
+    listEl.innerHTML = logs.slice().reverse().map(l => `
+      <div class="ts-row glass">
+        <div>
+          <span class="badge ${l.type === 'ROTINA' ? 'badge-ext-block' : 'badge-gmud'}">${l.type}</span>
+          <strong style="margin-left:6px;">${l.refId ? l.refId + ' — ' : ''}${l.title}</strong>
+          ${l.detail ? `<div class="hint" style="margin-top:3px;">${l.detail}</div>` : ''}
+        </div>
+        <div class="hint">${formatDateBr(l.date)} • ${l.userName}</div>
+        <div style="text-align:center;"><strong class="neon-cyan">${l.hours}h</strong></div>
+        <div style="text-align:right;">
+          ${!isLocked ? `<button type="button" class="btn-danger btn-del-log" data-log-id="${l.id}">Excluir</button>` : '<span class="hint">Bloqueado</span>'}
+        </div>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('.btn-del-log').forEach(btn => {
+      btn.addEventListener('click', () => deleteTimesheetLog(btn.dataset.logId, targetUserId, sp.id));
+    });
+  }
+
+  function handleTimesheetSubmit(e) {
+    e.preventDefault();
+    const sp = getSprint();
+    if (sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: apontamentos bloqueados.', 'error');
+    }
+
+    const u = getUser();
+    const techUsers = getTechUsers();
+    const targetUserId = (isPM() || hasAnyRole(['LT'])) && $('#ts-user-select')?.value
+      ? $('#ts-user-select').value
+      : (techUsers.some(t => t.id === u.id) ? u.id : (techUsers[0]?.id || u.id));
+    const targetUser = getUser(targetUserId);
+
+    const mode = $('#ts-type')?.value || 'DEMANDA';
+    const dateVal = $('#ts-date')?.value || new Date().toISOString().slice(0, 10);
+    const hours = parseFloat($('#ts-hours')?.value);
+    const detail = ($('#ts-detail')?.value || '').trim();
+
+    if (!hours || hours <= 0 || hours > 24) {
+      SoundFX.denied();
+      return toast('Informe uma quantidade válida de horas (entre 0,5 e 24h).', 'error');
+    }
+
+    const logs = getSprintDetailedLogs(sp.id);
+
+    if (mode === 'ROTINA') {
+      const cat = $('#ts-routine-cat')?.value || ROUTINE_CATEGORIES[0];
+      logs.push({
+        id: 'dl_' + Date.now(),
+        date: dateVal,
+        userId: targetUserId,
+        userName: targetUser.name,
+        type: 'ROTINA',
+        cardId: null,
+        refId: '',
+        title: cat,
+        detail,
+        hours: +hours.toFixed(1)
+      });
+      saveState();
+      SoundFX.chime();
+      toast(`Apontadas ${hours}h de rotina (${cat}) para ${targetUser.name}.`, 'success');
+      $('#ts-hours').value = '';
+      if ($('#ts-detail')) $('#ts-detail').value = '';
+      renderAll();
+      return;
+    }
+
+    const cardId = $('#ts-card-select')?.value;
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) {
+      SoundFX.denied();
+      return toast('Selecione uma demanda válida para apontar horas.', 'error');
+    }
+
+    const prevExec = card.executed || 0;
+    card.executed = +(prevExec + hours).toFixed(1);
+    card.workLogs = card.workLogs || [];
+    card.workLogs.push({
+      date: dateVal,
+      userId: targetUserId,
+      userName: targetUser.name,
+      sprintName: sp.name,
+      hours: +hours.toFixed(1),
+      detail
+    });
+
+    logs.push({
+      id: 'dl_' + Date.now(),
+      date: dateVal,
+      userId: targetUserId,
+      userName: targetUser.name,
+      type: 'DEMANDA',
+      cardId: card.id,
+      refId: card.dmd,
+      title: card.title,
+      detail,
+      hours: +hours.toFixed(1)
+    });
+
+    checkHourAlerts(card, prevExec);
+    saveState();
+    SoundFX.chime();
+    toast(`Apontadas ${hours}h em ${card.dmd} (${targetUser.name}).`, 'success');
+    $('#ts-hours').value = '';
+    if ($('#ts-detail')) $('#ts-detail').value = '';
+    renderAll();
+  }
+
+  function deleteTimesheetLog(logId, userId, sprintId) {
+    const sp = getSprint(sprintId);
+    if (sp && sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: não é possível excluir apontamentos.', 'error');
+    }
+    const logs = getSprintDetailedLogs(sprintId);
+    const idx = logs.findIndex(l => l.id === logId);
+    if (idx === -1) return;
+    const [removed] = logs.splice(idx, 1);
+
+    if (removed.type === 'DEMANDA' && removed.cardId) {
+      const card = state.cards.find(c => c.id === removed.cardId);
+      if (card) {
+        card.executed = Math.max(0, +((card.executed || 0) - (parseFloat(removed.hours) || 0)).toFixed(1));
+        if (Array.isArray(card.workLogs)) {
+          const wIdx = card.workLogs.findIndex(w => w.date === removed.date && w.userId === removed.userId && parseFloat(w.hours) === parseFloat(removed.hours));
+          if (wIdx !== -1) card.workLogs.splice(wIdx, 1);
+        }
+      }
+    }
+
+    saveState();
+    SoundFX.drop();
+    toast('Apontamento removido.', 'info');
+    renderAll();
+  }
+  function renderCapacity() {
+    const sp = getSprint();
+    const isLocked = sp.status === 'encerrada';
+    const techUsers = getTechUsers();
+    const canEditBh = (isPM() || hasAnyRole(['LT'])) && !isLocked;
+
+    const baseHoursInp = $('#cap-base-hours');
+    if (baseHoursInp) {
+      baseHoursInp.value = getSprintBaseHours(sp);
+      baseHoursInp.disabled = !canEditBh;
+    }
+
+    const tbody = $('#capacity-table tbody');
+    if (!tbody) return;
+
+    tbody.innerHTML = techUsers.map(dev => {
+      const st = getUserCapacityStats(dev.id, sp.id);
+      const saldoColor = st.saldo < 0 ? 'var(--pink)' : (st.saldo === 0 ? 'var(--amber)' : 'var(--emerald)');
+      return `
+        <tr>
+          <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
+          <td>${st.baseHours}h</td>
+          <td>
+            <input type="number" step="0.5" min="0" max="${Math.max(1, Math.floor(st.baseHours / 8))}"
+              class="input-dark bh-input" data-uid="${dev.id}" value="${st.bh}"
+              style="width:76px;text-align:center;" ${!canEditBh ? 'disabled' : ''} />
+            <span class="hint">dias</span>
+          </td>
+          <td><strong>${st.capNet}h</strong></td>
+          <td>${st.plannedCards}h</td>
+          <td>${st.execCards}h</td>
+          <td>${st.execRoutine}h</td>
+          <td>${st.pendCards}h</td>
+          <td style="color:${saldoColor};font-weight:700;">${st.saldo}h</td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('.bh-input').forEach(inp => {
+      inp.addEventListener('change', () => {
+        if (!canEditBh) return;
+        const uid = inp.dataset.uid;
+        const maxDays = Math.max(0, Math.floor(getSprintBaseHours(sp) / 8));
+        const val = Math.max(0, Math.min(maxDays, parseFloat(inp.value) || 0));
+        inp.value = val;
+        sp.bh = sp.bh || {};
+        sp.bh[uid] = val;
+        saveState();
+        SoundFX.drop();
+        renderCapacity();
+        renderBoard();
+      });
+    });
+
+    const logBody = $('#capacity-logs-table tbody');
+    if (logBody) {
+      const logs = getSprintDetailedLogs(sp.id);
+      if (!logs.length) {
+        logBody.innerHTML = '<tr><td colspan="7" class="hint">Nenhum lançamento registrado na Sprint.</td></tr>';
+      } else {
+        logBody.innerHTML = logs.slice().reverse().map(l => `
+          <tr>
+            <td>${formatDateBr(l.date)}</td>
+            <td>${l.userName}</td>
+            <td><span class="badge ${l.type === 'ROTINA' ? 'badge-ext-block' : 'badge-gmud'}">${l.type}</span></td>
+            <td>${l.refId || '—'}</td>
+            <td><strong>${l.title}</strong>${l.detail ? `<div class="hint">${l.detail}</div>` : ''}</td>
+            <td><strong>${l.hours}h</strong></td>
+            <td>${!isLocked ? `<button type="button" class="btn-danger btn-cap-del-log" data-log-id="${l.id}" data-uid="${l.userId}">Excluir</button>` : '—'}</td>
+          </tr>
+        `).join('');
+
+        logBody.querySelectorAll('.btn-cap-del-log').forEach(btn => {
+          btn.addEventListener('click', () => deleteTimesheetLog(btn.dataset.logId, btn.dataset.uid, sp.id));
+        });
+      }
+    }
+  }
+
+  function handleSaveSprintBaseHours() {
+    const sp = getSprint();
+    if (sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: não é possível alterar as horas base.', 'error');
+    }
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem alterar as horas base da Sprint.', 'error');
+    }
+    const val = parseFloat($('#cap-base-hours')?.value);
+    if (!val || val <= 0) {
+      SoundFX.denied();
+      return toast('Informe um valor válido de horas base para a Sprint.', 'error');
+    }
+    sp.baseHours = +val.toFixed(1);
+    sp.workDays = Math.max(1, Math.round(sp.baseHours / 8));
+    saveState();
+    SoundFX.chime();
+    toast(`Horas base da ${sp.name} atualizadas para ${sp.baseHours}h.`, 'success');
+    renderAll();
+  }
+
+  function exportTimesheetCsv() {
+    const sp = getSprint();
+    const logs = getSprintDetailedLogs(sp.id);
+    const headers = ['Sprint', 'Data', 'Colaborador', 'Tipo', 'ID Demanda', 'Titulo / Categoria', 'Detalhe', 'Horas'];
+    const rows = logs.map(l => [
+      sp.name,
+      l.date,
+      l.userName,
+      l.type,
+      l.refId || '',
+      l.title || '',
+      l.detail || '',
+      l.hours
+    ]);
+    const csv = [headers, ...rows]
+      .map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `apontamentos_${sp.name.toLowerCase().replace(/\s+/g, '_')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('CSV de apontamentos exportado!', 'success');
+  }
+  function renderDashboard() {
+    const sp = getSprint();
+    const cards = getSprintCards(sp.id).filter(c => c.status !== 'cancelado');
+    const techUsers = getTechUsers();
+
+    const totalSp = cards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
+    const totalPlanned = cards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
+    const totalExecCards = cards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
+    const totalExecRoutine = techUsers.reduce((a, d) => a + getUserRoutineHours(d.id, sp.id), 0);
+    const totalExec = +(totalExecCards + totalExecRoutine).toFixed(1);
+    const capTotal = techUsers.reduce((a, d) => a + getUserCapacityStats(d.id, sp.id).capNet, 0);
+    const saldoTotal = +(capTotal - totalExec).toFixed(1);
+    const blockedCount = cards.filter(c => c.status === 'bloqueado').length;
+    const critCount = cards.filter(c => c.planned > 0 && (c.executed / c.planned) >= 0.75).length;
+
+    const kpiGrid = $('#kpi-grid');
+    if (kpiGrid) {
+      kpiGrid.innerHTML = `
+        <div class="kpi-card glass">
+          <span>STORY POINTS SPRINT</span>
+          <strong class="neon-cyan">${totalSp} SP</strong>
+          <small>${cards.length} demanda(s) ativa(s)</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>PLANEJADO VS EXECUTADO</span>
+          <strong class="neon-purple">${totalExec}h</strong>
+          <small>${totalExecCards}h demandas + ${totalExecRoutine}h rotina (plan: ${totalPlanned}h)</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>CAPACIDADE LÍQUIDA</span>
+          <strong class="neon-emerald">${capTotal}h</strong>
+          <small>Base ${sp.name} (${getSprintBaseHours(sp)}h/pessoa)</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>SALDO DE HORAS</span>
+          <strong style="color:${saldoTotal < 0 ? 'var(--pink)' : 'var(--emerald)'}">${saldoTotal}h</strong>
+          <small>${saldoTotal < 0 ? 'Estouro de capacidade' : 'Disponível na Sprint'}</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>RISCOS / BLOQUEIOS</span>
+          <strong class="neon-pink">${blockedCount + critCount}</strong>
+          <small>${blockedCount} bloqueada(s) • ${critCount} ≥75% horas</small>
         </div>
       `;
     }
 
-    container.innerHTML = `
-      <div class="kpi-grid" style="margin-bottom:16px;">
-        <div class="kpi-card glass">
-          <span>ITENS NO FATURAMENTO</span>
-          <strong class="neon-cyan">${allRows.length}</strong>
-          <small>${manualCount} da planilha/manual • ${allRows.length - manualCount} do board</small>
-        </div>
-        <div class="kpi-card glass">
-          <span>FATURADOS (OK)</span>
-          <strong class="neon-emerald">${billedCount}</strong>
-          <small>${billedHours}h contempladas</small>
-        </div>
-        <div class="kpi-card glass">
-          <span>PENDENTES DE OK</span>
-          <strong class="neon-amber">${pendingBillingCount}</strong>
-          <small>Aguardando conferência ou evidência</small>
-        </div>
-        <div class="kpi-card glass">
-          <span>PADRÃO EVIDÊNCIA</span>
-          <strong class="neon-purple">SP / OneDrive</strong>
-          <small>Sem upload local de arquivos</small>
-        </div>
-      </div>
-
-      ${permsPanelHtml}
-
-      <div class="panel-box glass">
-        <div class="table-header-row" style="margin-bottom:14px;">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input type="text" id="bill-search-input" class="input-dark" value="${prevSearch}" placeholder="Buscar por ID Demanda, SEI, Título, DEV ou Aprovador..." style="min-width:260px;" />
-            <select id="bill-filter-status" class="input-dark">
-              <option value="ALL" ${prevStatusFilter === 'ALL' ? 'selected' : ''}>Todos os Status</option>
-              <option value="BILLED" ${prevStatusFilter === 'BILLED' ? 'selected' : ''}>Faturados (OK)</option>
-              <option value="PENDING" ${prevStatusFilter === 'PENDING' ? 'selected' : ''}>Não Faturados / Pendentes</option>
-              <option value="NO_LINK" ${prevStatusFilter === 'NO_LINK' ? 'selected' : ''}>Sem Link SP / OneDrive</option>
-            </select>
-            <select id="bill-filter-origin" class="input-dark">
-              <option value="ALL" ${prevOriginFilter === 'ALL' ? 'selected' : ''}>Board + Planilha/Manual</option>
-              <option value="AUTO" ${prevOriginFilter === 'AUTO' ? 'selected' : ''}>Apenas Board</option>
-              <option value="MANUAL" ${prevOriginFilter === 'MANUAL' ? 'selected' : ''}>Apenas Planilha / Manual</option>
-            </select>
+    const devBars = $('#dev-load-bars');
+    if (devBars) {
+      devBars.innerHTML = techUsers.map(dev => {
+        const st = getUserCapacityStats(dev.id, sp.id);
+        const pct = st.capNet > 0 ? Math.min(120, Math.round((st.execTotal / st.capNet) * 100)) : 0;
+        const barCls = pct >= 100 ? 'danger' : pct >= 75 ? 'warn' : '';
+        return `
+          <div>
+            <div class="bar-row-top">
+              <span><strong>${dev.name}</strong> <span class="hint">(plan: ${st.plannedCards}h • rot: ${st.execRoutine}h)</span></span>
+              <span><strong>${st.execTotal}h</strong> / ${st.capNet}h (${pct}%)</span>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-fill ${barCls}" style="width:${Math.min(100, pct)}%"></div>
+            </div>
           </div>
-          <div class="hint">Exibindo <strong>${filtered.length}</strong> de <strong>${allRows.length}</strong> itens</div>
-        </div>
+        `;
+      }).join('');
+    }
 
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Demanda (Título)</th>
-                <th>ID Demanda</th>
-                <th>Processo SEI</th>
-                <th>DEV</th>
-                <th>Horas Estimadas (h) <span style="font-size:10px;opacity:0.8;">(Manual)</span></th>
-                <th>Horas Conclusão (h) <span style="font-size:10px;opacity:0.8;">(Board SPM)</span></th>
-                <th>Concluído (%) <span style="font-size:10px;opacity:0.8;">(Board SPM)</span></th>
-                <th>Status / Impedimento</th>
-                <th>Prazo</th>
-                <th>Saúde</th>
-                <th>Evidência (SharePoint / OneDrive)</th>
-                <th>Check & Quem deu OK</th>
-                <th>Última Atualização (Usuário + Data/Hora)</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.length ? filtered.map(r => {
-                const healthColor = r.health === 'Vermelho' ? 'neon-pink' : r.health === 'Amarelo' ? 'neon-amber' : r.health === 'Cinza' ? 'hint' : 'neon-emerald';
-                const hasLink = isValidProdespLink(r.evidenceUrl);
-                const pctColor = r.progressPct >= 100 ? 'neon-emerald' : r.progressPct >= 75 ? 'neon-cyan' : 'neon-amber';
-                return `
-                  <tr data-row-id="${r.rowId}" data-source="${r.sourceType}">
-                    <td style="min-width:210px;">
-                      <span class="badge ${r.sourceType === 'MANUAL' ? 'badge-ext-block' : 'badge-gmud'}" style="margin-bottom:4px;display:inline-block;">${r.sourceType === 'MANUAL' ? '📋 Planilha/Manual' : '⚙️ Board'}</span>
-                      <div><strong>${r.title}</strong></div>
-                    </td>
-                    <td><strong>${r.dmd}</strong></td>
-                    <td>${r.sei}</td>
-                    <td>${r.devName}</td>
-                    <td style="min-width:125px;">
-                      <div style="display:flex;align-items:center;gap:4px;">
-                        <input type="number" step="0.5" min="0" class="input-dark bill-est-inp" value="${r.estimatedHours}" ${!canOp ? 'disabled' : ''} style="width:74px;padding:5px 6px;font-size:12px;" />
-                        ${canOp ? `<button type="button" class="btn-secondary bill-save-est" title="Salvar estimativa manual" style="padding:4px 7px;font-size:11px;">✓</button>` : ''}
-                      </div>
-                    </td>
-                    <td style="min-width:110px;">
-                      <strong class="neon-cyan">${r.completedHours}h</strong>
-                      <div class="hint" style="font-size:10px;">${r.syncedFromBoard ? `Board: ${r.boardStatusLabel}` : 'Base/Manual'}</div>
-                    </td>
-                    <td style="min-width:95px;">
-                      <strong class="${pctColor}" style="font-size:14px;">${r.progressPct}%</strong>
-                    </td>
-                    <td style="min-width:150px;">${r.statusText}</td>
-                    <td>${r.dueDate}</td>
-                    <td><strong class="${healthColor}">${r.health}</strong></td>
-                    <td style="min-width:210px;">
-                      <div style="display:flex;flex-direction:column;gap:5px;">
-                        <input type="url" class="input-dark bill-link-inp" value="${r.evidenceUrl || ''}" placeholder="https://...sharepoint.com/..." ${!canOp ? 'disabled' : ''} style="font-size:11px;padding:6px 8px;" />
-                        <div style="display:flex;gap:6px;align-items:center;">
-                          ${hasLink ? `<a href="${r.evidenceUrl}" target="_blank" rel="noopener" class="neon-cyan" style="font-size:11px;">↗ Abrir Link</a>` : '<span class="neon-amber" style="font-size:11px;">⚠️ Sem link</span>'}
-                          ${canOp ? `<button type="button" class="btn-secondary bill-save-link" style="padding:3px 8px;font-size:11px;">Salvar Link</button>` : ''}
-                        </div>
-                      </div>
-                    </td>
-                    <td style="min-width:200px;">
-                      <div style="display:flex;flex-direction:column;gap:6px;">
-                        <label class="checkbox-inline" style="margin-top:0;">
-                          <input type="checkbox" class="bill-ok-cb" ${r.approved ? 'checked' : ''} ${!canOp ? 'disabled' : ''} />
-                          <strong class="${r.approved ? 'neon-emerald' : ''}">${r.approved ? 'OK no Faturamento' : 'Marcar OK'}</strong>
-                        </label>
-                        <input type="text" list="billing-approvers-list" class="input-dark bill-approver-inp" value="${r.approvedBy || ''}" placeholder="Quem deu o OK (ex: Roseli, Júlio César)" ${!canOp ? 'disabled' : ''} style="font-size:11px;padding:6px 8px;" />
-                        ${r.approvedAt ? `<div class="hint">OK em: ${r.approvedAt}</div>` : ''}
-                      </div>
-                    </td>
-                    <td style="min-width:175px;">
-                      ${r.lastUpdatedBy || r.lastUpdatedAt
-                        ? `<div><strong class="neon-cyan">${r.lastUpdatedBy || '—'}</strong></div>
-                           <div class="hint">${r.lastUpdatedAt || '—'}</div>
-                           ${r.lastActionSummary ? `<div class="hint" style="font-size:10px;">${r.lastActionSummary}</div>` : ''}`
-                        : '<span class="hint">Sem alteração registrada</span>'}
-                    </td>
-                    <td>
-                      <div style="display:flex;flex-direction:column;gap:5px;">
-                        ${r.sourceType === 'AUTO'
-                          ? `<button type="button" class="btn-secondary bill-open-dossier" style="padding:5px 8px;font-size:11px;">🔍 Dossiê</button>`
-                          : (canManual ? `
-                              <button type="button" class="btn-secondary bill-edit-manual" style="padding:5px 8px;font-size:11px;">✏️ Editar</button>
-                              <button type="button" class="btn-danger bill-del-manual" style="padding:5px 8px;font-size:11px;">🗑 Excluir</button>
-                            ` : '<span class="hint">Somente leitura</span>')}
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join('') : `<tr><td colspan="14" class="hint">Nenhum item encontrado para os filtros aplicados.</td></tr>`}
-            </tbody>
-          </table>
-        </div>
+    const stageBars = $('#stage-distribution-bars');
+    if (stageBars) {
+      const wf = getWorkflow();
+      const maxCol = Math.max(1, ...wf.map(col => cards.filter(c => c.status === col.id).length));
+      stageBars.innerHTML = wf.map(col => {
+        const count = cards.filter(c => c.status === col.id).length;
+        const pct = Math.round((count / maxCol) * 100);
+        return `
+          <div>
+            <div class="bar-row-top">
+              <span>${col.label}</span>
+              <strong>${count}</strong>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const radarEl = $('#risk-radar-list');
+    if (radarEl) {
+      const risks = [];
+      cards.forEach(c => {
+        const pct = c.planned > 0 ? Math.round((c.executed / c.planned) * 100) : 0;
+        if (c.status === 'bloqueado') {
+          risks.push({ level: 'danger', text: `🔒 <strong>${c.dmd}</strong> (${c.title}) bloqueada: ${c.blockReason || c.blockType || 'Sem detalhe'}.` });
+        } else if (pct >= 75) {
+          risks.push({ level: pct >= 100 ? 'danger' : 'warn', text: `🔥 <strong>${c.dmd}</strong> (${c.title}) consumiu <strong>${pct}%</strong> (${c.executed}h / ${c.planned}h).` });
+        }
+        if (!c.sei) {
+          risks.push({ level: 'warn', text: `📄 <strong>${c.dmd}</strong> (${c.title}) está sem número de Processo SEI.` });
+        }
+      });
+
+      techUsers.forEach(dev => {
+        const st = getUserCapacityStats(dev.id, sp.id);
+        if (st.saldo < 0) {
+          risks.push({ level: 'danger', text: `⏱️ <strong>${dev.name}</strong> com saldo negativo de <strong>${st.saldo}h</strong> na ${sp.name}.` });
+        }
+      });
+
+      radarEl.innerHTML = risks.length
+        ? risks.map(r => `<div class="radar-item ${r.level}">${r.text}</div>`).join('')
+        : '<div class="radar-item">✅ Nenhum risco crítico identificado na Sprint ativa.</div>';
+    }
+  }
+  function getBillingCombinedRows() {
+    const manualRows = Array.isArray(state.billingManualRows) ? state.billingManualRows : [];
+    const boardEligibleCards = state.cards.filter(c => {
+      const hasBillingState = !!state.billingByCard[c.id];
+      return hasBillingState || c.status === 'concluido' || c.status === 'aguard_gmud' || c.status === 'em_homol';
+    });
+
+    const boardRows = boardEligibleCards.map(c => {
+      const b = state.billingByCard[c.id] || {};
+      const estHours = parseFloat(c.planned) || 0;
+      const compHours = b.completedHours !== undefined && b.completedHours !== ''
+        ? parseFloat(b.completedHours) || 0
+        : (parseFloat(c.executed) || 0);
+      const pct = b.progressPct !== undefined && b.progressPct !== ''
+        ? Math.max(0, Math.min(100, parseFloat(b.progressPct) || 0))
+        : (estHours > 0 ? Math.min(100, Math.round((compHours / estHours) * 100)) : (c.status === 'concluido' ? 100 : 0));
+      const devObj = c.assigneeId && c.assigneeId !== 'UNASSIGNED' ? getUser(c.assigneeId) : null;
+      const docObj = getCardDoc(c);
+
+      return {
+        id: `board_${c.id}`,
+        sourceType: 'BOARD',
+        cardId: c.id,
+        title: c.title,
+        dmd: c.dmd,
+        sei: c.sei || '',
+        devName: b.devName || (devObj ? devObj.name.split(' ')[0] : 'A definir'),
+        estimatedHours: estHours,
+        completedHours: compHours,
+        progressPct: pct,
+        dueDate: b.dueDate || (c.completedAt ? c.completedAt.split(' ')[0] : '—'),
+        health: b.health || (c.status === 'bloqueado' ? 'Vermelho' : (pct >= 75 ? 'Amarelo' : 'Verde')),
+        statusText: b.statusText || (getCol(c.status)?.label || c.status),
+        billingStatus: b.billingStatus || 'Não Faturado',
+        evidenceUrl: b.evidenceUrl || (docObj ? docObj.url : ''),
+        approved: !!b.approved,
+        approvedBy: b.approvedBy || '',
+        approvedAt: b.approvedAt || ''
+      };
+    });
+
+    const formattedManual = manualRows.map(m => ({
+      ...m,
+      sourceType: 'MANUAL',
+      cardId: null,
+      estimatedHours: parseFloat(m.estimatedHours) || 0,
+      completedHours: parseFloat(m.completedHours) || 0,
+      progressPct: parseFloat(m.progressPct) || 0,
+      health: m.health || 'Verde',
+      billingStatus: m.billingStatus || 'Não Faturado',
+      evidenceUrl: m.evidenceUrl || '',
+      approved: !!m.approved,
+      approvedBy: m.approvedBy || '',
+      approvedAt: m.approvedAt || ''
+    }));
+
+    return [...formattedManual, ...boardRows];
+  }
+
+  function updateBillingItemField(row, patch) {
+    if (!canOperateBilling()) {
+      SoundFX.denied();
+      return toast('Você não tem permissão para alterar itens de faturamento.', 'error');
+    }
+    if (row.sourceType === 'MANUAL') {
+      const target = state.billingManualRows.find(x => x.id === row.id);
+      if (!target) return;
+      Object.assign(target, patch);
+    } else if (row.sourceType === 'BOARD' && row.cardId) {
+      const current = state.billingByCard[row.cardId] || {};
+      state.billingByCard[row.cardId] = { ...current, ...patch };
+    }
+    saveState();
+  }
+
+  function renderBillingPermissionsBox() {
+    const box = $('#billing-permissions-box');
+    if (!box) return;
+    if (!isPM()) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    const nonPmUsers = getUsers().filter(u => u.role !== 'PM' && u.active !== false);
+    const ops = state.billingPermissions?.operators || [];
+    const creators = state.billingPermissions?.manualCreators || [];
+
+    box.innerHTML = `
+      <h3>🔐 Permissões Delegadas de Faturamento (Configuradas pelo PM)</h3>
+      <div class="grid-2" style="margin-top:8px;">
+        ${nonPmUsers.map(u => {
+          const isOp = ops.includes(u.id);
+          const isCr = creators.includes(u.id);
+          return `
+            <div class="notif-item" style="border-left-color:var(--purple);">
+              <strong>${u.name}</strong> <span class="hint">(${u.role})</span>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;">
+                <label class="checkbox-inline" style="margin-top:0;">
+                  <input type="checkbox" class="bp-op-cb" data-uid="${u.id}" ${isOp ? 'checked' : ''} />
+                  <span>Pode operar / dar OK no faturamento</span>
+                </label>
+                <label class="checkbox-inline" style="margin-top:0;">
+                  <input type="checkbox" class="bp-cr-cb" data-uid="${u.id}" ${isCr ? 'checked' : ''} />
+                  <span>Pode incluir / editar linha manual</span>
+                </label>
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
 
-    container.querySelector('#bill-search-input')?.addEventListener('input', renderBilling);
-    container.querySelector('#bill-filter-status')?.addEventListener('change', renderBilling);
-    container.querySelector('#bill-filter-origin')?.addEventListener('change', renderBilling);
-
-    container.querySelectorAll('.bill-perm-op').forEach(cb => {
+    box.querySelectorAll('.bp-op-cb').forEach(cb => {
       cb.addEventListener('change', () => {
-        if (!isPM()) return;
         const uid = cb.dataset.uid;
-        const list = new Set(state.billingPermissions.operators || []);
-        if (cb.checked) list.add(uid); else list.delete(uid);
-        state.billingPermissions.operators = Array.from(list);
-        saveState();
-        SoundFX.chime();
-        toast('Permissão de operação do faturamento atualizada!', 'success');
-      });
-    });
-
-    container.querySelectorAll('.bill-perm-man').forEach(cb => {
-      cb.addEventListener('change', () => {
-        if (!isPM()) return;
-        const uid = cb.dataset.uid;
-        const list = new Set(state.billingPermissions.manualCreators || []);
-        if (cb.checked) list.add(uid); else list.delete(uid);
-        state.billingPermissions.manualCreators = Array.from(list);
-        saveState();
-        SoundFX.chime();
-        toast('Permissão de linha manual atualizada!', 'success');
-      });
-    });
-
-    container.querySelectorAll('tbody tr[data-row-id]').forEach(tr => {
-      const rowId = tr.dataset.rowId;
-      const sourceType = tr.dataset.source;
-
-      const estInp = tr.querySelector('.bill-est-inp');
-      const saveEstBtn = tr.querySelector('.bill-save-est');
-      const commitEstimatedHours = () => {
-        if (!canOp || !estInp) return;
-        const nextEst = Math.max(0, parseFloat(estInp.value) || 0);
-        if (sourceType === 'AUTO') {
-          const prevEst = getCardBillingMeta(rowId).estimatedOverride;
-          const card = state.cards.find(c => c.id === rowId);
-          const curCardEst = parseFloat(card?.originalPlanned || card?.planned || 0);
-          if ((prevEst === null && nextEst === curCardEst) || (prevEst !== null && nextEst === parseFloat(prevEst))) return;
-          updateAutoBillingRow(rowId, { estimatedOverride: nextEst }, `Estimativa ajustada p/ ${nextEst}h`);
-        } else {
-          const m = (state.billingManualRows || []).find(x => x.id === rowId);
-          if (!m || parseFloat(m.estimatedHours || 0) === nextEst) return;
-          m.estimatedHours = nextEst;
-          stampAudit(m, `Estimativa ajustada p/ ${nextEst}h`);
-          saveState();
-          SoundFX.chime();
-          renderBilling();
-        }
-        toast(`Horas estimadas atualizadas para ${nextEst}h!`, 'success');
-      };
-
-      if (saveEstBtn) saveEstBtn.addEventListener('click', commitEstimatedHours);
-      if (estInp) {
-        estInp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commitEstimatedHours();
-          }
-        });
-      }
-
-      const saveLinkBtn = tr.querySelector('.bill-save-link');
-      if (saveLinkBtn) {
-        saveLinkBtn.addEventListener('click', () => {
-          const url = (tr.querySelector('.bill-link-inp')?.value || '').trim();
-          if (url && !isValidProdespLink(url)) {
-            SoundFX.denied();
-            return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
-          }
-          if (sourceType === 'AUTO') {
-            updateAutoBillingRow(rowId, { evidenceUrl: url }, url ? 'Link SharePoint/OneDrive atualizado' : 'Link de evidência removido');
-          } else {
-            const m = (state.billingManualRows || []).find(x => x.id === rowId);
-            if (!m) return;
-            m.evidenceUrl = url;
-            stampAudit(m, 'Link SharePoint/OneDrive atualizado');
-            saveState();
-            SoundFX.chime();
-            renderBilling();
-          }
-          toast('Link de evidência salvo!', 'success');
-        });
-      }
-
-      const okCb = tr.querySelector('.bill-ok-cb');
-      const approverInp = tr.querySelector('.bill-approver-inp');
-
-      const syncApprovalState = () => {
-        if (!canOp) return;
-        const isChecked = !!okCb?.checked;
-        const approverName = (approverInp?.value || '').trim() || (isChecked ? getUser().name : '');
-
-        if (sourceType === 'AUTO') {
-          updateAutoBillingRow(
-            rowId,
-            {
-              approved: isChecked,
-              approvedBy: isChecked ? approverName : '',
-              approvedAt: isChecked ? (getCardBillingMeta(rowId).approvedAt || formatNowBr()) : '',
-              billingStatus: isChecked ? 'Faturado' : 'Não Faturado'
-            },
-            isChecked ? `OK faturamento (${approverName})` : 'OK faturamento removido'
-          );
-        } else {
-          const m = (state.billingManualRows || []).find(x => x.id === rowId);
-          if (!m) return;
-          m.approved = isChecked;
-          m.approvedBy = isChecked ? approverName : '';
-          m.approvedAt = isChecked ? (m.approvedAt || formatNowBr()) : '';
-          m.billingStatus = isChecked ? 'Faturado' : 'Não Faturado';
-          stampAudit(m, isChecked ? `OK faturamento (${approverName})` : 'OK faturamento removido');
-          saveState();
-          SoundFX.chime();
-          renderBilling();
-        }
-        toast(isChecked ? `OK registrado (${approverName})!` : 'OK de faturamento removido.', 'success');
-      };
-
-      if (okCb) okCb.addEventListener('change', syncApprovalState);
-      if (approverInp) {
-        approverInp.addEventListener('change', () => {
-          if (okCb?.checked || (approverInp.value || '').trim()) {
-            if (!okCb.checked && (approverInp.value || '').trim()) okCb.checked = true;
-            syncApprovalState();
-          }
-        });
-      }
-
-      tr.querySelector('.bill-open-dossier')?.addEventListener('click', () => openDossierModal(rowId));
-      tr.querySelector('.bill-edit-manual')?.addEventListener('click', () => openManualBillingModal(rowId));
-      tr.querySelector('.bill-del-manual')?.addEventListener('click', () => {
-        if (!canManual) {
-          SoundFX.denied();
-          return toast('Sem permissão para excluir linha manual.', 'error');
-        }
-        const m = (state.billingManualRows || []).find(x => x.id === rowId);
-        if (!m) return;
-        if (!confirm(`Excluir a linha "${m.title}"?`)) return;
-        state.billingManualRows = state.billingManualRows.filter(x => x.id !== rowId);
+        const setOps = new Set(state.billingPermissions.operators || []);
+        if (cb.checked) setOps.add(uid);
+        else setOps.delete(uid);
+        state.billingPermissions.operators = Array.from(setOps);
         saveState();
         SoundFX.drop();
-        notify('Linha Removida do Faturamento', `"${m.title}" removida por ${getUser().name} (${getUser().role}) em ${formatNowBr()}.`, 'warn');
-        toast('Linha removida.', 'success');
+        renderBilling();
+      });
+    });
+
+    box.querySelectorAll('.bp-cr-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const uid = cb.dataset.uid;
+        const setCr = new Set(state.billingPermissions.manualCreators || []);
+        if (cb.checked) setCr.add(uid);
+        else setCr.delete(uid);
+        state.billingPermissions.manualCreators = Array.from(setCr);
+        saveState();
+        SoundFX.drop();
         renderBilling();
       });
     });
   }
 
-  function setupLoginUI() {
-    const sel = $('#login-user-select');
-    const activeUsers = getUsers().filter(u => u.active !== false);
-    sel.innerHTML = activeUsers.map(u => `<option value="${u.id}">${u.menuLabel}</option>`).join('');
+  function renderBilling() {
+    const tbody = $('#billing-table tbody');
+    if (!tbody) return;
 
-    if (currentUserId && activeUsers.some(u => u.id === currentUserId)) {
-      $('#login-overlay').classList.add('hidden');
-      openForcePasswordIfNeeded();
-    } else {
-      $('#login-overlay').classList.remove('hidden');
-    }
+    renderBillingPermissionsBox();
 
-    $('#login-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const uid = $('#login-user-select').value;
-      const pass = $('#login-password').value;
-      const user = getUsers().find(u => u.id === uid && u.active !== false);
+    const searchQ = ($('#billing-search')?.value || '').trim().toLowerCase();
+    const statusFilter = $('#billing-status-filter')?.value || 'ALL';
+    const sourceFilter = $('#billing-source-filter')?.value || 'ALL';
 
-      if (!user || user.pass !== pass) {
-        SoundFX.denied();
-        $('#login-error').classList.remove('hidden');
-        return;
+    const canOp = canOperateBilling();
+    const canManual = canCreateManualBilling();
+
+    const btnAddManual = $('#btn-billing-add-manual');
+    if (btnAddManual) btnAddManual.classList.toggle('hidden', !canManual);
+
+    const allRows = getBillingCombinedRows();
+    const filtered = allRows.filter(r => {
+      if (sourceFilter === 'MANUAL' && r.sourceType !== 'MANUAL') return false;
+      if (sourceFilter === 'BOARD' && r.sourceType !== 'BOARD') return false;
+      if (statusFilter !== 'ALL' && (r.billingStatus || 'Não Faturado') !== statusFilter) return false;
+      if (searchQ) {
+        const hay = `${r.dmd} ${r.title} ${r.sei} ${r.devName} ${r.statusText} ${r.approvedBy}`.toLowerCase();
+        if (!hay.includes(searchQ)) return false;
       }
-
-      currentUserId = user.id;
-      sessionStorage.setItem(SESSION_USER_KEY, user.id);
-      $('#login-password').value = '';
-      $('#login-error').classList.add('hidden');
-      $('#login-overlay').classList.add('hidden');
-      SoundFX.chime();
-      switchToTab('board');
-      renderAll();
-      checkSprintClosingAlert(false);
-      openForcePasswordIfNeeded();
-      toast(`Bem-vindo(a), ${user.name} (${user.role})!`, 'success');
+      return true;
     });
 
-    $('#btn-logout').addEventListener('click', () => {
-      currentUserId = null;
-      sessionStorage.removeItem(SESSION_USER_KEY);
-      $('#login-password').value = '';
-      $('#login-error').classList.add('hidden');
-      $('#login-overlay').classList.remove('hidden');
-      SoundFX.drop();
-    });
-  }
+    const countEl = $('#billing-count-label');
+    if (countEl) countEl.textContent = `Exibindo ${filtered.length} de ${allRows.length} itens`;
 
-  function switchToTab(tabName) {
-    if (!canAccessModule(tabName)) {
-      SoundFX.denied();
-      return toast('Seu perfil não possui permissão para acessar este módulo.', 'error');
-    }
-    $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
-    $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
-    if (tabName === 'faturamento') renderBilling();
-    if (tabName === 'integrations') renderUserManagementSection();
-  }
-
-  function init() {
-    applySavedTheme();
-    ensureBillingDom();
-    $('#timesheet-date').value = new Date().toISOString().slice(0, 10);
-    setupLoginUI();
-    bindEvents();
-    renderAll();
-    if (currentUserId) {
-      checkSprintClosingAlert(false);
-      openForcePasswordIfNeeded();
-    }
-    initFirebaseSync();
-  }
-
-  function bindEvents() {
-    $$('.nav-item').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (btn.classList.contains('hidden')) return;
-        switchToTab(btn.dataset.tab);
-      });
-    });
-
-    const soundBtn = $('#btn-sound-toggle');
-    if (soundBtn && !$('#btn-theme-toggle')) {
-      const themeBtn = document.createElement('button');
-      themeBtn.id = 'btn-theme-toggle';
-      themeBtn.type = 'button';
-      themeBtn.className = 'icon-btn';
-      themeBtn.title = 'Alternar Dark Mode / Light Mode';
-      themeBtn.textContent = '🌓';
-      soundBtn.parentNode.insertBefore(themeBtn, soundBtn);
-      themeBtn.addEventListener('click', toggleTheme);
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="12" class="hint" style="text-align:center;padding:24px;">Nenhum item encontrado com os filtros atuais.</td></tr>';
+      return;
     }
 
-    $('#sprint-selector').addEventListener('change', (e) => {
-      state.activeSprintId = e.target.value;
-      saveState();
-      renderAll();
-      checkSprintClosingAlert(false);
-    });
+    const approverOptions = Array.from(new Set([...BILLING_APPROVERS_PRESET, ...getUsers().map(u => u.name)]));
 
-    $('#btn-sound-toggle').addEventListener('click', (e) => {
-      const on = SoundFX.toggle();
-      e.target.textContent = on ? '🔊' : '🔇';
-      toast(on ? 'Sons ativados' : 'Sons silenciados');
-    });
+    tbody.innerHTML = filtered.map(r => {
+      const badgeSrc = r.sourceType === 'MANUAL'
+        ? '<span class="badge badge-ext-block">Planilha/Manual</span>'
+        : '<span class="badge badge-gmud">Board SPM</span>';
 
-    $('#filter-assignee').addEventListener('change', renderBoard);
-    $('#filter-risk').addEventListener('change', renderBoard);
-    $('#timesheet-date').addEventListener('change', renderTimesheet);
+      const healthColor = r.health === 'Verde'
+        ? 'var(--emerald)'
+        : r.health === 'Amarelo'
+          ? 'var(--amber)'
+          : r.health === 'Vermelho'
+            ? 'var(--pink)'
+            : 'var(--text-muted)';
 
-    $$('[data-close]').forEach(btn => {
-      btn.addEventListener('click', () => $(`#${btn.dataset.close}`).classList.add('hidden'));
-    });
+      const hasLink = !!r.evidenceUrl;
 
-    $('#btn-new-card-top').addEventListener('click', () => openCardModal(null, 'backlog'));
-    if ($('#btn-new-backlog-item')) {
-      $('#btn-new-backlog-item').addEventListener('click', () => openCardModal(null, 'backlog'));
-    }
-
-    $('#card-sp').addEventListener('change', (e) => {
-      const sp = parseFloat(e.target.value);
-      if (sp > 0) $('#card-planned').value = sp * 2;
-    });
-
-    const pdfFileEl = $('#card-pdf-file');
-    if (pdfFileEl && pdfFileEl.parentElement) {
-      pdfFileEl.parentElement.style.display = 'none';
-    }
-    const fallbackLinkEl = $('#card-pdf-link');
-    if (fallbackLinkEl && fallbackLinkEl.parentElement) {
-      fallbackLinkEl.parentElement.style.display = 'none';
-    }
-
-    $('#form-card').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!hasAnyRole(['PM', 'LT', 'REQ'])) {
-        return toast('Acesso restrito para criar/editar demandas.', 'error');
-      }
-      const editId = $('#card-edit-id').value;
-      const directLinkInp = $('#card-doc-url-direct');
-      const fallbackLinkInp = $('#card-pdf-link');
-      const rawDocLink = (directLinkInp ? directLinkInp.value : (fallbackLinkInp ? fallbackLinkInp.value : '')).trim();
-
-      if (rawDocLink && !isValidProdespLink(rawDocLink)) {
-        SoundFX.denied();
-        return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
-      }
-      const newDoc = rawDocLink ? buildDocObject(rawDocLink) : null;
-      const plannedVal = parseFloat($('#card-planned').value) || 1;
-      const mergedId = mergeDemandIdAndStory($('#card-dmd').value.trim(), '');
-      const data = {
-        storyId: '',
-        dmd: mergedId,
-        title: $('#card-title').value.trim(),
-        assigneeId: $('#card-assignee').value,
-        sp: parseFloat($('#card-sp').value) || 0,
-        planned: plannedVal,
-        sei: $('#card-sei').value.trim(),
-        gmud: $('#card-gmud').value.trim()
-      };
-
-      if (editId) {
-        const card = state.cards.find(c => c.id === editId);
-        const prevAssignee = card.assigneeId;
-        Object.assign(card, data);
-        if (newDoc) card.reqDoc = newDoc;
-        else if (!rawDocLink) card.reqDoc = null;
-
-        if (data.assigneeId && data.assigneeId !== 'UNASSIGNED' && data.assigneeId !== prevAssignee) {
-          const devUser = getUser(data.assigneeId);
-          const spName = getSprint(card.sprintId)?.name || getSprint().name;
-          const rollInfo = card.rolloverPlanned > 0 ? ` (+${card.rolloverPlanned}h transbordo)` : '';
-          notify(
-            `👨‍💻 DEV Definido — ${card.dmd || card.title}`,
-            `Resumo: ${card.title}\nDEV: ${devUser.name} | Sprint: ${spName}\nHoras na Sprint: ${card.planned}h${rollInfo}\nID Demanda: ${card.dmd || '—'} | SEI: ${card.sei || 'Pendente'}`,
-            'info'
-          );
-        }
-        toast('Demanda atualizada!', 'success');
-      } else {
-        const isBacklog = createTargetStatus === 'backlog';
-        const newCard = {
-          id: 'c_' + Date.now(),
-          sprintId: isBacklog ? 'BACKLOG' : state.activeSprintId,
-          ...data,
-          originalPlanned: plannedVal,
-          executed: 0,
-          rolloverPlanned: 0,
-          status: isBacklog ? 'backlog' : 'afazer',
-          homolEvidence: null,
-          source: 'Manual',
-          reqDoc: newDoc,
-          createdAt: Date.now(),
-          startedAt: null,
-          completedAt: null,
-          workLogs: [],
-          statusHistory: [{ date: formatNowBr(), from: 'Criação', to: isBacklog ? 'Backlog' : 'A Fazer', by: `${getUser().name} (${getUser().role})` }],
-          alertedLevels: [],
-          blockType: '',
-          blockReason: '',
-          prevStatus: ''
-        };
-        state.cards.push(newCard);
-        const hasDev = data.assigneeId && data.assigneeId !== 'UNASSIGNED';
-        const owner = hasDev ? getUsers().find(u => u.id === data.assigneeId) : null;
-        notify(
-          isBacklog ? 'Nova Demanda no Backlog' : 'Nova Demanda na Sprint',
-          `Resumo: ${newCard.dmd || '—'} — ${newCard.title} (${newCard.planned}h)${owner ? `\nDEV: ${owner.name}` : ''}\nSEI: ${newCard.sei || 'Pendente'}`
-        );
-        toast(isBacklog ? 'Card inserido no Backlog!' : 'Demanda criada na Sprint!', 'success');
-      }
-      SoundFX.chime();
-      saveState();
-      $('#modal-card').classList.add('hidden');
-      renderAll();
-    });
-
-    $('#form-gate').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!pendingTransition) return;
-      const { card, targetCol, gateType } = pendingTransition;
-      const cardRefLabel = card.dmd || card.title;
-
-      if (gateType === 'req_doc') {
-        const docUrl = ($('#gate-doc-link')?.value || '').trim();
-        const docTitle = ($('#gate-doc-title')?.value || '').trim();
-        if (!isValidProdespLink(docUrl)) {
-          SoundFX.denied();
-          return toast('É obrigatório informar um link válido (https://...) do SharePoint ou OneDrive.', 'error');
-        }
-        const linked = buildDocObject(docUrl, docTitle);
-        card.reqDoc = linked;
-        saveState();
-        SoundFX.chime();
-        $('#modal-gate').classList.add('hidden');
-        toast(`Link SharePoint/OneDrive vinculado ("${linked.title}")! Agora selecione o recurso.`, 'success');
-        openSmartAllocationGate(card, targetCol);
-        return;
-      }
-
-      if (gateType === 'assign' && $('#gate-assignee-input')) {
-        card.assigneeId = $('#gate-assignee-input').value;
-        card.sprintId = state.activeSprintId;
-
-        const curInp = $('#gate-hours-current');
-        const rollInp = $('#gate-hours-rollover');
-        if (curInp && rollInp) {
-          const curH = Math.max(0.5, parseFloat(curInp.value) || 0);
-          const rollH = Math.max(0, parseFloat(rollInp.value) || 0);
-          card.planned = curH;
-          card.rolloverPlanned = rollH;
-        }
-
-        const devUser = getUser(card.assigneeId);
-        const rollInfo = card.rolloverPlanned > 0 ? ` + ${card.rolloverPlanned}h transbordo (próx. Sprint)` : '';
-        notify(
-          `👨‍💻 DEV Alocado — ${cardRefLabel}`,
-          `Resumo: ${card.title}\nDEV: ${devUser.name} | Sprint: ${getSprint().name}\nHoras na Sprint: ${card.planned}h${rollInfo}\nID Demanda: ${card.dmd || '—'} | SEI: ${card.sei || 'Pendente'}`,
-          card.rolloverPlanned > 0 ? 'warn' : 'info'
-        );
-      } else if (gateType === 'homol') {
-        const link = ($('#gate-homol-link')?.value || '').trim();
-        const note = ($('#gate-homol-note')?.value || '').trim();
-
-        if (!isValidProdespLink(link)) {
-          SoundFX.denied();
-          return toast('Padrão Prodesp: Informe o link das evidências de homologação no SharePoint ou OneDrive.', 'error');
-        }
-        card.homolEvidence = {
-          link,
-          note,
-          repo: 'SharePoint / OneDrive (Prodesp)',
-          by: `${getUser().name} (${getUser().role})`,
-          date: formatNowBr()
-        };
-      } else if (gateType === 'gmud' && $('#gate-gmud-input')) {
-        card.gmud = $('#gate-gmud-input').value.trim();
-      } else if (gateType === 'block') {
-        card.prevStatus = card.status;
-        card.blockType = $('#gate-block-type').value;
-        card.blockReason = $('#gate-block-reason').value.trim();
-      } else if (gateType === 'cancel') {
-        card.blockReason = $('#gate-cancel-reason').value.trim();
-      }
-
-      completeMove(card, targetCol);
-      $('#modal-gate').classList.add('hidden');
-      pendingTransition = null;
-    });
-
-    $('#btn-save-workflow').addEventListener('click', saveWorkflowFromUI);
-    $('#btn-reset-workflow').addEventListener('click', () => {
-      if (!isPM()) return toast('Apenas o PM pode alterar o workflow.', 'error');
-      state.workflow = structuredClone(DEFAULT_WORKFLOW);
-      state.config.pmBypassSequence = false;
-      saveState();
-      SoundFX.chime();
-      renderAll();
-      toast('Workflow restaurado para o Padrão Oficial SPM (SharePoint/OneDrive)!', 'success');
-    });
-
-    $('#btn-create-sprint').addEventListener('click', () => {
-      if (!isPM()) return toast('Apenas o PM pode criar Sprints.', 'error');
-      const num = state.sprints.length + 15;
-      const name = prompt('Nome da nova Sprint:', `Sprint ${num}`);
-      if (!name) return;
-      const startDate = prompt('Data inicial (AAAA-MM-DD):', '2026-11-30');
-      if (!startDate) return;
-      const endDate = prompt('Data final (AAAA-MM-DD):', '2026-12-11');
-      if (!endDate) return;
-      const hrsStr = prompt(`Capacidade base por recurso na ${name} (em horas — ex: 80, 72, 60):`, '72');
-      const baseH = Math.max(8, parseFloat(hrsStr) || 80);
-      const id = 'sp_' + Date.now();
-      state.sprints.push({
-        id, name, startDate, endDate,
-        workDays: +(baseH / 8).toFixed(2), baseHours: baseH, status: 'rascunho', bh: {}
-      });
-      state.activeSprintId = id;
-      saveState();
-      SoundFX.chime();
-      renderAll();
-      checkSprintClosingAlert(false);
-      toast(`${name} criada (${formatDateBr(startDate)} a ${formatDateBr(endDate)} • ${baseH}h)!`, 'success');
-    });
-
-    $('#btn-toggle-sprint-lock').addEventListener('click', () => {
-      if (!isPM()) return toast('Apenas o PM pode liberar ou travar Sprints.', 'error');
-      const sp = getSprint();
-      if (sp.status === 'encerrada') return toast('Sprint já encerrada.', 'warn');
-      sp.status = sp.status === 'liberada' ? 'rascunho' : 'liberada';
-      saveState();
-      SoundFX.drop();
-      renderAll();
-      toast(`Sprint agora está: ${sp.status.toUpperCase()}`, 'success');
-    });
-
-    $('#btn-close-sprint').addEventListener('click', openRolloverModal);
-    $('#btn-confirm-rollover').addEventListener('click', executeRollover);
-
-    $('#btn-open-whatif').addEventListener('click', openWhatIfModal);
-    $('#whatif-card-select').addEventListener('change', updateWhatIfPreview);
-    $('#whatif-target-select').addEventListener('change', updateWhatIfPreview);
-    $('#btn-apply-whatif').addEventListener('click', applyWhatIf);
-
-    $('#btn-export-csv').addEventListener('click', exportCSV);
-    $('#btn-export-summary').addEventListener('click', copyExecutiveSummary);
-
-    $('#config-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!isPM()) {
-        SoundFX.denied();
-        return toast('Apenas o perfil PM (GP) pode alterar as configurações.', 'error');
-      }
-      state.config = {
-        ...state.config,
-        teamsUrl: $('#cfg-teams-url').value.trim(),
-        teamsEnabled: $('#cfg-teams-enabled').checked,
-        emailService: $('#cfg-email-service').value.trim(),
-        emailTemplate: $('#cfg-email-template').value.trim(),
-        emailKey: $('#cfg-email-key').value.trim(),
-        emailEnabled: $('#cfg-email-enabled').checked,
-        firebaseJson: $('#cfg-firebase-json').value.trim(),
-        wipLimit: parseInt($('#cfg-wip-limit').value) || 2
-      };
-      saveState();
-      SoundFX.chime();
-      renderAll();
-      toast('Configurações salvas!', 'success');
-    });
-
-    $('#btn-clear-notifs').addEventListener('click', () => {
-      if (!isPM()) return;
-      state.notifications = [];
-      saveState();
-      renderNotifications();
-    });
-  }
-
-  function renderAll() {
-    ensureBillingDom();
-    renderHeaderAndUser();
-    renderBoard();
-    renderBacklogTab();
-    renderTimesheet();
-    renderCapacity();
-    renderDashboard();
-    renderBilling();
-    renderConfig();
-    renderUserManagementSection();
-    renderWorkflowBuilder();
-    renderNotifications();
-  }
-
-  function renderHeaderAndUser() {
-    const user = getUser();
-    const sp = getSprint();
-    const baseH = getSprintBaseHours(sp);
-    const daysLeft = getDaysUntilEnd(sp.endDate);
-
-    if ($('#active-user-name')) $('#active-user-name').textContent = user.name;
-    $('#active-role-badge').textContent = user.role === 'PM' ? 'PERFIL: PM (ACESSO TOTAL)' : `PERFIL: ${user.role}`;
-
-    $$('.nav-item').forEach(btn => {
-      const tabKey = btn.dataset.tab;
-      const roleOk = !btn.dataset.roles || hasAnyRole(btn.dataset.roles.split(','));
-      const modOk = !tabKey || canAccessModule(tabKey);
-      btn.classList.toggle('hidden', !(roleOk && modOk));
-    });
-
-    $$('[data-roles]').forEach(el => {
-      if (el.classList.contains('nav-item')) return;
-      const allowed = el.dataset.roles.split(',');
-      el.classList.toggle('hidden', !hasAnyRole(allowed));
-    });
-
-    const activeBtn = $('.nav-item.active');
-    if (activeBtn && activeBtn.classList.contains('hidden')) {
-      switchToTab('board');
-    }
-
-    if ($('#config-locked-banner')) {
-      $('#config-locked-banner').classList.toggle('hidden', isPM());
-    }
-
-    const headerActions = $('#tab-integrations .section-header');
-    if (headerActions && !$('#btn-reset-prod-data')) {
-      const btnWrap = document.createElement('div');
-      btnWrap.className = 'action-buttons';
-      btnWrap.dataset.roles = 'PM';
-      btnWrap.innerHTML = `<button type="button" id="btn-reset-prod-data" class="btn-danger">🧹 Limpar Dados de Teste p/ Sprint Real</button>`;
-      headerActions.appendChild(btnWrap);
-      btnWrap.querySelector('#btn-reset-prod-data').addEventListener('click', resetDemoDataForProduction);
-    }
-    if ($('#btn-reset-prod-data')) {
-      $('#btn-reset-prod-data').parentElement.classList.toggle('hidden', !isPM());
-    }
-
-    $('#sprint-selector').innerHTML = state.sprints
-      .map(s => `<option value="${s.id}" ${s.id === sp.id ? 'selected' : ''}>${s.name} (${getSprintBaseHours(s)}h)</option>`).join('');
-
-    const badge = $('#sprint-status-badge');
-    badge.textContent = sp.status.toUpperCase();
-    badge.className = `sprint-lock-badge ${sp.status}`;
-
-    let prazoTxt = '';
-    if (sp.status !== 'encerrada' && daysLeft !== null) {
-      if (daysLeft === 1) prazoTxt = ' • ⏳ Fecha amanhã (1d)';
-      else if (daysLeft === 0) prazoTxt = ' • 🚨 Fecha hoje!';
-      else if (daysLeft < 0) prazoTxt = ` • ⚠️ Vencida há ${Math.abs(daysLeft)}d`;
-      else prazoTxt = ` • ${daysLeft}d p/ fechar`;
-    }
-
-    $('#sprint-dates-label').textContent = `${formatDateBr(sp.startDate)} a ${formatDateBr(sp.endDate)} • Base: ${baseH}h${prazoTxt}`;
-    $('#wip-limit-display').textContent = state.config.wipLimit;
-
-    const filterAss = $('#filter-assignee');
-    const currentFilter = filterAss.value || 'ALL';
-    filterAss.innerHTML = `<option value="ALL">Todos os Recursos</option>` +
-      getTechUsers().map(u => `<option value="${u.id}" ${u.id === currentFilter ? 'selected' : ''}>${u.name}</option>`).join('');
-
-    $('#card-assignee').innerHTML = `<option value="UNASSIGNED">A definir (Alocar em Pronto p/ Dev)</option>` +
-      getTechUsers().map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('');
-  }
-
-  function openDossierModal(cardId) {
-    const card = state.cards.find(c => c.id === cardId);
-    if (!card) return;
-
-    const users = getUsers();
-    const owner = users.find(u => u.id === card.assigneeId);
-    const estOriginal = card.originalPlanned || (card.planned + (card.rolloverPlanned || 0));
-    const diff = +(estOriginal - card.executed).toFixed(1);
-    const logs = (card.workLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-    const history = card.statusHistory || [];
-    const doc = getCardDoc(card);
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.storyId;
-
-    $('#dossier-title').textContent = `🔍 Dossiê — ${idLabel} (${getCol(card.status)?.label || card.status})`;
-
-    const docBlock = doc && doc.url
-      ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-           <div>
-             <strong class="neon-emerald">☁️ ${doc.title || doc.name}</strong>
-             <div class="hint">Repositório: ${doc.repo || 'SharePoint / OneDrive (Prodesp)'} • Por: ${doc.uploadedBy} em ${doc.uploadedAt}</div>
-             <div class="hint" style="word-break:break-all;margin-top:2px;">Link: <a href="${doc.url}" target="_blank" rel="noopener" class="neon-cyan">${doc.url}</a></div>
-           </div>
-           <div>
-             <a href="${doc.url}" target="_blank" rel="noopener" class="btn-primary" style="display:inline-block;text-decoration:none;padding:7px 12px;">↗ Abrir no SharePoint / OneDrive</a>
-           </div>
-         </div>`
-      : `<div style="padding:10px 12px;border-radius:8px;background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.35);">
-           <strong class="neon-amber">⚠️ Link SharePoint / OneDrive Obrigatório Pendente</strong>
-           <div class="hint" style="margin-top:3px;">Padrão Prodesp: anexos locais não são aceitos. Vincule o link do documento no SharePoint ou OneDrive antes de avançar para "Pronto p/ Dev".</div>
-         </div>`;
-
-    const attachDocBlock = canEditDoc()
-      ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);">
-           <div class="hint" style="margin-bottom:6px;"><strong class="neon-cyan">☁️ Padrão Prodesp — Vincular / Atualizar Link SharePoint ou OneDrive (${getUser().role}):</strong></div>
-           <div style="display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;">
-             <input type="text" id="dossier-doc-title" class="input-dark" placeholder="Nome/rótulo do documento (opcional)" value="${doc?.title || ''}" />
-             <input type="url" id="dossier-doc-link" class="input-dark" placeholder="https://...sharepoint.com/... ou OneDrive" value="${doc?.url || ''}" required />
-             <button type="button" id="dossier-save-doc" class="btn-primary">Salvar Link</button>
-           </div>
-         </div>`
-      : '';
-
-    let homolHtml = '<div class="hint">☁️ Padrão Prodesp: nenhuma evidência no SharePoint / OneDrive vinculada ainda.</div>';
-    if (card.homolEvidence) {
-      const ev = typeof card.homolEvidence === 'string'
-        ? { link: '', note: card.homolEvidence, by: '', date: '' }
-        : card.homolEvidence;
-      homolHtml = `
-        <div>
-          <span class="badge badge-gmud">☁️ Padrão SharePoint / OneDrive (Prodesp)</span>
-          ${ev.link ? `<div style="margin-top:8px;"><strong>Link das Evidências:</strong> <a href="${ev.link}" target="_blank" rel="noopener" class="neon-cyan" style="word-break:break-all;">🔗 ${ev.link}</a></div>` : ''}
-          ${ev.note ? `<div style="margin-top:6px;"><strong>Observações / Validação:</strong> ${ev.note}</div>` : ''}
-          <div class="hint" style="margin-top:6px;">Registrado por ${ev.by || '—'} em ${ev.date || '—'}</div>
-        </div>
+      return `
+        <tr data-row-id="${r.id}">
+          <td style="min-width:240px;">
+            ${badgeSrc}
+            <div style="font-weight:700;margin-top:4px;">${r.title}</div>
+          </td>
+          <td style="min-width:140px;"><strong>${r.dmd}</strong></td>
+          <td style="min-width:130px;">${r.sei || '<span class="hint">—</span>'}</td>
+          <td>${r.devName || '—'}</td>
+          <td style="min-width:110px;">
+            <input type="number" step="0.5" min="0" class="input-dark bm-est-inp" value="${r.estimatedHours}" style="width:76px;text-align:center;" ${!canOp ? 'disabled' : ''} />
+          </td>
+          <td style="min-width:95px;">
+            <strong>${r.completedHours}h</strong>
+            <div class="hint">Base/Manual</div>
+          </td>
+          <td style="min-width:95px;">
+            <strong style="color:${r.progressPct >= 100 ? 'var(--emerald)' : 'var(--cyan)'}">${r.progressPct}%</strong>
+          </td>
+          <td style="min-width:170px;">${r.statusText || '—'}</td>
+          <td style="min-width:110px;">${r.dueDate || '—'}</td>
+          <td style="min-width:95px;"><strong style="color:${healthColor}">${r.health}</strong></td>
+          <td style="min-width:220px;">
+            <input type="url" class="input-dark bm-ev-url" value="${r.evidenceUrl || ''}" placeholder="https://...sharepoint.com/..." style="width:100%;font-size:11px;margin-bottom:4px;" ${!canOp ? 'disabled' : ''} />
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              ${hasLink
+                ? `<a href="${r.evidenceUrl}" target="_blank" rel="noopener noreferrer" class="hint" style="color:var(--cyan);text-decoration:underline;">🔗 Abrir Link</a>`
+                : `<span class="hint" style="color:var(--amber);">⚠️ Sem link</span>`
+              }
+              <button type="button" class="btn-secondary bm-save-link-btn" style="padding:3px 8px;font-size:11px;" ${!canOp ? 'disabled' : ''}>Salvar Link</button>
+            </div>
+          </td>
+          <td style="min-width:210px;">
+            <label class="checkbox-inline" style="margin-top:0;margin-bottom:6px;">
+              <input type="checkbox" class="bm-ok-cb" ${r.approved ? 'checked' : ''} ${!canOp ? 'disabled' : ''} />
+              <strong>Marcar OK</strong>
+            </label>
+            <select class="select-dark bm-approver-sel" style="width:100%;font-size:11px;padding:5px 8px;" ${!canOp ? 'disabled' : ''}>
+              <option value="">Quem deu o OK (selecione)...</option>
+              ${approverOptions.map(name => `<option value="${name}" ${r.approvedBy === name ? 'selected' : ''}>${name}</option>`).join('')}
+            </select>
+            ${r.approved && r.approvedBy ? `<div class="hint" style="margin-top:4px;color:var(--emerald);">✅ OK: ${r.approvedBy}${r.approvedAt ? ` (${r.approvedAt})` : ''}</div>` : ''}
+            ${r.sourceType === 'MANUAL' && canManual ? `<button type="button" class="btn-danger bm-del-manual" style="margin-top:6px;padding:3px 8px;font-size:11px;">Excluir Linha</button>` : ''}
+          </td>
+        </tr>
       `;
-    }
+    }).join('');
 
-    $('#dossier-body').innerHTML = `
-      <div style="margin-bottom:14px;">
-        <strong style="font-size:16px;">${card.title}</strong>
-        <div class="hint">ID Demanda: ${idLabel || '—'} | SEI: ${card.sei || 'Pendente'} | GMUD: ${card.gmud || '—'} | Recurso: ${owner ? owner.name : 'A definir'}</div>
-      </div>
+    tbody.querySelectorAll('tr[data-row-id]').forEach(tr => {
+      const rowId = tr.dataset.rowId;
+      const row = filtered.find(x => x.id === rowId);
+      if (!row) return;
 
-      <div class="kpi-grid" style="margin-bottom:14px;">
-        <div class="kpi-card glass" style="padding:12px;">
-          <span>INÍCIO DO DEV</span>
-          <strong style="font-size:16px;" class="neon-cyan">${card.startedAt || 'Não iniciada'}</strong>
-          <small>Criada em ${new Date(card.createdAt).toLocaleDateString('pt-BR')}</small>
-        </div>
-        <div class="kpi-card glass" style="padding:12px;">
-          <span>ENTREGA (CONCLUÍDO)</span>
-          <strong style="font-size:16px;" class="${card.completedAt ? 'neon-emerald' : 'neon-amber'}">${card.completedAt || 'Em andamento'}</strong>
-          <small>Status: ${getCol(card.status)?.label || card.status}</small>
-        </div>
-        <div class="kpi-card glass" style="padding:12px;">
-          <span>ESTIMADO ORIGINAL</span>
-          <strong style="font-size:22px;">${estOriginal}h</strong>
-          <small>${card.sp || 0} SP ${card.rolloverPlanned > 0 ? `(Transb: ${card.rolloverPlanned}h)` : ''}</small>
-        </div>
-        <div class="kpi-card glass" style="padding:12px;">
-          <span>EXECUTADO TOTAL</span>
-          <strong style="font-size:22px;" class="${diff < 0 ? 'neon-pink' : 'neon-purple'}">${card.executed}h</strong>
-          <small>${diff >= 0 ? `Saldo: ${diff}h` : `Estouro: +${Math.abs(diff)}h`}</small>
-        </div>
-      </div>
+      tr.querySelector('.bm-est-inp')?.addEventListener('change', (e) => {
+        const est = Math.max(0, parseFloat(e.target.value) || 0);
+        const pct = est > 0 ? Math.min(100, Math.round((row.completedHours / est) * 100)) : 0;
+        updateBillingItemField(row, { estimatedHours: est, progressPct: pct });
+        SoundFX.drop();
+        renderBilling();
+      });
 
-      <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
-        <h3 style="margin-bottom:8px;">☁️ Documento de Requisitos — SharePoint / OneDrive (Padrão Prodesp)</h3>
-        ${docBlock}
-        ${attachDocBlock}
-      </div>
-
-      <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
-        <h3 style="margin-bottom:8px;">🔗 Evidências de Homologação — SharePoint / OneDrive (Padrão Prodesp)</h3>
-        ${homolHtml}
-      </div>
-
-      <div class="panel-box glass" style="margin-bottom:14px;padding:14px;">
-        <h3 style="margin-bottom:8px;">⏱ Extrato Diário de Horas & Detalhamento (${logs.length} registros)</h3>
-        ${logs.length ? `
-          <table class="data-table">
-            <thead>
-              <tr><th>Data</th><th>Sprint</th><th>Profissional</th><th>Horas</th><th>O que foi feito no dia</th></tr>
-            </thead>
-            <tbody>
-              ${logs.map(l => `<tr>
-                <td><strong>${formatDateBr(l.date)}</strong></td>
-                <td>${l.sprintName}</td>
-                <td>${l.userName}</td>
-                <td class="neon-cyan"><strong>${l.hours}h</strong></td>
-                <td>${l.detail || '<span class="hint">Sem detalhamento</span>'}</td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        ` : '<p class="hint">Nenhuma hora apontada nesta demanda ainda.</p>'}
-      </div>
-
-      <div class="panel-box glass" style="padding:14px;">
-        <h3 style="margin-bottom:8px;">🔀 Linha do Tempo de Movimentações</h3>
-        ${history.length ? history.map(h => `<div class="notif-item"><strong>[${h.date}]</strong> ${h.from} ➜ <strong>${h.to}</strong> <span class="hint">por ${h.by}</span></div>`).join('') : '<p class="hint">Sem movimentações registradas.</p>'}
-      </div>
-    `;
-
-    const saveDocBtn = $('#dossier-save-doc');
-    if (saveDocBtn) {
-      saveDocBtn.addEventListener('click', () => {
-        const rawUrl = ($('#dossier-doc-link')?.value || '').trim();
-        const rawTitle = ($('#dossier-doc-title')?.value || '').trim();
-        if (!isValidProdespLink(rawUrl)) {
+      tr.querySelector('.bm-save-link-btn')?.addEventListener('click', () => {
+        const urlVal = (tr.querySelector('.bm-ev-url')?.value || '').trim();
+        if (urlVal && !isValidProdespLink(urlVal)) {
           SoundFX.denied();
           return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
         }
-        card.reqDoc = buildDocObject(rawUrl, rawTitle);
-        saveState();
+        updateBillingItemField(row, { evidenceUrl: urlVal });
         SoundFX.chime();
-        toast(`Link SharePoint/OneDrive salvo em ${idLabel}!`, 'success');
-        renderAll();
-        openDossierModal(card.id);
-      });
-    }
-
-    $('#modal-dossier').classList.remove('hidden');
-  }
-
-  function renderWorkflowBuilder() {
-    const diagramEl = $('#wf-visual-diagram');
-    const listEl = $('#wf-builder-list');
-    if (!diagramEl || !listEl) return;
-
-    const wf = getWorkflow();
-    if ($('#cfg-pm-bypass')) $('#cfg-pm-bypass').checked = !!state.config.pmBypassSequence;
-
-    const mainFlow = wf.filter(c => !['bloqueado', 'cancelado'].includes(c.id));
-    const excFlow = wf.filter(c => ['bloqueado', 'cancelado'].includes(c.id));
-
-    diagramEl.innerHTML = mainFlow.map((col, idx) => {
-      const gateLbl = col.gate !== 'none' ? GATE_OPTIONS.find(g => g.id === col.gate)?.label : '';
-      return `
-        <div class="wf-node">
-          <div class="wf-node-title">${col.label}</div>
-          <div class="wf-node-roles">${formatOwnerLabel(col.roles)}</div>
-          ${gateLbl ? `<div class="wf-node-gate">🔒 ${gateLbl}</div>` : ''}
-        </div>
-        ${idx < mainFlow.length - 1 ? '<span class="wf-arrow">➜</span>' : ''}
-      `;
-    }).join('') + '<span class="wf-arrow" style="opacity:0.4">|</span>' +
-    excFlow.map(col => `
-      <div class="wf-node exception">
-        <div class="wf-node-title">${col.label}</div>
-        <div class="wf-node-roles">${formatOwnerLabel(col.roles)}</div>
-        <div class="wf-node-gate">🔒 ${GATE_OPTIONS.find(g => g.id === col.gate)?.label || ''}</div>
-      </div>
-    `).join('');
-
-    listEl.innerHTML = '';
-    wf.forEach(col => {
-      const isBacklog = col.id === 'backlog';
-      const isAny = col.from.includes('ANY');
-
-      const row = document.createElement('div');
-      row.className = 'wf-row';
-      row.dataset.colId = col.id;
-
-      const roleChips = `
-        <label class="wf-chip pm-locked" title="PM sempre tem acesso total">PM ✓</label>
-        ${EXTRA_ROLES.map(r => {
-          const checked = col.roles.includes(r);
-          return `<label class="wf-chip ${checked ? 'active' : ''}">
-            <input type="checkbox" class="wf-role-cb" value="${r}" ${checked ? 'checked' : ''} /> ${r}
-          </label>`;
-        }).join('')}
-      `;
-
-      const originChips = isBacklog
-        ? '<span class="hint">Coluna inicial (entrada via Planning Poker ou Manual)</span>'
-        : `
-          <label class="wf-chip ${isAny ? 'active' : ''}">
-            <input type="checkbox" class="wf-from-any" value="ANY" ${isAny ? 'checked' : ''} /> Qualquer status
-          </label>
-          ${wf.filter(o => o.id !== col.id && !['concluido', 'cancelado'].includes(o.id)).map(o => {
-            const checked = !isAny && col.from.includes(o.id);
-            return `<label class="wf-chip ${checked ? 'active' : ''}" style="${isAny ? 'opacity:0.35' : ''}">
-              <input type="checkbox" class="wf-from-cb" value="${o.id}" ${checked ? 'checked' : ''} ${isAny ? 'disabled' : ''} /> ${o.label}
-            </label>`;
-          }).join('')}
-        `;
-
-      const gateSelect = `
-        <select class="input-dark wf-gate-select" style="width:100%;font-size:12px;">
-          ${GATE_OPTIONS.map(g => `<option value="${g.id}" ${g.id === col.gate ? 'selected' : ''}>${g.label}</option>`).join('')}
-        </select>
-      `;
-
-      row.innerHTML = `
-        <div>
-          <div class="wf-row-title">${col.label}</div>
-          <span class="hint">ID: ${col.id}</span>
-        </div>
-        <div>
-          <div class="hint" style="margin-bottom:5px;">Quem pode mover p/ cá:</div>
-          <div class="wf-chip-group">${roleChips}</div>
-        </div>
-        <div>
-          <div class="hint" style="margin-bottom:5px;">Pode vir de:</div>
-          <div class="wf-chip-group">${originChips}</div>
-        </div>
-        <div>
-          <div class="hint" style="margin-bottom:5px;">Trava / Portão:</div>
-          ${gateSelect}
-        </div>
-      `;
-
-      row.querySelectorAll('.wf-role-cb, .wf-from-cb').forEach(cb => {
-        cb.addEventListener('change', () => {
-          cb.closest('.wf-chip').classList.toggle('active', cb.checked);
-        });
+        toast('Link de evidência salvo!', 'success');
+        renderBilling();
       });
 
-      const anyCb = row.querySelector('.wf-from-any');
-      if (anyCb) {
-        anyCb.addEventListener('change', () => {
-          anyCb.closest('.wf-chip').classList.toggle('active', anyCb.checked);
-          row.querySelectorAll('.wf-from-cb').forEach(cb => {
-            cb.disabled = anyCb.checked;
-            if (anyCb.checked) {
-              cb.checked = false;
-              cb.closest('.wf-chip').classList.remove('active');
-              cb.closest('.wf-chip').style.opacity = '0.35';
-            } else {
-              cb.closest('.wf-chip').style.opacity = '1';
-            }
-          });
-        });
-      }
-
-      listEl.appendChild(row);
-    });
-  }
-
-  function saveWorkflowFromUI() {
-    if (!isPM()) {
-      SoundFX.denied();
-      return toast('Apenas o perfil PM (GP) pode salvar alterações no Workflow.', 'error');
-    }
-
-    const updated = [];
-    $$('#wf-builder-list .wf-row').forEach(row => {
-      const colId = row.dataset.colId;
-      const orig = getCol(colId);
-      const selectedRoles = ['PM'];
-      row.querySelectorAll('.wf-role-cb:checked').forEach(cb => selectedRoles.push(cb.value));
-
-      let fromList = [];
-      const anyCb = row.querySelector('.wf-from-any');
-      if (anyCb && anyCb.checked) {
-        fromList = ['ANY'];
-      } else {
-        row.querySelectorAll('.wf-from-cb:checked').forEach(cb => fromList.push(cb.value));
-      }
-
-      const gate = row.querySelector('.wf-gate-select').value;
-      updated.push({ ...orig, roles: selectedRoles, from: fromList, gate });
-    });
-
-    state.workflow = updated;
-    state.config.pmBypassSequence = $('#cfg-pm-bypass').checked;
-    saveState();
-    SoundFX.chime();
-    renderAll();
-    toast('Workflow atualizado e aplicado no Board em tempo real!', 'success');
-  }
-
-  function renderBacklogTab() {
-    const countEl = $('#nav-backlog-count');
-    const listEl = $('#backlog-list');
-    if (!countEl || !listEl) return;
-
-    const items = getBacklogCards();
-    countEl.textContent = items.length;
-
-    if (!items.length) {
-      listEl.innerHTML = '<p class="hint">Nenhuma demanda pendente no Backlog. Você pode inserir um card manualmente ou aguardar novas estimativas do Planning Poker.</p>';
-      return;
-    }
-
-    listEl.innerHTML = '';
-    items.forEach(item => {
-      const doc = getCardDoc(item);
-      const idLabel = mergeDemandIdAndStory(item.dmd, item.storyId) || 'Sem ID';
-      const row = document.createElement('div');
-      row.className = 'ts-row glass';
-      row.innerHTML = `
-        <div>
-          <strong class="neon-cyan">${idLabel}</strong> — ${item.title}
-          <div class="hint">Origem: ${item.source || 'Manual'} | ${item.sp} SP (${item.planned}h)</div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="badge ${doc?.url ? 'badge-gmud' : 'badge-crit'}">${doc?.url ? '☁️ SharePoint/OneDrive OK' : '⚠️ Sem Link SP/OneDrive'}</span>
-          <span class="badge ${item.sei ? 'badge-gmud' : 'badge-sei-miss'}">${item.sei ? 'SEI OK' : 'Pendente SEI'}</span>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn-secondary bk-dossier" style="padding:7px 10px;">🔍 Dossiê</button>
-          ${isPM() ? '<button type="button" class="btn-danger bk-delete" style="padding:7px 10px;">🗑 Excluir</button>' : ''}
-        </div>
-        <button type="button" class="btn-primary bk-alloc">Mover p/ A Fazer</button>
-      `;
-
-      row.querySelector('.bk-dossier').addEventListener('click', () => openDossierModal(item.id));
-
-      const delBtn = row.querySelector('.bk-delete');
-      if (delBtn) {
-        delBtn.addEventListener('click', () => {
-          if (!isPM()) {
-            SoundFX.denied();
-            return toast('Apenas o GP (PM) pode excluir demandas do Backlog.', 'error');
-          }
-          const ok = confirm(`Excluir a demanda ${idLabel} ("${item.title}") do Backlog?`);
-          if (!ok) return;
-
-          state.cards = state.cards.filter(c => c.id !== item.id);
-          saveState();
-          SoundFX.drop();
-          notify('Demanda Removida do Backlog', `${idLabel} — ${item.title} removida do Backlog por ${getUser().name} (GP).`, 'warn');
-          toast(`${idLabel} excluída do Backlog.`, 'success');
-          renderAll();
-        });
-      }
-
-      row.querySelector('.bk-alloc').addEventListener('click', () => {
-        const afazerCol = getCol('afazer');
-        if (!isPM() && !hasAnyRole(afazerCol.roles)) {
+      tr.querySelector('.bm-ok-cb')?.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        const currentApprover = tr.querySelector('.bm-approver-sel')?.value || row.approvedBy || getUser().name;
+        if (checked && !currentApprover) {
+          e.target.checked = false;
           SoundFX.denied();
-          return toast(`Regra do Workflow: Apenas [${formatOwnerLabel(afazerCol.roles)}] pode mover do Backlog para A Fazer.`, 'error');
+          return toast('Selecione quem deu o OK antes de marcar OK.', 'error');
         }
-        item.sprintId = state.activeSprintId;
-        completeMove(item, 'afazer');
-      });
-
-      listEl.appendChild(row);
-    });
-  }
-
-  function renderBoard() {
-    const board = $('#kanban-board');
-    const assigneeFilter = $('#filter-assignee').value;
-    const riskFilter = $('#filter-risk').value;
-    const users = getUsers();
-
-    const backlogCards = getBacklogCards();
-    const sprintCards = getSprintCards();
-    let allVisible = [...backlogCards, ...sprintCards];
-
-    $('#nav-board-count').textContent = sprintCards.length;
-
-    if (assigneeFilter !== 'ALL') {
-      allVisible = allVisible.filter(c => c.status === 'backlog' || c.assigneeId === assigneeFilter);
-    }
-    if (riskFilter === 'CRITICAL') allVisible = allVisible.filter(c => (c.executed / c.planned) >= 0.75 && !['concluido', 'backlog'].includes(c.status));
-    if (riskFilter === 'PENDING_PDF') allVisible = allVisible.filter(c => !getCardDoc(c)?.url);
-    if (riskFilter === 'PENDING_SEI') allVisible = allVisible.filter(c => !c.sei);
-    if (riskFilter === 'EXT_BLOCK') allVisible = allVisible.filter(c => c.status === 'bloqueado' && c.blockType === 'EXTERNO');
-
-    board.innerHTML = '';
-    getWorkflow().forEach(col => {
-      const colCards = allVisible.filter(c => c.status === col.id);
-      const colEl = document.createElement('div');
-      colEl.className = 'kanban-col';
-      colEl.dataset.col = col.id;
-      const showAddBacklog = col.id === 'backlog' && canEditDoc();
-
-      colEl.innerHTML = `
-        <div class="col-header">
-          <div>
-            <div class="col-title">${col.label}</div>
-            <span class="col-owner">Resp: ${formatOwnerLabel(col.roles)}</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            ${showAddBacklog ? '<button class="btn-secondary btn-add-bk" style="padding:3px 8px;font-size:11px;">+ Card</button>' : ''}
-            <span class="col-count">${colCards.length}</span>
-          </div>
-        </div>
-      `;
-
-      if (showAddBacklog) {
-        colEl.querySelector('.btn-add-bk').addEventListener('click', () => openCardModal(null, 'backlog'));
-      }
-
-      colEl.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        colEl.classList.add('drag-over');
-      });
-      colEl.addEventListener('dragleave', () => colEl.classList.remove('drag-over'));
-      colEl.addEventListener('drop', (e) => {
-        e.preventDefault();
-        colEl.classList.remove('drag-over');
-        const cardId = e.dataTransfer.getData('text/plain') || draggedCardId;
-        if (cardId) attemptMoveCard(cardId, col.id);
-      });
-
-      colCards.forEach(card => {
-        const pct = Math.min(100, Math.round((card.executed / Math.max(0.5, card.planned)) * 100));
-        const ageDays = Math.max(1, Math.floor((Date.now() - card.createdAt) / 86400000));
-        const owner = users.find(u => u.id === card.assigneeId);
-        const isCrit = pct >= 90 && ['afazer', 'pronto_dev', 'em_dev'].includes(card.status);
-        const fillClass = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : '';
-        const prevColLabel = card.prevStatus ? getCol(card.prevStatus)?.label : '';
-        const doc = getCardDoc(card);
-        const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || 'Demanda';
-
-        const cardEl = document.createElement('div');
-        cardEl.className = `kanban-card ${isCrit ? 'pulse-critical' : ''}`;
-        cardEl.draggable = true;
-        cardEl.dataset.id = card.id;
-        cardEl.innerHTML = `
-          <div class="card-top">
-            <span class="card-id">${idLabel}</span>
-            <div style="display:flex;gap:4px;align-items:center;">
-              <button class="btn-dossier-card" title="Abrir Dossiê, Links SharePoint/OneDrive e Horas" style="background:rgba(0,243,255,0.12);border:1px solid rgba(0,243,255,0.3);color:var(--cyan);border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer;">🔍 Dossiê</button>
-              <span class="card-age">${ageDays}d</span>
-            </div>
-          </div>
-          <div class="card-title">${card.title}</div>
-          <div class="card-badges">
-            ${card.source === 'Planning Poker' ? '<span class="badge badge-ext-block">🃏 Poker</span>' : ''}
-            ${doc?.url ? '<span class="badge badge-gmud">☁️ SP/OneDrive OK</span>' : '<span class="badge badge-crit">⚠️ Link SP/OneDrive Obrig.</span>'}
-            ${card.homolEvidence?.link ? '<span class="badge badge-gmud">🔗 Evidência SP/OneDrive</span>' : ''}
-            ${card.rolloverPlanned > 0 ? `<span class="badge badge-sei-miss">↪ Transb: ${card.rolloverPlanned}h</span>` : ''}
-            ${!card.sei ? '<span class="badge badge-sei-miss">Pendente SEI</span>' : ''}
-            ${card.gmud ? `<span class="badge badge-gmud">${card.gmud}</span>` : ''}
-            ${card.status === 'bloqueado' ? `<span class="badge badge-ext-block">Bloq. ${card.blockType || ''} (Volta: ${prevColLabel || '—'})</span>` : ''}
-            ${isCrit ? '<span class="badge badge-crit">Seara Crítica</span>' : ''}
-          </div>
-          <div class="progress-wrap"><div class="progress-fill ${fillClass}" style="width:${pct}%"></div></div>
-          <div class="card-footer">
-            <span>${owner ? owner.name.split(' ')[0] : 'A definir'}</span>
-            <strong>${card.executed}h / ${card.planned}h (${pct}%)</strong>
-          </div>
-          <div class="card-move-bar">
-            <select class="card-move-select" title="Mover card para outra coluna">
-              ${getWorkflow().map(c => `<option value="${c.id}" ${c.id === card.status ? 'selected' : ''}>➜ ${c.label}</option>`).join('')}
-            </select>
-          </div>
-        `;
-
-        cardEl.addEventListener('dragstart', (e) => {
-          draggedCardId = card.id;
-          cardEl.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', card.id);
+        updateBillingItemField(row, {
+          approved: checked,
+          approvedBy: checked ? currentApprover : '',
+          approvedAt: checked ? formatNowBr() : '',
+          billingStatus: checked ? 'Pronto p/ Faturar' : 'Não Faturado'
         });
-        cardEl.addEventListener('dragend', () => {
-          draggedCardId = null;
-          cardEl.classList.remove('dragging');
-        });
-        cardEl.addEventListener('dblclick', () => {
-          if (hasAnyRole(['PM', 'LT', 'REQ'])) openCardModal(card);
-        });
-
-        const dossierBtn = cardEl.querySelector('.btn-dossier-card');
-        dossierBtn.addEventListener('mousedown', (e) => e.stopPropagation());
-        dossierBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          openDossierModal(card.id);
-        });
-
-        const moveSelect = cardEl.querySelector('.card-move-select');
-        moveSelect.addEventListener('mousedown', (e) => e.stopPropagation());
-        moveSelect.addEventListener('click', (e) => e.stopPropagation());
-        moveSelect.addEventListener('change', (e) => {
-          const targetCol = e.target.value;
-          e.target.value = card.status;
-          attemptMoveCard(card.id, targetCol);
-        });
-
-        colEl.appendChild(cardEl);
-      });
-      board.appendChild(colEl);
-    });
-  }
-
-  function denyMove(cardId, msg, type = 'error') {
-    SoundFX.denied();
-    const cardEl = document.querySelector(`.kanban-card[data-id="${cardId}"]`);
-    if (cardEl) {
-      cardEl.classList.add('shake');
-      setTimeout(() => cardEl.classList.remove('shake'), 450);
-    }
-    toast(msg, type);
-  }
-
-  function openReqDocGate(card, targetColId) {
-    if (!canEditDoc()) {
-      return denyMove(
-        card.id,
-        'Padrão Prodesp: Esta demanda ainda não tem link do SharePoint ou OneDrive. Peça ao Analista de Requisitos / QA ou PM para vincular o link.',
-        'error'
-      );
-    }
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-    pendingTransition = { card, targetCol: targetColId, gateType: 'req_doc' };
-    $('#gate-title').textContent = `☁️ Link SharePoint / OneDrive Obrigatório — ${idLabel}`;
-    $('#gate-desc').textContent = 'Padrão Prodesp: Anexos diretos não são utilizados. Cole o link do documento de requisitos no SharePoint ou OneDrive antes de mover para Pronto p/ Dev.';
-    $('#gate-fields').innerHTML = `
-      <div class="whatif-impact" style="margin-top:0;margin-bottom:12px;border-color:rgba(0,243,255,0.45);">
-        <strong class="neon-cyan">☁️ Padrão Oficial Prodesp — SharePoint / OneDrive</strong><br/>
-        <span class="hint">Armazene o documento na pasta corporativa do projeto e cole o link abaixo.</span>
-      </div>
-      <div class="form-group">
-        <label>Título / Identificação do Documento (Opcional)</label>
-        <input type="text" id="gate-doc-title" class="input-dark" placeholder="Ex: Especificação Funcional" />
-      </div>
-      <div class="form-group">
-        <label>Link do SharePoint ou OneDrive *</label>
-        <input type="url" id="gate-doc-link" class="input-dark" required placeholder="https://prodesp.sharepoint.com/..." />
-      </div>
-    `;
-    $('#modal-gate').classList.remove('hidden');
-  }
-
-  function openSmartAllocationGate(card, targetColId) {
-    pendingTransition = { card, targetCol: targetColId, gateType: 'assign' };
-    const sp = getSprint();
-    const techs = getTechUsers();
-    const totalNeeded = +(parseFloat(card.planned) + (parseFloat(card.rolloverPlanned) || 0)).toFixed(1);
-    const doc = getCardDoc(card);
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-
-    $('#gate-title').textContent = `⚡ Alocação Inteligente — ${idLabel} (${totalNeeded}h)`;
-    $('#gate-desc').textContent = `☁️ Link SharePoint/OneDrive OK (${doc?.title || doc?.url || 'Validado'}). Selecione o recurso para assumir esta demanda na ${sp.name}.`;
-
-    const optionsHtml = techs.map(u => {
-      const stats = getUserCapacityStats(u.id, sp.id, card.id);
-      const fits = stats.available >= totalNeeded;
-      const icon = fits ? '🟢' : '🟠';
-      return `<option value="${u.id}" ${u.id === card.assigneeId ? 'selected' : ''}>
-        ${icon} ${u.name} (${u.role}) — Disponível: ${stats.available}h de ${stats.capNet}h
-      </option>`;
-    }).join('');
-
-    $('#gate-fields').innerHTML = `
-      <div class="form-group">
-        <label>Recurso Responsável *</label>
-        <select id="gate-assignee-input" class="input-dark">${optionsHtml}</select>
-      </div>
-      <div id="gate-cap-feedback" class="whatif-impact" style="margin-top:8px;"></div>
-    `;
-
-    const sel = $('#gate-assignee-input');
-    const feedback = $('#gate-cap-feedback');
-
-    function updateFeedback() {
-      const uid = sel.value;
-      const u = getUser(uid);
-      const stats = getUserCapacityStats(uid, sp.id, card.id);
-      const avail = Math.max(0, stats.available);
-
-      if (stats.available >= totalNeeded) {
-        const remainingAfter = +(stats.available - totalNeeded).toFixed(1);
-        feedback.style.borderColor = 'rgba(0, 255, 157, 0.45)';
-        feedback.style.background = 'rgba(0, 255, 157, 0.08)';
-        feedback.innerHTML = `
-          <strong class="neon-emerald">✅ Capacidade Suficiente!</strong><br/>
-          <strong>${u.name}</strong> tem <strong>${stats.available}h livres</strong> na ${sp.name}.<br/>
-          Após assumir ${totalNeeded}h desta demanda, ainda restarão <strong>${remainingAfter}h</strong> de saldo.
-          <input type="hidden" id="gate-hours-current" value="${totalNeeded}" />
-          <input type="hidden" id="gate-hours-rollover" value="0" />
-        `;
-      } else {
-        const suggestedCur = avail > 0 ? avail : Math.min(4, totalNeeded);
-        const suggestedRoll = Math.max(0, +(totalNeeded - suggestedCur).toFixed(1));
-        feedback.style.borderColor = 'rgba(255, 184, 0, 0.55)';
-        feedback.style.background = 'rgba(255, 184, 0, 0.1)';
-        feedback.innerHTML = `
-          <strong class="neon-amber">⚠️ Divergência de Capacidade — Transbordo Necessário</strong><br/>
-          Esta demanda precisa de <strong>${totalNeeded}h</strong>, mas <strong>${u.name}</strong> possui apenas <strong>${stats.available}h livres</strong> na ${sp.name}.<br/>
-          <span class="hint">Se desejar assumir mesmo assim, informe a divisão entre esta Sprint e o transbordo:</span>
-          <div class="grid-2" style="margin-top:10px;">
-            <div class="form-group">
-              <label>Horas nesta Sprint (${sp.name}) *</label>
-              <input type="number" step="0.5" min="0.5" max="${totalNeeded}" id="gate-hours-current" class="input-dark" value="${suggestedCur}" required />
-            </div>
-            <div class="form-group">
-              <label>Horas de Transbordo (Próx. Sprint) *</label>
-              <input type="number" step="0.5" min="0" id="gate-hours-rollover" class="input-dark" value="${suggestedRoll}" required />
-            </div>
-          </div>
-        `;
-
-        const curInp = $('#gate-hours-current');
-        const rollInp = $('#gate-hours-rollover');
-        curInp.addEventListener('input', () => {
-          const val = parseFloat(curInp.value) || 0;
-          rollInp.value = Math.max(0, +(totalNeeded - val).toFixed(1));
-        });
-      }
-    }
-
-    sel.addEventListener('change', updateFeedback);
-    updateFeedback();
-    $('#modal-gate').classList.remove('hidden');
-  }
-
-  function attemptMoveCard(cardId, targetColId) {
-    const card = state.cards.find(c => c.id === cardId);
-    if (!card || card.status === targetColId) return;
-
-    const targetCol = getCol(targetColId);
-    const userIsPM = isPM();
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-
-    if (card.status === 'bloqueado') {
-      if (!userIsPM) {
-        return denyMove(cardId, 'Regra SPM: Apenas o PM pode desbloquear um card.');
-      }
-      if (!state.config.pmBypassSequence && targetColId !== 'cancelado' && card.prevStatus && targetColId !== card.prevStatus) {
-        const prevLabel = getCol(card.prevStatus)?.label || card.prevStatus;
-        return denyMove(cardId, `Regra SPM: Ao desbloquear, o card deve retornar exatamente para "${prevLabel}".`, 'warn');
-      }
-      if (targetColId !== 'cancelado') {
-        card.blockType = '';
-        card.blockReason = '';
-        card.prevStatus = '';
-        return completeMove(card, targetColId);
-      }
-    }
-
-    if (['concluido', 'cancelado'].includes(card.status) && !(userIsPM && state.config.pmBypassSequence)) {
-      return denyMove(cardId, 'Card encerrado não pode mais ser movimentado no fluxo.', 'warn');
-    }
-
-    if (!userIsPM && !hasAnyRole(targetCol.roles)) {
-      return denyMove(cardId, `Trava Workflow: Apenas [${formatOwnerLabel(targetCol.roles)}] pode mover cards para "${targetCol.label}".`);
-    }
-
-    const bypassSeq = userIsPM && state.config.pmBypassSequence;
-    if (!bypassSeq && !targetCol.from.includes('ANY') && !targetCol.from.includes(card.status)) {
-      const allowedLabels = targetCol.from.map(id => getCol(id)?.label).filter(Boolean).join(' ou ');
-      return denyMove(cardId, `Fluxo Workflow: Para ir para "${targetCol.label}", o card precisa vir de "${allowedLabels || 'nenhuma origem configurada'}".`, 'warn');
-    }
-
-    if (targetColId === 'em_dev' && !bypassSeq) {
-      const currentWip = getSprintCards().filter(c => c.status === 'em_dev' && c.assigneeId === card.assigneeId).length;
-      if (currentWip >= state.config.wipLimit) {
-        return denyMove(cardId, `Limite de WIP atingido (${state.config.wipLimit} cards em Dev). Finalize um item antes.`, 'warn');
-      }
-    }
-
-    const gate = targetCol.gate || 'none';
-
-    if (gate === 'assign') {
-      const doc = getCardDoc(card);
-      if (!doc || !doc.url) {
-        openReqDocGate(card, targetColId);
-        return;
-      }
-      openSmartAllocationGate(card, targetColId);
-      return;
-    }
-
-    if (card.status === 'backlog' && targetColId !== 'backlog') {
-      card.sprintId = state.activeSprintId;
-    }
-
-    if (gate === 'homol' && !card.homolEvidence?.link) {
-      pendingTransition = { card, targetCol: targetColId, gateType: 'homol' };
-      $('#gate-title').textContent = `☁️ Evidência SharePoint / OneDrive — ${idLabel}`;
-      $('#gate-desc').textContent = 'Padrão Prodesp: Anexos diretos não são utilizados. Cole o link das evidências de homologação no SharePoint ou OneDrive.';
-      $('#gate-fields').innerHTML = `
-        <div class="whatif-impact" style="margin-top:0;margin-bottom:12px;border-color:rgba(0,243,255,0.45);">
-          <strong class="neon-cyan">☁️ Padrão Oficial Prodesp — SharePoint / OneDrive</strong><br/>
-          <span class="hint">Salve os prints/vídeos/evidências na pasta do projeto no SharePoint ou OneDrive e informe o link abaixo.</span>
-        </div>
-        <div class="form-group">
-          <label>Link das Evidências (SharePoint / OneDrive) *</label>
-          <input type="url" id="gate-homol-link" class="input-dark" style="width:100%;" required placeholder="https://prodesp.sharepoint.com/..." />
-        </div>
-        <div class="form-group">
-          <label>Observações / Resumo do Aceite Funcional (Opcional)</label>
-          <textarea id="gate-homol-note" class="input-dark" rows="3" style="width:100%;" placeholder="Ex: Validado com a área de negócio em 28/11, cenários aprovados..."></textarea>
-        </div>
-      `;
-      $('#modal-gate').classList.remove('hidden');
-      return;
-    }
-
-    if (gate === 'gmud' && !card.gmud) {
-      pendingTransition = { card, targetCol: targetColId, gateType: 'gmud' };
-      $('#gate-title').textContent = 'Portão — Número da GMUD Obrigatório';
-      $('#gate-desc').textContent = `Informe o número da GMUD para mover ${idLabel} para "${targetCol.label}".`;
-      $('#gate-fields').innerHTML = `<div class="form-group"><label>Número da GMUD *</label><input type="text" id="gate-gmud-input" class="input-dark" required placeholder="Ex: CRQ000000755608" /></div>`;
-      $('#modal-gate').classList.remove('hidden');
-      return;
-    }
-
-    if (gate === 'block') {
-      pendingTransition = { card, targetCol: targetColId, gateType: 'block' };
-      $('#gate-title').textContent = 'Portão — Registro de Bloqueio';
-      $('#gate-desc').textContent = 'Informe a causa raiz. Ao desbloquear, o card voltará automaticamente ao status atual.';
-      $('#gate-fields').innerHTML = `
-        <div class="form-group"><label>Tipo de Impedimento *</label>
-          <select id="gate-block-type" class="input-dark"><option value="EXTERNO">Externo / Terceiros (PH, SIM, Massa)</option><option value="INTERNO">Interno</option></select>
-        </div>
-        <div class="form-group"><label>Motivo / Causa Raiz *</label><input type="text" id="gate-block-reason" class="input-dark" required placeholder="Descreva o impedimento..." /></div>`;
-      $('#modal-gate').classList.remove('hidden');
-      return;
-    }
-
-    if (gate === 'cancel') {
-      pendingTransition = { card, targetCol: targetColId, gateType: 'cancel' };
-      $('#gate-title').textContent = 'Portão — Motivo do Cancelamento';
-      $('#gate-desc').textContent = 'Registre a justificativa formal do cancelamento da demanda.';
-      $('#gate-fields').innerHTML = `<div class="form-group"><label>Justificativa *</label><input type="text" id="gate-cancel-reason" class="input-dark" required /></div>`;
-      $('#modal-gate').classList.remove('hidden');
-      return;
-    }
-
-    completeMove(card, targetColId);
-  }
-
-  function completeMove(card, targetColId) {
-    const oldLabel = getCol(card.status)?.label || card.status;
-    const newLabel = getCol(targetColId)?.label || targetColId;
-    card.status = targetColId;
-
-    if (targetColId === 'backlog') card.sprintId = 'BACKLOG';
-    else if (card.sprintId === 'BACKLOG') card.sprintId = state.activeSprintId;
-
-    if (targetColId === 'em_dev' && !card.startedAt) {
-      card.startedAt = formatNowBr();
-    }
-    if (targetColId === 'concluido') {
-      card.completedAt = formatNowBr();
-    }
-
-    if (!card.statusHistory) card.statusHistory = [];
-    card.statusHistory.push({
-      date: formatNowBr(),
-      from: oldLabel,
-      to: newLabel,
-      by: `${getUser().name} (${getUser().role})`
-    });
-
-    saveState();
-
-    if (targetColId === 'concluido') SoundFX.celebrate();
-    else SoundFX.drop();
-
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-    notify('Movimentação no Board', `${idLabel} movido de "${oldLabel}" para "${newLabel}" por ${getUser().name} (${getUser().role}).`);
-    renderAll();
-  }
-
-  function renderTimesheet() {
-    const user = getUser();
-    const sp = getSprint();
-    const dateKey = $('#timesheet-date').value;
-    const locked = sp.status !== 'liberada' && !isPM();
-    const users = getUsers();
-
-    $('#sprint-locked-banner').classList.toggle('hidden', !locked);
-    $('#locked-state-text').textContent = sp.status.toUpperCase();
-
-    const targetUser = (isPM() && $('#ts-pm-user-filter')?.value && $('#ts-pm-user-filter').value !== 'SELF')
-      ? getUser($('#ts-pm-user-filter').value)
-      : user;
-
-    const myCards = getSprintCards().filter(c => c.assigneeId === targetUser.id);
-    const bhDays = (sp.bh && sp.bh[targetUser.id]) || 0;
-    const baseHours = getSprintBaseHours(sp);
-    const netCap = Math.max(8, +(baseHours - (bhDays * 8)).toFixed(1));
-
-    const spLogs = getSprintDetailedLogs(sp.id);
-    const userDayLogs = spLogs.filter(l => l.userId === targetUser.id && l.date === dateKey);
-    const todaySum = +userDayLogs.reduce((a, l) => a + (parseFloat(l.hours) || 0), 0).toFixed(1);
-
-    const execCardsTotal = myCards.reduce((acc, c) => acc + c.executed, 0);
-    const execRoutineTotal = getUserRoutineHours(targetUser.id, sp.id);
-    const execTotal = +(execCardsTotal + execRoutineTotal).toFixed(1);
-
-    $('#ts-today-total').textContent = `${todaySum}h / 8h`;
-    $('#ts-capacity-net').textContent = `${netCap}h`;
-    $('#ts-sprint-exec').textContent = `${execTotal}h`;
-    $('#ts-occupation-pct').textContent = `${Math.round((execTotal / netCap) * 100)}%`;
-
-    const list = $('#timesheet-list');
-    list.innerHTML = '';
-
-    if (isPM()) {
-      const pmBar = document.createElement('div');
-      pmBar.className = 'panel-box glass';
-      pmBar.style.marginBottom = '10px';
-      const prevSel = $('#ts-pm-user-filter')?.value || 'SELF';
-      pmBar.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-          <div>
-            <strong class="neon-cyan">Visão do Apontamento:</strong>
-            <span class="hint">Lançando/consultando como <strong>${targetUser.name}</strong> em <strong>${formatDateBr(dateKey)}</strong>.</span>
-          </div>
-          <select id="ts-pm-user-filter" class="input-dark">
-            <option value="SELF" ${prevSel === 'SELF' ? 'selected' : ''}>Meu Usuário (${user.name})</option>
-            ${users.filter(u => u.id !== user.id).map(u => `<option value="${u.id}" ${prevSel === u.id ? 'selected' : ''}>${u.menuLabel}</option>`).join('')}
-          </select>
-        </div>
-      `;
-      pmBar.querySelector('#ts-pm-user-filter').addEventListener('change', renderTimesheet);
-      list.appendChild(pmBar);
-    }
-
-    const routinePanel = document.createElement('div');
-    routinePanel.className = 'panel-box glass';
-    routinePanel.style.marginBottom = '10px';
-    routinePanel.innerHTML = `
-      <h3 style="margin-bottom:10px;">⚡ Lançar Atividade do Dia a Dia (Reuniões, Git, GMUD, Outros)</h3>
-      <div class="ts-row" style="padding:0;margin-bottom:10px;">
-        <select id="rt-category" class="input-dark" ${locked ? 'disabled' : ''}>
-          ${ROUTINE_CATEGORIES.map(cat => `<option value="${cat}">${cat}</option>`).join('')}
-        </select>
-        <input type="text" id="rt-title" class="input-dark" placeholder="Assunto (ex: Daily, PR #142, GMUD...)" ${locked ? 'disabled' : ''} />
-        <input type="number" id="rt-hours" step="0.5" min="0.5" max="12" value="1" class="input-dark" ${locked ? 'disabled' : ''} />
-        <button type="button" id="btn-add-routine" class="btn-primary" ${locked ? 'disabled' : ''}>+ Lançar</button>
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <input type="text" id="rt-detail" class="input-dark" style="width:100%;" placeholder="Detalhamento do que foi feito no dia (obrigatório — ex: Alinhamento de escopo, ajuste de branch e revisão de código)..." ${locked ? 'disabled' : ''} />
-      </div>
-    `;
-
-    routinePanel.querySelector('#btn-add-routine').addEventListener('click', () => {
-      const cat = routinePanel.querySelector('#rt-category').value;
-      const rTitle = routinePanel.querySelector('#rt-title').value.trim();
-      const detail = routinePanel.querySelector('#rt-detail').value.trim();
-      const hours = parseFloat(routinePanel.querySelector('#rt-hours').value) || 0;
-
-      if (hours <= 0) return toast('Informe uma quantidade de horas maior que zero.', 'warn');
-      if (!detail) {
-        SoundFX.denied();
-        return toast('Descreva o detalhamento do que foi feito no dia.', 'error');
-      }
-
-      if (!state.detailedLogs[sp.id]) state.detailedLogs[sp.id] = [];
-      state.detailedLogs[sp.id].unshift({
-        id: 'dl_' + Date.now(),
-        date: dateKey,
-        userId: targetUser.id,
-        userName: targetUser.name,
-        type: 'ROTINA',
-        refId: cat,
-        title: rTitle || cat,
-        detail,
-        hours
-      });
-
-      saveState();
-      SoundFX.chime();
-      toast(`${hours}h lançadas em "${cat}" com detalhamento!`, 'success');
-      renderAll();
-    });
-    list.appendChild(routinePanel);
-
-    const cardsHeader = document.createElement('h3');
-    cardsHeader.style.color = 'var(--cyan)';
-    cardsHeader.style.fontSize = '15px';
-    cardsHeader.style.margin = '8px 0 4px';
-    cardsHeader.textContent = '📌 Lançar Horas em Demandas da Sprint (com Detalhamento Diário)';
-    list.appendChild(cardsHeader);
-
-    if (!myCards.length) {
-      const empty = document.createElement('p');
-      empty.className = 'hint';
-      empty.textContent = `Nenhuma demanda alocada para ${targetUser.name} nesta Sprint.`;
-      list.appendChild(empty);
-    }
-
-    myCards.forEach(card => {
-      const alreadyOnCard = getUserCardLoggedHours(targetUser.id, card.id, sp.id);
-      const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-      const row = document.createElement('div');
-      row.className = 'panel-box glass';
-      row.innerHTML = `
-        <div class="ts-row" style="padding:0;margin-bottom:8px;">
-          <div>
-            <strong class="neon-cyan">${idLabel}</strong> — ${card.title}
-            <div class="hint">Executado total: ${card.executed}h / ${card.planned}h (Seu total: ${alreadyOnCard}h) | Status: ${getCol(card.status)?.label || card.status}</div>
-          </div>
-          <div class="progress-wrap"><div class="progress-fill ${(card.executed/card.planned)>=0.9?'danger':''}" style="width:${Math.min(100,(card.executed/card.planned)*100)}%"></div></div>
-          <input type="number" step="0.5" min="0.5" max="12" value="1" class="input-dark ts-hours" ${locked ? 'disabled' : ''} />
-          <button type="button" class="btn-primary ts-save" ${locked ? 'disabled' : ''}>+ Lançar</button>
-        </div>
-        <input type="text" class="input-dark ts-detail" style="width:100%;" placeholder="Detalhamento do que foi executado hoje nesta demanda (ex: Implementei endpoint X, validei cenário Y)..." ${locked ? 'disabled' : ''} />
-      `;
-
-      row.querySelector('.ts-save').addEventListener('click', () => {
-        const hours = parseFloat(row.querySelector('.ts-hours').value) || 0;
-        const detail = row.querySelector('.ts-detail').value.trim();
-
-        if (hours <= 0) return toast('Informe uma quantidade de horas maior que zero.', 'warn');
-        if (!detail) {
-          SoundFX.denied();
-          return toast(`Informe o detalhamento do que foi feito em ${idLabel} no dia.`, 'error');
-        }
-
-        if (!state.detailedLogs[sp.id]) state.detailedLogs[sp.id] = [];
-        state.detailedLogs[sp.id].unshift({
-          id: 'dl_' + Date.now(),
-          date: dateKey,
-          userId: targetUser.id,
-          userName: targetUser.name,
-          type: 'DEMANDA',
-          cardId: card.id,
-          refId: idLabel,
-          title: card.title,
-          detail,
-          hours
-        });
-
-        card.executed = +(card.executed + hours).toFixed(2);
-        if (!card.workLogs) card.workLogs = [];
-        card.workLogs.push({
-          date: dateKey,
-          userId: targetUser.id,
-          userName: targetUser.name,
-          sprintName: sp.name,
-          hours,
-          detail
-        });
-
-        checkSearaCritica(card);
-        saveState();
         SoundFX.chime();
-        toast(`${hours}h lançadas em ${idLabel} e registradas na auditoria do GP!`, 'success');
-        renderAll();
+        toast(checked ? `OK registrado por ${currentApprover}!` : 'OK removido.', checked ? 'success' : 'info');
+        renderBilling();
       });
 
-      list.appendChild(row);
-    });
+      tr.querySelector('.bm-approver-sel')?.addEventListener('change', (e) => {
+        const approver = e.target.value;
+        const isChecked = !!tr.querySelector('.bm-ok-cb')?.checked || !!approver;
+        updateBillingItemField(row, {
+          approved: isChecked,
+          approvedBy: approver,
+          approvedAt: isChecked ? (row.approvedAt || formatNowBr()) : '',
+          billingStatus: isChecked ? 'Pronto p/ Faturar' : 'Não Faturado'
+        });
+        SoundFX.chime();
+        toast(approver ? `Responsável pelo OK definido: ${approver}` : 'Responsável removido.', 'success');
+        renderBilling();
+      });
 
-    const dayPanel = document.createElement('div');
-    dayPanel.className = 'panel-box glass';
-    dayPanel.style.marginTop = '10px';
-    dayPanel.innerHTML = `
-      <h3 style="margin-bottom:8px;">📋 Lançamentos de ${targetUser.name} em ${formatDateBr(dateKey)} (${todaySum}h)</h3>
-      ${userDayLogs.length ? userDayLogs.map(l => `
-        <div class="notif-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-          <div>
-            <span class="badge ${l.type === 'DEMANDA' ? 'badge-gmud' : 'badge-ext-block'}">${l.type}</span>
-            <strong>${l.refId}</strong> — ${l.title} <strong class="neon-cyan">(${l.hours}h)</strong>
-            <div style="margin-top:4px;"><strong>Detalhe:</strong> ${l.detail}</div>
-          </div>
-          <button type="button" class="btn-danger btn-del-log" data-log-id="${l.id}" style="padding:4px 8px;font-size:11px;" ${locked ? 'disabled' : ''}>Excluir</button>
-        </div>
-      `).join('') : '<p class="hint">Nenhum lançamento registrado neste dia.</p>'}
-    `;
-
-    dayPanel.querySelectorAll('.btn-del-log').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const logId = btn.dataset.logId;
-        const idx = state.detailedLogs[sp.id].findIndex(x => x.id === logId);
-        if (idx === -1) return;
-        const removed = state.detailedLogs[sp.id][idx];
-        if (removed.type === 'DEMANDA' && removed.cardId) {
-          const c = state.cards.find(x => x.id === removed.cardId);
-          if (c) c.executed = Math.max(0, +(c.executed - removed.hours).toFixed(2));
-        }
-        state.detailedLogs[sp.id].splice(idx, 1);
+      tr.querySelector('.bm-del-manual')?.addEventListener('click', () => {
+        if (!confirm(`Excluir a linha manual "${row.title}"?`)) return;
+        state.billingManualRows = state.billingManualRows.filter(x => x.id !== row.id);
         saveState();
         SoundFX.drop();
-        toast('Lançamento removido.', 'info');
-        renderAll();
+        toast('Linha manual removida.', 'info');
+        renderBilling();
       });
     });
-
-    list.appendChild(dayPanel);
   }
-
-  function checkSearaCritica(card) {
-    if (!['afazer', 'pronto_dev', 'em_dev'].includes(card.status)) return;
-    const pct = (card.executed / card.planned) * 100;
-    const owner = getUsers().find(u => u.id === card.assigneeId);
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-
-    if (pct >= 100 && !card.alertedLevels.includes(100)) {
-      card.alertedLevels.push(100);
-      SoundFX.critical();
-      notify('🚨 ESTOURO DE ESTIMATIVA (100%+)', `${idLabel} (${owner?.name || '—'}) atingiu ${card.executed}h de ${card.planned}h ainda em desenvolvimento.`, 'danger');
-      toast(`Alerta Crítico: ${idLabel} estourou 100% do planejado!`, 'error');
-    } else if (pct >= 90 && !card.alertedLevels.includes(90)) {
-      card.alertedLevels.push(90);
-      SoundFX.critical();
-      notify('🔥 SEARA CRÍTICA (90%+)', `${idLabel} (${owner?.name || '—'}) consumiu ${Math.round(pct)}% das horas ainda em desenvolvimento. Alinhar com LT.`, 'warn');
-      toast(`Seara Crítica: ${idLabel} passou de 90% das horas!`, 'warn');
-    } else if (pct >= 75 && !card.alertedLevels.includes(75)) {
-      card.alertedLevels.push(75);
-      notify('⚠️ Atenção ao Prazo (75%+)', `${idLabel} (${owner?.name || '—'}) atingiu ${Math.round(pct)}% das horas planejadas.`, 'warn');
+  function handleAddManualBillingRow() {
+    if (!canCreateManualBilling()) {
+      SoundFX.denied();
+      return toast('Você não tem permissão para incluir linha manual no faturamento.', 'error');
     }
+    const title = prompt('Título / Descrição da demanda ou entrega:');
+    if (!title || !title.trim()) return;
+    const dmd = prompt('ID Demanda / Story (ex: DMND0003500 • STRY0041000):') || 'MANUAL';
+    const sei = prompt('Processo SEI (opcional):') || '';
+    const devName = prompt('Responsável / Dev:') || 'A definir';
+    const estHours = Math.max(0, parseFloat(prompt('Horas Estimadas (H):', '40')) || 0);
+    const compHours = Math.max(0, parseFloat(prompt('Horas Conclusão (H):', '0')) || 0);
+    const dueDate = prompt('Prazo (ex: 15/12/2026 ou Pendente):') || 'Pendente';
+    const statusText = prompt('Status / Impedimento:', 'A Iniciar') || 'A Iniciar';
+
+    const pct = estHours > 0 ? Math.min(100, Math.round((compHours / estHours) * 100)) : 0;
+
+    const newRow = {
+      id: 'bm_' + Date.now(),
+      title: title.trim(),
+      dmd: dmd.trim(),
+      storyId: '',
+      sei: sei.trim(),
+      devName: devName.trim(),
+      estimatedHours: estHours,
+      completedHours: compHours,
+      progressPct: pct,
+      dueDate: dueDate.trim(),
+      health: pct >= 100 ? 'Verde' : (pct > 0 ? 'Amarelo' : 'Cinza'),
+      statusText: statusText.trim(),
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    };
+
+    state.billingManualRows.unshift(newRow);
+    saveState();
+    SoundFX.chime();
+    toast('Linha manual adicionada ao faturamento!', 'success');
+    renderBilling();
   }
 
-  function renderCapacity() {
+  function exportBillingCsv() {
+    const rows = getBillingCombinedRows();
+    const headers = [
+      'Origem', 'Demanda', 'Titulo', 'Processo SEI', 'Dev',
+      'Horas Estimadas', 'Horas Conclusao', 'Concluido (%)',
+      'Status / Impedimento', 'Prazo', 'Saude',
+      'Evidencia SharePoint/OneDrive', 'OK Marcado', 'Quem Deu o OK', 'Data OK'
+    ];
+    const csvRows = rows.map(r => [
+      r.sourceType === 'MANUAL' ? 'Planilha/Manual' : 'Board SPM',
+      r.dmd,
+      r.title,
+      r.sei || '',
+      r.devName || '',
+      r.estimatedHours,
+      r.completedHours,
+      `${r.progressPct}%`,
+      r.statusText || '',
+      r.dueDate || '',
+      r.health || '',
+      r.evidenceUrl || '',
+      r.approved ? 'SIM' : 'NAO',
+      r.approvedBy || '',
+      r.approvedAt || ''
+    ]);
+
+    const csv = [headers, ...csvRows]
+      .map(line => line.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `faturamento_portal_operacoes.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('CSV de faturamento exportado!', 'success');
+  }
+
+  function renderIntegrationsAndConfig() {
+    const cfg = state.config || {};
+    if ($('#cfg-teams-url')) $('#cfg-teams-url').value = cfg.teamsUrl || '';
+    if ($('#cfg-teams-enabled')) $('#cfg-teams-enabled').checked = !!cfg.teamsEnabled;
+    if ($('#cfg-email-service')) $('#cfg-email-service').value = cfg.emailService || '';
+    if ($('#cfg-email-template')) $('#cfg-email-template').value = cfg.emailTemplate || '';
+    if ($('#cfg-email-key')) $('#cfg-email-key').value = cfg.emailKey || '';
+    if ($('#cfg-email-enabled')) $('#cfg-email-enabled').checked = !!cfg.emailEnabled;
+    if ($('#cfg-firebase-url')) $('#cfg-firebase-url').value = cfg.firebaseJson || DEFAULT_FIREBASE_URL;
+    if ($('#cfg-wip-limit')) $('#cfg-wip-limit').value = cfg.wipLimit || 2;
+    if ($('#cfg-pm-bypass')) $('#cfg-pm-bypass').checked = !!cfg.pmBypassSequence;
+
+    renderNotifications();
+    renderUserManagementSection();
+  }
+
+  function handleConfigSubmit(e) {
+    e.preventDefault();
+    if (!isPM()) {
+      SoundFX.denied();
+      return toast('Apenas o PM pode alterar as configurações globais.', 'error');
+    }
+
+    state.config = {
+      ...state.config,
+      teamsUrl: ($('#cfg-teams-url')?.value || '').trim(),
+      teamsEnabled: !!$('#cfg-teams-enabled')?.checked,
+      emailService: ($('#cfg-email-service')?.value || '').trim(),
+      emailTemplate: ($('#cfg-email-template')?.value || '').trim(),
+      emailKey: ($('#cfg-email-key')?.value || '').trim(),
+      emailEnabled: !!$('#cfg-email-enabled')?.checked,
+      firebaseJson: (($('#cfg-firebase-url')?.value || '').trim() || DEFAULT_FIREBASE_URL),
+      wipLimit: Math.max(1, parseInt($('#cfg-wip-limit')?.value, 10) || 2),
+      pmBypassSequence: !!$('#cfg-pm-bypass')?.checked
+    };
+
+    saveState();
+    initFirebaseSync();
+    SoundFX.chime();
+    toast('Configurações salvas e sincronizadas!', 'success');
+    renderAll();
+  }
+  function handleCreateSprint(e) {
+    e.preventDefault();
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem criar sprints.', 'error');
+    }
+
+    const name = ($('#new-sprint-name')?.value || '').trim();
+    const startDate = $('#new-sprint-start')?.value || '';
+    const endDate = $('#new-sprint-end')?.value || '';
+    const baseHours = Math.max(1, parseFloat($('#new-sprint-hours')?.value) || 80);
+
+    if (!name || !startDate || !endDate) {
+      SoundFX.denied();
+      return toast('Preencha o nome, data de início e data de término da Sprint.', 'error');
+    }
+
+    const newSp = {
+      id: 'sp_' + Date.now(),
+      name,
+      startDate,
+      endDate,
+      workDays: Math.max(1, Math.round(baseHours / 8)),
+      baseHours,
+      status: 'liberada',
+      bh: {}
+    };
+
+    state.sprints.unshift(newSp);
+    state.activeSprintId = newSp.id;
+    saveState();
+    $('#modal-new-sprint').classList.add('hidden');
+    SoundFX.chime();
+    toast(`${name} criada e ativada!`, 'success');
+    renderAll();
+  }
+
+  function openCloseSprintModal() {
     const sp = getSprint();
-    const baseH = getSprintBaseHours(sp);
-    const daysLeft = getDaysUntilEnd(sp.endDate);
-    const grid = $('.capacity-grid');
-
-    let bar = $('#sprint-base-hours-bar');
-    if (!bar && grid) {
-      bar = document.createElement('div');
-      bar.id = 'sprint-base-hours-bar';
-      bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:12px 16px;margin-bottom:14px;border-radius:10px;background:rgba(0,243,255,0.06);border:1px solid rgba(0,243,255,0.25);';
-      grid.insertBefore(bar, grid.firstChild);
+    if (sp.status === 'encerrada') return toast('Esta Sprint já está encerrada.', 'info');
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem encerrar uma Sprint.', 'error');
     }
-    if (bar) {
-      let countdownBadge = '';
-      if (sp.status === 'encerrada') {
-        countdownBadge = '<span class="badge badge-crit">Sprint Encerrada</span>';
-      } else if (daysLeft === 1) {
-        countdownBadge = '<span class="badge badge-sei-miss">⏳ Falta 1 dia p/ fechar!</span>';
-      } else if (daysLeft === 0) {
-        countdownBadge = '<span class="badge badge-crit">🚨 Fecha hoje!</span>';
-      } else if (daysLeft !== null && daysLeft < 0) {
-        countdownBadge = `<span class="badge badge-crit">⚠️ Vencida há ${Math.abs(daysLeft)}d</span>`;
-      } else if (daysLeft !== null) {
-        countdownBadge = `<span class="badge badge-gmud">📅 ${daysLeft} dia(s) p/ fechar</span>`;
+
+    const pendingCards = getSprintCards(sp.id).filter(c => c.status !== 'concluido' && c.status !== 'cancelado');
+    const nextSprint = state.sprints.find(s => s.id !== sp.id && s.status !== 'encerrada');
+
+    $('#close-sprint-summary').innerHTML = `
+      <p>Você está prestes a encerrar a <strong>${sp.name}</strong> (${formatDateBr(sp.startDate)} → ${formatDateBr(sp.endDate)}).</p>
+      <p style="margin-top:6px;">Demandas pendentes (não concluídas/não canceladas): <strong class="neon-amber">${pendingCards.length}</strong></p>
+      ${nextSprint
+        ? `<p class="hint" style="margin-top:6px;">As demandas pendentes serão movidas automaticamente para a <strong>${nextSprint.name}</strong> mantendo as horas executadas e recalculando o saldo restante.</p>`
+        : `<p class="hint" style="margin-top:6px;">Nenhuma outra Sprint aberta encontrada: uma nova Sprint será criada automaticamente para receber o rollover.</p>`
       }
-
-      bar.innerHTML = `
-        <div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong class="neon-cyan">📅 Período & Carga da ${sp.name}</strong>
-            ${countdownBadge}
-          </div>
-          <div class="hint">Defina data inicial, data final e carga base por recurso (ex: 80h, 72h, 60h).</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <label class="hint">Início:</label>
-          <input type="date" id="inp-sprint-start" value="${sp.startDate || ''}" class="input-dark" ${!isPM() ? 'disabled' : ''} />
-          <label class="hint">Fim:</label>
-          <input type="date" id="inp-sprint-end" value="${sp.endDate || ''}" class="input-dark" ${!isPM() ? 'disabled' : ''} />
-          <button type="button" class="btn-secondary btn-preset-h" data-h="80" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>80h</button>
-          <button type="button" class="btn-secondary btn-preset-h" data-h="72" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>72h</button>
-          <button type="button" class="btn-secondary btn-preset-h" data-h="60" style="padding:6px 10px;font-size:12px;" ${!isPM() ? 'disabled' : ''}>60h</button>
-          <input type="number" id="inp-sprint-base-hours" step="1" min="8" max="200" value="${baseH}" class="input-dark" style="width:76px;font-weight:700;color:var(--cyan);" ${!isPM() ? 'disabled' : ''} />
-          <button type="button" id="btn-save-base-hours" class="btn-primary" style="padding:7px 12px;" ${!isPM() ? 'disabled' : ''}>Salvar</button>
-          <button type="button" id="btn-check-closing" class="btn-secondary" style="padding:7px 12px;" ${!isPM() ? 'disabled' : ''}>🔔 Checar Prazo</button>
-        </div>
-      `;
-
-      const applySprintSetup = (overrideHours = null) => {
-        if (!isPM()) return toast('Apenas o PM pode alterar datas e carga da Sprint.', 'error');
-        const stVal = bar.querySelector('#inp-sprint-start').value;
-        const enVal = bar.querySelector('#inp-sprint-end').value;
-        const hVal = overrideHours !== null ? overrideHours : bar.querySelector('#inp-sprint-base-hours').value;
-        const h = Math.max(8, parseFloat(hVal) || 80);
-
-        if (stVal && enVal && enVal < stVal) {
-          return toast('A data final não pode ser anterior à data inicial.', 'warn');
-        }
-
-        if (stVal) sp.startDate = stVal;
-        if (enVal) sp.endDate = enVal;
-        sp.baseHours = h;
-        sp.workDays = +(h / 8).toFixed(2);
-        state.sprintClosingAlerts = {};
-        saveState();
-        SoundFX.chime();
-        toast(`${sp.name} salva (${formatDateBr(sp.startDate)} a ${formatDateBr(sp.endDate)} • ${h}h)!`, 'success');
-        renderAll();
-        checkSprintClosingAlert(false);
-      };
-
-      bar.querySelectorAll('.btn-preset-h').forEach(b => {
-        b.addEventListener('click', () => applySprintSetup(b.dataset.h));
-      });
-      bar.querySelector('#btn-save-base-hours').addEventListener('click', () => {
-        applySprintSetup(null);
-      });
-      bar.querySelector('#btn-check-closing').addEventListener('click', () => {
-        checkSprintClosingAlert(true);
-      });
-    }
-
-    const tbody = $('#capacity-tbody');
-    tbody.innerHTML = '';
-
-    getTechUsers().forEach(u => {
-      const st = getUserCapacityStats(u.id, sp.id);
-      const risk = st.saldo < 0 ? '<span class="neon-pink">Em Risco</span>' : '<span class="neon-emerald">Saudável</span>';
-
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><strong>${u.name}</strong></td>
-        <td>${u.role}</td>
-        <td>${sp.workDays}d (${baseH}h)</td>
-        <td><input type="number" step="0.5" min="0" max="15" value="${st.bh}" class="input-dark bh-input" style="width:72px" ${!isPM() ? 'disabled' : ''} /></td>
-        <td>${st.capNet}h</td>
-        <td>${st.plannedCards}h</td>
-        <td><strong>${st.execTotal}h</strong><div class="hint">${st.execCards}h dem + ${st.execRoutine}h rot</div></td>
-        <td>${st.pendCards}h</td>
-        <td><strong>${st.saldo >= 0 ? '+' : ''}${st.saldo}h</strong></td>
-        <td>${risk}</td>
-      `;
-      tr.querySelector('.bh-input').addEventListener('change', (e) => {
-        if (!isPM()) return;
-        if (!sp.bh) sp.bh = {};
-        sp.bh[u.id] = parseFloat(e.target.value) || 0;
-        saveState();
-        renderAll();
-      });
-      tbody.appendChild(tr);
-    });
-
-    const tabCap = $('#tab-capacity');
-    let gpAuditPanel = $('#gp-daily-audit-panel');
-    if (!gpAuditPanel && tabCap) {
-      gpAuditPanel = document.createElement('div');
-      gpAuditPanel.id = 'gp-daily-audit-panel';
-      gpAuditPanel.className = 'panel-box glass';
-      gpAuditPanel.style.marginTop = '18px';
-      tabCap.appendChild(gpAuditPanel);
-    }
-
-    if (gpAuditPanel) {
-      gpAuditPanel.classList.toggle('hidden', !isPM());
-      if (!isPM()) return;
-
-      const logs = getSprintDetailedLogs(sp.id);
-      const prevUserFilter = $('#gp-audit-user')?.value || 'ALL';
-      const prevTypeFilter = $('#gp-audit-type')?.value || 'ALL';
-
-      const datesSet = new Set(logs.map(l => l.date));
-      if (sp.startDate && sp.endDate && sp.endDate >= sp.startDate) {
-        const [sy, sm, sd] = sp.startDate.split('-').map(Number);
-        const [ey, em, ed] = sp.endDate.split('-').map(Number);
-        let cur = new Date(Date.UTC(sy, sm - 1, sd));
-        const end = new Date(Date.UTC(ey, em - 1, ed));
-        let guard = 0;
-        while (cur <= end && guard < 31) {
-          const wd = cur.getUTCDay();
-          if (wd !== 0 && wd !== 6) datesSet.add(cur.toISOString().slice(0, 10));
-          cur.setUTCDate(cur.getUTCDate() + 1);
-          guard++;
-        }
-      }
-      const sortedDates = Array.from(datesSet).sort();
-
-      const filteredLogs = logs.filter(l => {
-        if (prevUserFilter !== 'ALL' && l.userId !== prevUserFilter) return false;
-        if (prevTypeFilter !== 'ALL' && l.type !== prevTypeFilter) return false;
-        return true;
-      }).sort((a, b) => b.date.localeCompare(a.date));
-
-      const techs = getTechUsers();
-      const matrixRows = techs.map(u => {
-        const userLogs = logs.filter(l => l.userId === u.id);
-        const totalU = +userLogs.reduce((a, x) => a + (parseFloat(x.hours) || 0), 0).toFixed(1);
-        const dayCells = sortedDates.map(d => {
-          const hDay = +userLogs.filter(x => x.date === d).reduce((a, x) => a + (parseFloat(x.hours) || 0), 0).toFixed(1);
-          return `<td style="text-align:center;">${hDay > 0 ? `<strong class="neon-cyan">${hDay}h</strong>` : '<span class="hint">—</span>'}</td>`;
-        }).join('');
-        return `<tr>
-          <td><strong>${u.name}</strong><div class="hint">${u.role}</div></td>
-          ${dayCells}
-          <td style="text-align:right;"><strong class="neon-emerald">${totalU}h</strong></td>
-        </tr>`;
-      }).join('');
-
-      gpAuditPanel.innerHTML = `
-        <div class="table-header-row">
-          <div>
-            <h3>📊 Visão do GP — Lançamentos Dia a Dia de Todos os Recursos & Detalhamento</h3>
-            <span class="hint">Acompanhe a qualquer momento as horas diárias por recurso e o detalhamento exato do que foi feito em cada lançamento.</span>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <select id="gp-audit-user" class="input-dark">
-              <option value="ALL" ${prevUserFilter === 'ALL' ? 'selected' : ''}>Todos os Recursos</option>
-              ${techs.map(u => `<option value="${u.id}" ${prevUserFilter === u.id ? 'selected' : ''}>${u.name}</option>`).join('')}
-            </select>
-            <select id="gp-audit-type" class="input-dark">
-              <option value="ALL" ${prevTypeFilter === 'ALL' ? 'selected' : ''}>Demandas + Rotina</option>
-              <option value="DEMANDA" ${prevTypeFilter === 'DEMANDA' ? 'selected' : ''}>Apenas Demandas</option>
-              <option value="ROTINA" ${prevTypeFilter === 'ROTINA' ? 'selected' : ''}>Apenas Rotina (Reuniões/Git/GMUD)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="table-responsive" style="margin-bottom:18px;">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Recurso</th>
-                ${sortedDates.map(d => `<th style="text-align:center;">${formatDateBr(d).slice(0, 5)}</th>`).join('')}
-                <th style="text-align:right;">Total</th>
-              </tr>
-            </thead>
-            <tbody>${matrixRows}</tbody>
-          </table>
-        </div>
-
-        <h3 style="margin-bottom:10px;">📝 Detalhamento Diário de Atividades (${filteredLogs.length} lançamentos)</h3>
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Data</th>
-                <th>Recurso</th>
-                <th>Tipo</th>
-                <th>Referência / Atividade</th>
-                <th>Horas</th>
-                <th>Detalhamento do que foi feito no dia</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filteredLogs.length ? filteredLogs.map(l => `
-                <tr>
-                  <td><strong>${formatDateBr(l.date)}</strong></td>
-                  <td>${l.userName}</td>
-                  <td><span class="badge ${l.type === 'DEMANDA' ? 'badge-gmud' : 'badge-ext-block'}">${l.type}</span></td>
-                  <td><strong>${l.refId}</strong> — ${l.title}</td>
-                  <td class="neon-cyan"><strong>${l.hours}h</strong></td>
-                  <td>${l.detail || '<span class="neon-amber">Sem detalhamento registrado</span>'}</td>
-                </tr>
-              `).join('') : '<tr><td colspan="6" class="hint">Nenhum lançamento encontrado para os filtros selecionados.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      gpAuditPanel.querySelector('#gp-audit-user').addEventListener('change', renderCapacity);
-      gpAuditPanel.querySelector('#gp-audit-type').addEventListener('change', renderCapacity);
-    }
-  }
-
-  function renderDashboard() {
-    const sp = getSprint();
-    const cards = getSprintCards();
-    const devs = getTechUsers();
-    const users = getUsers();
-    const daysLeft = getDaysUntilEnd(sp.endDate);
-
-    const statsList = devs.map(u => ({ u, st: getUserCapacityStats(u.id, sp.id) }));
-    const capTotal = statsList.reduce((a, x) => a + x.st.capNet, 0);
-    const planned = cards.reduce((a, c) => a + c.planned, 0);
-    const executed = statsList.reduce((a, x) => a + x.st.execTotal, 0);
-    const pending = cards.filter(c => !['concluido', 'cancelado'].includes(c.status))
-      .reduce((a, c) => a + Math.max(0, c.planned - c.executed), 0);
-    const capRest = Math.max(1, capTotal - executed);
-    const doneCards = cards.filter(c => c.status === 'concluido');
-
-    $('#kpi-cap-total').textContent = `${capTotal}h`;
-    $('#kpi-cap-resources').textContent = `${devs.length} recursos ativos (base ${getSprintBaseHours(sp)}h)`;
-    $('#kpi-planned').textContent = `${planned}h`;
-    $('#kpi-backlog-count').textContent = `${cards.length} demandas na sprint`;
-    $('#kpi-executed').textContent = `${executed}h`;
-    $('#kpi-occ-global').textContent = `${Math.round((executed / Math.max(1, capTotal)) * 100)}% ocupação real (dem + rotina)`;
-    $('#kpi-pending').textContent = `${pending}h`;
-    $('#kpi-effort-needed').textContent = `${Math.round((pending / capRest) * 100)}% da cap. restante`;
-    $('#kpi-cycletime').textContent = doneCards.length ? '3.2d' : '—';
-    $('#kpi-throughput').textContent = `Throughput: ${doneCards.length} entregas`;
-
-    $('#dash-occupancy-bars').innerHTML = statsList.map(({ u, st }) => {
-      const pct = Math.min(100, Math.round((st.execTotal / Math.max(1, st.capNet)) * 100));
-      return `
-        <div>
-          <div class="bar-row-top"><span>${u.name} (${st.execTotal}h / ${st.capNet}h • ${st.execRoutine}h rotina)</span><strong class="neon-cyan">${pct}%</strong></div>
-          <div class="progress-wrap"><div class="progress-fill" style="width:${pct}%"></div></div>
-        </div>
-      `;
-    }).join('');
-
-    const risks = [];
-    if (sp.status !== 'encerrada' && daysLeft !== null && daysLeft <= 1) {
-      risks.push(`<div class="radar-item danger"><strong>${sp.name}</strong> — ${daysLeft === 1 ? 'Falta 1 dia para encerrar' : daysLeft === 0 ? 'Encerra hoje' : `Prazo vencido há ${Math.abs(daysLeft)}d`} (${formatDateBr(sp.endDate)}).</div>`);
-    }
-    cards.forEach(c => {
-      const pct = Math.round((c.executed / Math.max(0.5, c.planned)) * 100);
-      const doc = getCardDoc(c);
-      const idLabel = mergeDemandIdAndStory(c.dmd, c.storyId) || c.title;
-      if (pct >= 75 && ['afazer', 'pronto_dev', 'em_dev'].includes(c.status)) {
-        risks.push(`<div class="radar-item ${pct >= 90 ? 'danger' : 'warn'}"><strong>${idLabel}</strong> — Seara Crítica (${pct}% consumido em Dev).</div>`);
-      }
-      if (!doc?.url) risks.push(`<div class="radar-item danger"><strong>${idLabel}</strong> — Sem link SharePoint / OneDrive (Padrão Prodesp).</div>`);
-      if (c.rolloverPlanned > 0) {
-        risks.push(`<div class="radar-item warn"><strong>${idLabel}</strong> — Transbordo programado de ${c.rolloverPlanned}h para a próxima Sprint.</div>`);
-      }
-      if (!c.sei) risks.push(`<div class="radar-item warn"><strong>${idLabel}</strong> — Pendente número de Processo SEI.</div>`);
-      if (c.status === 'bloqueado') risks.push(`<div class="radar-item"><strong>${idLabel}</strong> — Bloqueado (${c.blockType}): ${c.blockReason}</div>`);
-    });
-    $('#dash-risk-radar').innerHTML = risks.length ? risks.join('') : '<p class="hint">Nenhum risco crítico detectado.</p>';
-
-    const tbody = $('#dash-trace-tbody');
-    tbody.innerHTML = '';
-    cards.forEach(c => {
-      const doc = getCardDoc(c);
-      const idLabel = mergeDemandIdAndStory(c.dmd, c.storyId) || '—';
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><strong>${idLabel}</strong></td>
-        <td>${doc?.url ? `<a href="${doc.url}" target="_blank" rel="noopener" class="neon-emerald">☁️ Link OK</a>` : '<span class="neon-pink">Pendente</span>'}</td>
-        <td>${c.sei || '<span class="neon-amber">Pendente</span>'}</td>
-        <td>${c.gmud || '—'}</td>
-        <td>${users.find(u => u.id === c.assigneeId)?.name.split(' ')[0] || '—'}</td>
-        <td>${c.executed}h / ${c.planned}h${c.rolloverPlanned > 0 ? ` (+${c.rolloverPlanned}h)` : ''}</td>
-        <td>${getCol(c.status)?.label || c.status}</td>
-        <td><button class="btn-secondary btn-open-dos" style="padding:4px 8px;font-size:11px;">🔍 Dossiê</button></td>
-      `;
-      tr.querySelector('.btn-open-dos').addEventListener('click', () => openDossierModal(c.id));
-      tbody.appendChild(tr);
-    });
-  }
-
-  function openCardModal(card = null, defaultStatus = 'backlog') {
-    createTargetStatus = card ? card.status : defaultStatus;
-    const doc = card ? getCardDoc(card) : null;
-    const idLabel = card ? mergeDemandIdAndStory(card.dmd, card.storyId) : '';
-    $('#modal-card-title').textContent = card
-      ? `Editar ${idLabel || card.title}`
-      : (defaultStatus === 'backlog' ? 'Nova Demanda no Backlog' : 'Nova Demanda na Sprint');
-    $('#card-edit-id').value = card ? card.id : '';
-    if ($('#card-story-id')) {
-      $('#card-story-id').value = '—';
-      if ($('#card-story-id').parentElement) $('#card-story-id').parentElement.style.display = 'none';
-    }
-    $('#card-dmd').value = idLabel;
-    $('#card-title').value = card ? card.title : '';
-    $('#card-assignee').value = card ? (card.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
-    $('#card-sp').value = card ? card.sp : '0';
-    $('#card-planned').value = card ? card.planned : '';
-    $('#card-sei').value = card ? card.sei : '';
-    $('#card-gmud').value = card ? card.gmud : '';
-
-    if ($('#card-pdf-file')) {
-      $('#card-pdf-file').value = '';
-      if ($('#card-pdf-file').parentElement) {
-        $('#card-pdf-file').parentElement.style.display = 'none';
-      }
-    }
-    if ($('#card-pdf-link')) {
-      $('#card-pdf-link').value = doc?.url || '';
-      if ($('#card-pdf-link').parentElement) {
-        $('#card-pdf-link').parentElement.style.display = 'none';
-      }
-    }
-
-    const curHtml = doc?.url
-      ? `<div style="margin-bottom:8px;"><span class="neon-emerald">☁️ Atual: <a href="${doc.url}" target="_blank" rel="noopener" class="neon-cyan">${doc.title || doc.url}</a></span></div>`
-      : '';
-
-    $('#card-pdf-current').innerHTML = `
-      ${curHtml}
-      <div class="form-group" style="margin-top:6px;">
-        <label style="color:var(--text-main);font-weight:600;">URL do Documento (SharePoint ou OneDrive)</label>
-        <input type="url" id="card-doc-url-direct" class="input-dark" style="width:100%;" value="${doc?.url || ''}" placeholder="https://prodesp.sharepoint.com/..." />
-      </div>
     `;
 
-    $('#modal-card').classList.remove('hidden');
+    $('#modal-close-sprint').classList.remove('hidden');
   }
 
-  function openRolloverModal() {
-    if (!isPM()) return toast('Apenas o PM pode encerrar Sprints.', 'error');
-    const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
-    const list = $('#rollover-preview-list');
-    if (!openCards.length) {
-      list.innerHTML = '<p class="hint">Todas as demandas foram concluídas! Nenhum transbordo necessário.</p>';
-    } else {
-      list.innerHTML = openCards.map(c => {
-        const remCurrent = Math.max(0, +(c.planned - c.executed).toFixed(1));
-        const plannedRoll = parseFloat(c.rolloverPlanned) || 0;
-        const totalRoll = +(remCurrent + plannedRoll).toFixed(1);
-        const needsReest = totalRoll <= 0;
-        const idLabel = mergeDemandIdAndStory(c.dmd, c.storyId) || c.title;
-        return `
-          <div class="ts-row glass">
-            <div><strong>${idLabel}</strong> — ${c.title}<div class="hint">Exec: ${c.executed}h / Plan: ${c.planned}h ${plannedRoll > 0 ? `(+${plannedRoll}h transb. programado)` : ''}</div></div>
-            <span class="${needsReest ? 'neon-pink' : 'neon-cyan'}">${needsReest ? 'Estourado (Reestimar)' : `Transbordo: ${totalRoll}h`}</span>
-            <input type="number" step="0.5" min="1" value="${needsReest ? 4 : totalRoll}" data-roll-id="${c.id}" class="input-dark roll-input" />
-            <span>horas p/ próx.</span>
-          </div>
-        `;
-      }).join('');
-    }
-    $('#modal-rollover').classList.remove('hidden');
-  }
-
-  function executeRollover() {
-    if (!isPM()) return;
+  function handleConfirmCloseSprint() {
     const sp = getSprint();
-    const nextNum = state.sprints.length + 15;
-    const nextName = `Sprint ${nextNum}`;
-    const startDate = prompt(`Data inicial da ${nextName} (AAAA-MM-DD):`, '2026-11-30');
-    if (!startDate) return;
-    const endDate = prompt(`Data final da ${nextName} (AAAA-MM-DD):`, '2026-12-11');
-    if (!endDate) return;
-    const hrsStr = prompt(`Capacidade base por recurso na ${nextName} (em horas — ex: 80, 72, 60):`, '72');
-    const baseH = Math.max(8, parseFloat(hrsStr) || 80);
+    if (!sp || sp.status === 'encerrada') return;
 
     sp.status = 'encerrada';
-    const nextId = 'sp_' + Date.now();
-    state.sprints.push({
-      id: nextId, name: nextName, startDate, endDate,
-      workDays: +(baseH / 8).toFixed(2), baseHours: baseH, status: 'rascunho', bh: {}
-    });
+    const pendingCards = getSprintCards(sp.id).filter(c => c.status !== 'concluido' && c.status !== 'cancelado');
 
-    let movedCount = 0;
-    $$('.roll-input').forEach(inp => {
-      const orig = state.cards.find(c => c.id === inp.dataset.rollId);
-      const nextHours = parseFloat(inp.value) || 2;
-      state.cards.push({
-        ...structuredClone(orig),
-        id: 'c_' + Date.now() + '_' + movedCount,
-        sprintId: nextId,
-        planned: nextHours,
-        executed: 0,
-        rolloverPlanned: 0,
-        workLogs: [],
-        alertedLevels: []
+    let targetSprint = state.sprints.find(s => s.id !== sp.id && s.status !== 'encerrada');
+    if (pendingCards.length > 0 && !targetSprint) {
+      const nextNum = state.sprints.length + 1;
+      targetSprint = {
+        id: 'sp_' + Date.now(),
+        name: `Sprint ${nextNum}`,
+        startDate: sp.endDate,
+        endDate: sp.endDate,
+        workDays: sp.workDays || 10,
+        baseHours: getSprintBaseHours(sp),
+        status: 'liberada',
+        bh: {}
+      };
+      state.sprints.unshift(targetSprint);
+    }
+
+    const u = getUser();
+    pendingCards.forEach(c => {
+      const rem = Math.max(0, +((parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)).toFixed(1));
+      c.rolloverPlanned = +(c.rolloverPlanned || 0) + rem;
+      c.sprintId = targetSprint.id;
+      c.statusHistory = c.statusHistory || [];
+      c.statusHistory.push({
+        date: formatNowBr(),
+        from: `${sp.name} (${getCol(c.status)?.label || c.status})`,
+        to: `${targetSprint.name} (${getCol(c.status)?.label || c.status})`,
+        by: `${u.name} (${u.role})`,
+        note: `Rollover automático de ${rem}h restantes`
       });
-      movedCount++;
     });
 
-    state.activeSprintId = nextId;
+    if (targetSprint && pendingCards.length > 0) {
+      state.activeSprintId = targetSprint.id;
+    }
+
     saveState();
+    $('#modal-close-sprint').classList.add('hidden');
     SoundFX.celebrate();
-    $('#modal-rollover').classList.add('hidden');
-    notify('Sprint Encerrada (Rollover)', `${sp.name} encerrada. ${movedCount} demandas migradas para ${nextName} (${formatDateBr(startDate)} a ${formatDateBr(endDate)} • ${baseH}h).`);
-    toast(`Rollover concluído! ${movedCount} cards migrados para ${nextName}.`, 'success');
+    notify(`🔒 ${sp.name} Encerrada`, `${pendingCards.length} demanda(s) movida(s) para ${targetSprint ? targetSprint.name : 'próxima Sprint'}.`, 'info');
+    toast(`${sp.name} encerrada com sucesso!`, 'success');
     renderAll();
   }
 
   function openWhatIfModal() {
-    if (!isPM()) return toast('Apenas o PM pode usar o Simulador What-If.', 'error');
-    const openCards = getSprintCards().filter(c => !['concluido', 'cancelado'].includes(c.status));
-    const devs = getTechUsers();
-    const users = getUsers();
-    $('#whatif-card-select').innerHTML = openCards.map(c => {
-      const idLabel = mergeDemandIdAndStory(c.dmd, c.storyId) || c.title;
-      return `<option value="${c.id}">${idLabel} (${users.find(u => u.id === c.assigneeId)?.name.split(' ')[0] || '—'} — ${Math.max(0, c.planned - c.executed)}h rest.)</option>`;
-    }).join('');
-    $('#whatif-target-select').innerHTML = devs.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
-    updateWhatIfPreview();
+    const sp = getSprint();
+    const techUsers = getTechUsers();
+    const selDev = $('#whatif-dev');
+    if (selDev) {
+      selDev.innerHTML = techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+    }
+    if ($('#whatif-extra-hours')) $('#whatif-extra-hours').value = 8;
+    if ($('#whatif-bh-days')) $('#whatif-bh-days').value = 0;
+    updateWhatIfSimulation();
     $('#modal-whatif').classList.remove('hidden');
   }
 
-  function updateWhatIfPreview() {
-    const card = state.cards.find(c => c.id === $('#whatif-card-select').value);
-    const target = getUser($('#whatif-target-select').value);
-    if (!card || !target) return;
-    const rem = Math.max(0, card.planned - card.executed);
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-    $('#whatif-impact-box').innerHTML = `
-      <strong>Simulação de Rebalanceamento:</strong><br/>
-      Transferir <strong>${idLabel}</strong> (${rem}h restantes) de <strong>${getUsers().find(u => u.id === card.assigneeId)?.name || '—'}</strong> para <strong>${target.name}</strong>.<br/>
-      Ao aplicar, o card muda de dono no Board e dispara aviso automático no Teams.
-    `;
-  }
-
-  function applyWhatIf() {
-    if (!isPM()) return;
-    const card = state.cards.find(c => c.id === $('#whatif-card-select').value);
-    const target = getUser($('#whatif-target-select').value);
-    if (!card || !target) return;
-    const oldName = getUsers().find(u => u.id === card.assigneeId)?.name || '—';
-    const idLabel = mergeDemandIdAndStory(card.dmd, card.storyId) || card.title;
-    card.assigneeId = target.id;
-    saveState();
-    SoundFX.chime();
-    $('#modal-whatif').classList.add('hidden');
-    notify('Rebalanceamento de Capacity', `${idLabel} transferido de ${oldName} para ${target.name}.`);
-    toast(`Demanda transferida para ${target.name}!`, 'success');
-    renderAll();
-  }
-
-  function renderConfig() {
-    $('#cfg-teams-url').value = state.config.teamsUrl;
-    $('#cfg-teams-enabled').checked = state.config.teamsEnabled;
-    $('#cfg-email-service').value = state.config.emailService;
-    $('#cfg-email-template').value = state.config.emailTemplate;
-    $('#cfg-email-key').value = state.config.emailKey;
-    $('#cfg-email-enabled').checked = state.config.emailEnabled;
-    $('#cfg-firebase-json').value = state.config.firebaseJson;
-    $('#cfg-wip-limit').value = state.config.wipLimit;
-  }
-
-  function renderNotifications() {
-    $('#nav-notif-count').textContent = state.notifications.length;
-    $('#notif-log-list').innerHTML = state.notifications.length
-      ? state.notifications.map(n => `<div class="notif-item ${n.level}"><strong>[${n.time}] ${n.title}</strong><div>${n.message}</div></div>`).join('')
-      : '<p class="hint">Nenhuma notificação disparada ainda.</p>';
-  }
-
-  function exportCSV() {
-    const users = getUsers();
-    const rows = [['ID_Demanda', 'Link_SharePoint_OneDrive', 'SEI', 'GMUD', 'Recurso', 'Inicio', 'Entrega', 'Estimado', 'Executado', 'Transbordo', 'Status']];
-    getSprintCards().forEach(c => {
-      const doc = getCardDoc(c);
-      const idLabel = mergeDemandIdAndStory(c.dmd, c.storyId);
-      rows.push([
-        idLabel, doc?.url || 'Pendente', c.sei, c.gmud,
-        users.find(u => u.id === c.assigneeId)?.name, c.startedAt || '', c.completedAt || '',
-        c.originalPlanned || c.planned, c.executed, c.rolloverPlanned || 0, c.status
-      ]);
-    });
-    const csv = rows.map(r => r.map(csvEscape).join(';')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }));
-    a.download = `${getSprint().name}_capacity.csv`;
-    a.click();
-    SoundFX.chime();
-  }
-
-  function copyExecutiveSummary() {
+  function updateWhatIfSimulation() {
     const sp = getSprint();
-    const cards = getSprintCards();
-    const plan = cards.reduce((a, c) => a + c.planned, 0);
-    const exec = cards.reduce((a, c) => a + c.executed, 0);
-    const txt = `PORTAL OPERAÇÕES — ${sp.name} (${formatDateBr(sp.startDate)} a ${formatDateBr(sp.endDate)})\nPlanejado: ${plan}h | Executado Demandas: ${exec}h | Demandas: ${cards.length}`;
-    navigator.clipboard.writeText(txt);
-    SoundFX.chime();
-    toast('Resumo executivo copiado para a área de transferência!', 'success');
+    const uid = $('#whatif-dev')?.value;
+    if (!uid) return;
+    const extraHours = parseFloat($('#whatif-extra-hours')?.value) || 0;
+    const extraBhDays = parseFloat($('#whatif-bh-days')?.value) || 0;
+
+    const dev = getUser(uid);
+    const st = getUserCapacityStats(uid, sp.id);
+    const simCapNet = Math.max(0, +(st.capNet - (extraBhDays * 8)).toFixed(1));
+    const simSaldo = +(simCapNet - st.execCards - st.execRoutine - st.pendCards - extraHours).toFixed(1);
+
+    const out = $('#whatif-impact-box');
+    if (out) {
+      out.innerHTML = `
+        <div><strong>${dev.name}</strong> na <strong>${sp.name}</strong>:</div>
+        <div style="margin-top:6px;">Capacidade Líquida Simulada: <strong>${simCapNet}h</strong> (atual: ${st.capNet}h)</div>
+        <div>Saldo Projetado com +${extraHours}h de demanda e +${extraBhDays}d de folga: <strong style="color:${simSaldo < 0 ? 'var(--pink)' : 'var(--emerald)'}">${simSaldo}h</strong> (atual: ${st.saldo}h)</div>
+      `;
+    }
   }
-    let bar = null, spacer = null, currentTarget = null, fromBar = false, fromTarget = false;
-
-    function ensureBar() {
-      if (bar && spacer) return;
-      bar = document.createElement('div');
-      bar.id = 'floating-hscroll-bar';
-      bar.classList.add('hidden');
-      spacer = document.createElement('div');
-      spacer.id = 'floating-hscroll-spacer';
-      bar.appendChild(spacer);
-      document.body.appendChild(bar);
-
-      bar.addEventListener('scroll', () => {
-        if (!currentTarget || fromTarget) return;
-        fromBar = true;
-        currentTarget.scrollLeft = bar.scrollLeft;
-        requestAnimationFrame(() => { fromBar = false; });
-      }, { passive: true });
+  function switchTab(tabName) {
+    if (!canAccessModule(tabName)) {
+      SoundFX.denied();
+      return toast('Seu perfil não possui acesso a este módulo.', 'error');
     }
 
-    function findScroller() {
-      const list = Array.from(document.querySelectorAll('.kanban-board, .table-responsive, .wf-diagram')).filter(el => {
-        const r = el.getBoundingClientRect();
-        const st = getComputedStyle(el);
-        return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight && el.scrollWidth > el.clientWidth + 4;
-      });
-      if (!list.length) return null;
-      list.sort((a, b) => {
-        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-        const ha = Math.max(0, Math.min(ra.bottom, window.innerHeight) - Math.max(ra.top, 0));
-        const hb = Math.max(0, Math.min(rb.bottom, window.innerHeight) - Math.max(rb.top, 0));
-        return (hb * rb.width) - (ha * ra.width);
-      });
-      return list[0];
-    }
+    $$('.nav-item[data-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
 
-    function syncBar() {
-      ensureBar();
-      const target = findScroller();
-      if (!target) { bar.classList.add('hidden'); return; }
-      if (currentTarget !== target) {
-        if (currentTarget && currentTarget._hsFn) currentTarget.removeEventListener('scroll', currentTarget._hsFn);
-        currentTarget = target;
-        currentTarget._hsFn = () => {
-          if (fromBar) return;
-          fromTarget = true;
-          bar.scrollLeft = currentTarget.scrollLeft;
-          requestAnimationFrame(() => { fromTarget = false; });
-        };
-        currentTarget.addEventListener('scroll', currentTarget._hsFn, { passive: true });
+    $$('.tab-panel').forEach(panel => {
+      panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+    });
+
+    renderAll();
+    requestAnimationFrame(() => {
+      if (typeof window.__portalSyncHScroll === 'function') {
+        window.__portalSyncHScroll();
       }
-      const r = target.getBoundingClientRect();
-      const leftPx = window.innerWidth <= 1100 ? 20 : Math.max(20, r.left);
-      const widthPx = Math.max(180, Math.min(window.innerWidth - leftPx - 20, r.width));
-      bar.style.left = `${leftPx}px`;
-      bar.style.width = `${widthPx}px`;
-      bar.style.right = 'auto';
-      spacer.style.width = `${Math.max(widthPx, Math.round(widthPx * (target.scrollWidth / Math.max(1, target.clientWidth))))}px`;
-      const nearBottom = Math.abs(r.bottom - window.innerHeight) < 28 && r.top >= 0;
-      bar.classList.toggle('hidden', nearBottom);
-      fromTarget = true;
-      bar.scrollLeft = target.scrollLeft;
-      requestAnimationFrame(() => { fromTarget = false; });
+    });
+  }
+
+  function renderAll() {
+    if (!currentUserId) return;
+    renderHeaderAndUser();
+    renderBoard();
+    renderBacklog();
+    renderTimesheet();
+    renderCapacity();
+    renderDashboard();
+    renderBilling();
+    renderIntegrationsAndConfig();
+    renderWorkflowBuilder();
+    if (typeof window.__portalSyncHScroll === 'function') {
+      requestAnimationFrame(window.__portalSyncHScroll);
+    }
+  }
+
+  function renderLoginScreen() {
+    const overlay = $('#login-overlay');
+    if (!overlay) return;
+    const users = getUsers().filter(u => u.active !== false);
+    const sel = $('#login-user-select');
+    if (sel) {
+      sel.innerHTML = users
+        .map(u => `<option value="${u.id}">${u.name} — ${u.role}</option>`)
+        .join('');
+    }
+    const errEl = $('#login-error');
+    if (errEl) errEl.classList.add('hidden');
+    if ($('#login-password')) $('#login-password').value = '';
+    overlay.classList.remove('hidden');
+    $('.app-shell')?.classList.add('hidden');
+  }
+
+  function handleLoginSubmit(e) {
+    e.preventDefault();
+    const uid = $('#login-user-select')?.value;
+    const pass = $('#login-password')?.value || '';
+    const errEl = $('#login-error');
+
+    const user = getUsers().find(u => u.id === uid && u.active !== false);
+    if (!user || user.pass !== pass) {
+      SoundFX.denied();
+      if (errEl) {
+        errEl.textContent = 'Usuário ou senha inválidos.';
+        errEl.classList.remove('hidden');
+      }
+      return;
     }
 
-    window.addEventListener('scroll', syncBar, { passive: true });
-    window.addEventListener('resize', syncBar, { passive: true });
-    new MutationObserver(() => requestAnimationFrame(syncBar)).observe(document.body, { childList: true, subtree: true, attributes: true });
-    setInterval(syncBar, 400);
-    syncBar();
-  })();
-  init();
+    currentUserId = user.id;
+    sessionStorage.setItem(SESSION_USER_KEY, user.id);
+    $('#login-overlay')?.classList.add('hidden');
+    $('.app-shell')?.classList.remove('hidden');
+
+    SoundFX.chime();
+    toast(`Bem-vindo(a), ${user.name}!`, 'success');
+    renderAll();
+    openForcePasswordIfNeeded();
+  }
+
+  function handleLogout() {
+    currentUserId = null;
+    sessionStorage.removeItem(SESSION_USER_KEY);
+    SoundFX.drop();
+    renderLoginScreen();
+  }
+  function bindEvents() {
+    $('#login-form')?.addEventListener('submit', handleLoginSubmit);
+    $('#btn-logout')?.addEventListener('click', handleLogout);
+
+    $('#btn-theme-toggle')?.addEventListener('click', toggleTheme);
+    $('#btn-sound-toggle')?.addEventListener('click', () => {
+      const on = SoundFX.toggle();
+      $('#btn-sound-toggle').textContent = on ? '🔊 Som' : '🔇 Mudo';
+      toast(on ? 'Efeitos sonoros ativados.' : 'Efeitos sonoros silenciados.', 'info');
+    });
+
+    $$('.nav-item[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('#current-role-select')?.addEventListener('change', (e) => {
+      const targetUser = getUsers().find(u => u.id === e.target.value && u.active !== false);
+      if (!targetUser) return;
+      currentUserId = targetUser.id;
+      sessionStorage.setItem(SESSION_USER_KEY, targetUser.id);
+      SoundFX.chime();
+      toast(`Perfil alternado para ${targetUser.name} (${targetUser.role}).`, 'info');
+      renderAll();
+      openForcePasswordIfNeeded();
+    });
+
+    $('#sprint-select')?.addEventListener('change', (e) => {
+      state.activeSprintId = e.target.value;
+      saveState();
+      SoundFX.drop();
+      renderAll();
+    });
+
+    $('#btn-new-sprint')?.addEventListener('click', () => {
+      if ($('#new-sprint-name')) $('#new-sprint-name').value = `Sprint ${state.sprints.length + 15}`;
+      if ($('#new-sprint-hours')) $('#new-sprint-hours').value = 80;
+      $('#modal-new-sprint')?.classList.remove('hidden');
+    });
+    $('#form-new-sprint')?.addEventListener('submit', handleCreateSprint);
+
+    $('#btn-close-sprint')?.addEventListener('click', openCloseSprintModal);
+    $('#btn-confirm-close-sprint')?.addEventListener('click', handleConfirmCloseSprint);
+
+    $('#btn-whatif')?.addEventListener('click', openWhatIfModal);
+    $('#whatif-dev')?.addEventListener('change', updateWhatIfSimulation);
+    $('#whatif-extra-hours')?.addEventListener('input', updateWhatIfSimulation);
+    $('#whatif-bh-days')?.addEventListener('input', updateWhatIfSimulation);
+
+    $('#filter-dev')?.addEventListener('change', renderBoard);
+    $('#filter-tag')?.addEventListener('change', renderBoard);
+
+    $('#btn-new-card')?.addEventListener('click', () => {
+      createTargetStatus = 'afazer';
+      openCardModal(null, 'afazer');
+    });
+    window.__openNewBacklogCard = () => {
+      createTargetStatus = 'backlog';
+      openCardModal(null, 'backlog');
+    };
+
+    $('#form-card')?.addEventListener('submit', handleCardSubmit);
+    $('#btn-delete-card')?.addEventListener('click', handleDeleteCard);
+    $('#form-gate')?.addEventListener('submit', handleGateConfirm);
+
+    $('#ts-type')?.addEventListener('change', (e) => {
+      const isRoutine = e.target.value === 'ROTINA';
+      $('#ts-card-group')?.classList.toggle('hidden', isRoutine);
+      $('#ts-routine-group')?.classList.toggle('hidden', !isRoutine);
+    });
+    $('#ts-user-select')?.addEventListener('change', renderTimesheet);
+    $('#form-timesheet')?.addEventListener('submit', handleTimesheetSubmit);
+    $('#btn-export-ts-csv')?.addEventListener('click', exportTimesheetCsv);
+
+    $('#btn-save-base-hours')?.addEventListener('click', handleSaveSprintBaseHours);
+
+    $('#billing-search')?.addEventListener('input', renderBilling);
+    $('#billing-status-filter')?.addEventListener('change', renderBilling);
+    $('#billing-source-filter')?.addEventListener('change', renderBilling);
+    $('#btn-billing-add-manual')?.addEventListener('click', handleAddManualBillingRow);
+    $('#btn-export-billing-csv')?.addEventListener('click', exportBillingCsv);
+
+    $('#form-config')?.addEventListener('submit', handleConfigSubmit);
+    $('#btn-reset-demo-data')?.addEventListener('click', resetDemoDataForProduction);
+    $('#btn-reset-workflow')?.addEventListener('click', () => {
+      if (!isPM()) return toast('Apenas o PM pode restaurar o workflow padrão.', 'error');
+      state.workflow = structuredClone(DEFAULT_WORKFLOW);
+      saveState();
+      SoundFX.chime();
+      toast('Workflow padrão restaurado!', 'success');
+      renderAll();
+    });
+
+    $('#btn-clear-notifs')?.addEventListener('click', () => {
+      state.notifications = [];
+      saveState();
+      renderNotifications();
+      renderHeaderAndUser();
+    });
+
+    $$('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.closeModal;
+        const modal = document.getElementById(targetId);
+        if (modal) modal.classList.add('hidden');
+        if (targetId === 'modal-gate') pendingTransition = null;
+      });
+    });
+
+    $$('.modal-backdrop').forEach(backdrop => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop && backdrop.id !== 'modal-force-password') {
+          backdrop.classList.add('hidden');
+          if (backdrop.id === 'modal-gate') pendingTransition = null;
+        }
+      });
+    });
+  }
+  function initSingleFloatingHorizontalScrollbar() {
+    if (window.__portalFloatingHScrollInit) return;
+    window.__portalFloatingHScrollInit = true;
+
+    let floatingBar = document.getElementById('portal-floating-hscroll');
+    if (!floatingBar) {
+      floatingBar = document.createElement('div');
+      floatingBar.id = 'portal-floating-hscroll';
+      floatingBar.style.cssText = [
+        'position:fixed',
+        'left:0',
+        'right:0',
+        'bottom:0',
+        'height:16px',
+        'overflow-x:auto',
+        'overflow-y:hidden',
+        'z-index:950',
+        'display:none',
+        'background:rgba(10,15,28,0.92)',
+        'border-top:1px solid rgba(0,243,255,0.25)',
+        'backdrop-filter:blur(8px)'
+      ].join(';');
+      document.body.appendChild(floatingBar);
+    }
+
+    let innerSpacer = floatingBar.querySelector('.portal-hscroll-spacer');
+    if (!innerSpacer) {
+      innerSpacer = document.createElement('div');
+      innerSpacer.className = 'portal-hscroll-spacer';
+      innerSpacer.style.cssText = 'height:1px;width:1px;';
+      floatingBar.appendChild(innerSpacer);
+    }
+
+    let activeScroller = null;
+    let isSyncingFromBar = false;
+    let isSyncingFromScroller = false;
+    let rafId = null;
+
+    function getVisibleOverflowContainer() {
+      const panels = Array.from(document.querySelectorAll('.tab-panel'));
+      const activePanel = panels.find(p => p.classList.contains('active')) || document;
+      const candidates = Array.from(activePanel.querySelectorAll('.table-responsive, .kanban-board'));
+
+      for (const el of candidates) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        if (el.scrollWidth > el.clientWidth + 4) {
+          return el;
+        }
+      }
+      return null;
+    }
+
+    function applyNativeScrollSuppression(scroller, suppress) {
+      document.querySelectorAll('.table-responsive').forEach(box => {
+        if (suppress && box === scroller) {
+          box.style.overflowX = 'hidden';
+        } else {
+          box.style.overflowX = '';
+        }
+      });
+    }
+
+    function syncFloatingBar() {
+      rafId = null;
+      const scroller = getVisibleOverflowContainer();
+
+      if (!scroller) {
+        activeScroller = null;
+        applyNativeScrollSuppression(null, false);
+        floatingBar.style.display = 'none';
+        return;
+      }
+
+      const rect = scroller.getBoundingClientRect();
+      const needsFloating = scroller.scrollWidth > scroller.clientWidth + 4;
+      const isOffscreenBottom = rect.bottom > window.innerHeight - 24;
+
+      if (!needsFloating || !isOffscreenBottom) {
+        activeScroller = scroller;
+        applyNativeScrollSuppression(null, false);
+        floatingBar.style.display = 'none';
+        return;
+      }
+
+      activeScroller = scroller;
+      applyNativeScrollSuppression(scroller, true);
+
+      const leftOffset = Math.max(0, rect.left);
+      const widthPx = Math.max(120, Math.min(rect.width, window.innerWidth - leftOffset));
+
+      floatingBar.style.left = `${leftOffset}px`;
+      floatingBar.style.width = `${widthPx}px`;
+      floatingBar.style.right = 'auto';
+      floatingBar.style.display = 'block';
+
+      innerSpacer.style.width = `${scroller.scrollWidth}px`;
+
+      isSyncingFromScroller = true;
+      floatingBar.scrollLeft = scroller.scrollLeft;
+      isSyncingFromScroller = false;
+    }
+
+    function scheduleSync() {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(syncFloatingBar);
+    }
+
+    floatingBar.addEventListener('scroll', () => {
+      if (isSyncingFromScroller || !activeScroller) return;
+      isSyncingFromBar = true;
+      activeScroller.scrollLeft = floatingBar.scrollLeft;
+      isSyncingFromBar = false;
+    }, { passive: true });
+
+    document.addEventListener('scroll', (e) => {
+      if (e.target === floatingBar) return;
+      if (activeScroller && e.target === activeScroller && !isSyncingFromBar) {
+        isSyncingFromScroller = true;
+        floatingBar.scrollLeft = activeScroller.scrollLeft;
+        isSyncingFromScroller = false;
+      }
+      scheduleSync();
+    }, { passive: true, capture: true });
+
+    window.addEventListener('resize', scheduleSync, { passive: true });
+
+    window.__portalSyncHScroll = scheduleSync;
+    scheduleSync();
+  }
+function initApp() {
+    applySavedTheme();
+    ensureFirstPasswordModal();
+    bindEvents();
+    initSingleFloatingHorizontalScrollbar();
+    initFirebaseSync();
+
+    if (currentUserId && getUsers().some(u => u.id === currentUserId && u.active !== false)) {
+      $('#login-overlay')?.classList.add('hidden');
+      $('.app-shell')?.classList.remove('hidden');
+      renderAll();
+      openForcePasswordIfNeeded();
+    } else {
+      currentUserId = null;
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      renderLoginScreen();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
 })();
+ 
