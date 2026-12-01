@@ -3868,10 +3868,6 @@ function renderBilling() {
     SoundFX.chime();
     toast('Resumo executivo copiado para a área de transferência!', 'success');
   }
-(() => {
-    if (window.__portalFloatingHScrollInit) return;
-    window.__portalFloatingHScrollInit = true;
-
     let bar = null, spacer = null, currentTarget = null, fromBar = false, fromTarget = false;
 
     function ensureBar() {
