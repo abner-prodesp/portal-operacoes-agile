@@ -3868,6 +3868,80 @@ function renderBilling() {
     SoundFX.chime();
     toast('Resumo executivo copiado para a área de transferência!', 'success');
   }
+(() => {
+    if (window.__portalFloatingHScrollInit) return;
+    window.__portalFloatingHScrollInit = true;
 
+    let bar = null, spacer = null, currentTarget = null, fromBar = false, fromTarget = false;
+
+    function ensureBar() {
+      if (bar && spacer) return;
+      bar = document.createElement('div');
+      bar.id = 'floating-hscroll-bar';
+      bar.classList.add('hidden');
+      spacer = document.createElement('div');
+      spacer.id = 'floating-hscroll-spacer';
+      bar.appendChild(spacer);
+      document.body.appendChild(bar);
+
+      bar.addEventListener('scroll', () => {
+        if (!currentTarget || fromTarget) return;
+        fromBar = true;
+        currentTarget.scrollLeft = bar.scrollLeft;
+        requestAnimationFrame(() => { fromBar = false; });
+      }, { passive: true });
+    }
+
+    function findScroller() {
+      const list = Array.from(document.querySelectorAll('.kanban-board, .table-responsive, .wf-diagram')).filter(el => {
+        const r = el.getBoundingClientRect();
+        const st = getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight && el.scrollWidth > el.clientWidth + 4;
+      });
+      if (!list.length) return null;
+      list.sort((a, b) => {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const ha = Math.max(0, Math.min(ra.bottom, window.innerHeight) - Math.max(ra.top, 0));
+        const hb = Math.max(0, Math.min(rb.bottom, window.innerHeight) - Math.max(rb.top, 0));
+        return (hb * rb.width) - (ha * ra.width);
+      });
+      return list[0];
+    }
+
+    function syncBar() {
+      ensureBar();
+      const target = findScroller();
+      if (!target) { bar.classList.add('hidden'); return; }
+      if (currentTarget !== target) {
+        if (currentTarget && currentTarget._hsFn) currentTarget.removeEventListener('scroll', currentTarget._hsFn);
+        currentTarget = target;
+        currentTarget._hsFn = () => {
+          if (fromBar) return;
+          fromTarget = true;
+          bar.scrollLeft = currentTarget.scrollLeft;
+          requestAnimationFrame(() => { fromTarget = false; });
+        };
+        currentTarget.addEventListener('scroll', currentTarget._hsFn, { passive: true });
+      }
+      const r = target.getBoundingClientRect();
+      const leftPx = window.innerWidth <= 1100 ? 20 : Math.max(20, r.left);
+      const widthPx = Math.max(180, Math.min(window.innerWidth - leftPx - 20, r.width));
+      bar.style.left = `${leftPx}px`;
+      bar.style.width = `${widthPx}px`;
+      bar.style.right = 'auto';
+      spacer.style.width = `${Math.max(widthPx, Math.round(widthPx * (target.scrollWidth / Math.max(1, target.clientWidth))))}px`;
+      const nearBottom = Math.abs(r.bottom - window.innerHeight) < 28 && r.top >= 0;
+      bar.classList.toggle('hidden', nearBottom);
+      fromTarget = true;
+      bar.scrollLeft = target.scrollLeft;
+      requestAnimationFrame(() => { fromTarget = false; });
+    }
+
+    window.addEventListener('scroll', syncBar, { passive: true });
+    window.addEventListener('resize', syncBar, { passive: true });
+    new MutationObserver(() => requestAnimationFrame(syncBar)).observe(document.body, { childList: true, subtree: true, attributes: true });
+    setInterval(syncBar, 400);
+    syncBar();
+  })();
   init();
 })();
