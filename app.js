@@ -89,7 +89,7 @@
     {
       "id": "bm_csv_1",
       "title": "RF17 - Verificação de Veículo para Agendamento do Exame Prático 2ª Fase",
-      "dmd": "DMND0001987 • STRY0035329",
+      "dmd": mergeDemandIdAndStory("DMND0001987", "STRY0035329"),
       "storyId": "",
       "sei": "140.00102262/2026-60",
       "devName": "Alan",
@@ -111,7 +111,7 @@
     {
       "id": "bm_csv_2",
       "title": "#250774 [PUC] Alterações no Portal do Detran-SP sobre a Renúncia no Processo Único",
-      "dmd": "DMND0001811 • STRY0030049",
+      "dmd": mergeDemandIdAndStory("DMND0001811", "STRY0030049"),
       "storyId": "",
       "sei": "140.00206613/2026-19",
       "devName": "Alan",
@@ -133,7 +133,7 @@
     {
       "id": "bm_csv_3",
       "title": "#259188 - Exame Teórico - Resultado do Exame de cursos especializados no Portal Detran",
-      "dmd": "DMND0001467 • STRY0039295",
+      "dmd": mergeDemandIdAndStory("DMND0001467", "STRY0039295"),
       "storyId": "",
       "sei": "",
       "devName": "Guilherme",
@@ -155,7 +155,7 @@
     {
       "id": "bm_csv_4",
       "title": "Certidão de propriedade de veículo na categoria aluguel (táxi)",
-      "dmd": "DMND0002466 • STRY0037688",
+      "dmd": mergeDemandIdAndStory("DMND0002466", "STRY0037688"),
       "storyId": "",
       "sei": "",
       "devName": "Alan",
@@ -177,7 +177,7 @@
     {
       "id": "bm_csv_5",
       "title": "Inclusão do Pix no Transferência de Propriedade de Veículo",
-      "dmd": "DMND0002908 • STRY0035069",
+      "dmd": mergeDemandIdAndStory("DMND0002908", "STRY0035069"),
       "storyId": "",
       "sei": "140.00290227/2026-99",
       "devName": "Guilherme",
@@ -199,7 +199,7 @@
     {
       "id": "bm_csv_6",
       "title": "Consultar Código de Segurança",
-      "dmd": "DMND0001894 • STRY0024588",
+      "dmd": mergeDemandIdAndStory("DMND0001894", "STRY0024588"),
       "storyId": "",
       "sei": "140.00089162/2026-31",
       "devName": "Alan",
@@ -243,7 +243,7 @@
     {
       "id": "bm_csv_8",
       "title": "Adequação do serviço Emitir Autorização para Transferência de Veículo (ATPV-e)",
-      "dmd": "DMND0003175 • F1: STRY0034192",
+      "dmd": mergeDemandIdAndStory("DMND0003175", "F1: STRY0034192"),
       "storyId": "",
       "sei": "140.00338608/2026-66",
       "devName": "Guilherme",
@@ -265,7 +265,7 @@
     {
       "id": "bm_csv_9",
       "title": "Adequação do serviço Emitir Autorização para Transferência de Veículo (ATPV-e)",
-      "dmd": "DMND0003175 • F2: STRY0032554",
+      "dmd": mergeDemandIdAndStory("DMND0003175", "F2: STRY0032554"),
       "storyId": "",
       "sei": "140.00338608/2026-66",
       "devName": "Guilherme",
@@ -309,7 +309,7 @@
     {
       "id": "bm_csv_11",
       "title": "Ajuste operação - Serviços com emissão de CNH",
-      "dmd": "DMND0001473 • STRY0024592, STRY0021717, STRY0020086, STRY0017950, STRY0017961, STRY0017974, STRY0024593",
+      "dmd": mergeDemandIdAndStory("DMND0001473", "STRY0024592, STRY0021717, STRY0020086, STRY0017950, STRY0017961, STRY0017974, STRY0024593"),
       "storyId": "",
       "sei": "140.00021861/2026-83",
       "devName": "Guilherme",
@@ -397,7 +397,7 @@
     {
       "id": "bm_csv_15",
       "title": "Fast - Track Adequação para o uso de CIN e RG",
-      "dmd": "DMND0002660 • STRY0028504",
+      "dmd": mergeDemandIdAndStory("DMND0002660", "STRY0028504"),
       "storyId": "",
       "sei": "140.00223183/2026-91",
       "devName": "Guilherme",
@@ -419,7 +419,7 @@
     {
       "id": "bm_csv_16",
       "title": "Fast Track - Ajuste para aceitação do novo formato do CNPJ",
-      "dmd": "DMND0002835 • STRY0031529, STRY0029533",
+      "dmd": mergeDemandIdAndStory("DMND0002835", "STRY0031529, STRY0029533"),
       "storyId": "",
       "sei": "140.00255802/2026-15",
       "devName": "Alan",
@@ -463,7 +463,7 @@
     {
       "id": "bm_csv_18",
       "title": "Incluir foto do veículo na consulta de peças",
-      "dmd": "DMND0001810 • STRY0013575",
+      "dmd": mergeDemandIdAndStory("DMND0001810", "STRY0013575"),
       "storyId": "",
       "sei": "140.01343910/2025-45",
       "devName": "A definir",
@@ -485,7 +485,7 @@
     {
       "id": "bm_csv_19",
       "title": "Melhoria do serviço de acompanhar emissão da CNH/PID e rastreio pelos Correios",
-      "dmd": "DMND0002975 • STRY0028418",
+      "dmd": mergeDemandIdAndStory("DMND0002975", "STRY0028418"),
       "storyId": "",
       "sei": "140.00299210/2026-05",
       "devName": "Alan",
@@ -507,7 +507,7 @@
     {
       "id": "bm_csv_20",
       "title": "Serviço de agendamento de cursos teóricos",
-      "dmd": "DMND0001857 • STRY0013131",
+      "dmd": mergeDemandIdAndStory("DMND0001857", "STRY0013131"),
       "storyId": "",
       "sei": "140.00080988/2026-34",
       "devName": "Gabriel",
@@ -529,7 +529,7 @@
     {
       "id": "bm_csv_21",
       "title": "PIX no Registro de 0KM - 1ª Etapa",
-      "dmd": "DMND0002908 • STRY0041021",
+      "dmd": mergeDemandIdAndStory("DMND0002908", "STRY0041021"),
       "storyId": "",
       "sei": "",
       "devName": "Gabriel",
@@ -551,7 +551,7 @@
     {
       "id": "bm_csv_22",
       "title": "PIX no Registro de 0KM - 2ª Etapa",
-      "dmd": "DMND0002908 • STRY0043252",
+      "dmd": mergeDemandIdAndStory("DMND0002908", "STRY0043252"),
       "storyId": "",
       "sei": "",
       "devName": "Gabriel",
@@ -575,14 +575,14 @@
       "title": "5.1 - 2908_Transferir Localidade de Veículo - Sem Mudança do Proprietário",
       "dmd": "",
       "storyId": "",
-      "sei": "Doc em elaboração v1 - Alinhamento sendo realizado com o DEV (Previsão 26/11)",
+      "sei": "",
       "devName": "A definir",
       "estimatedHours": 0.0,
       "completedHours": 0.0,
       "progressPct": 0.0,
       "dueDate": "",
       "health": "Cinza",
-      "statusText": "Acompanhamento",
+      "statusText": "Doc em elaboração v1 - Alinhamento sendo realizado com o DEV (Previsão 26/11)",
       "billingStatus": "Não Faturado",
       "evidenceUrl": "",
       "approved": false,
@@ -597,14 +597,14 @@
       "title": "5.2 -2908_Imprimir Licenciamento Digital (CRLV-e) - Pessoa Jurídica",
       "dmd": "",
       "storyId": "",
-      "sei": "Doc v1 em elaboração v1,,  finalizando demanda atual PIX Placa personalizada para realização de alinhamento com o DEV",
+      "sei": "",
       "devName": "A definir",
       "estimatedHours": 0.0,
       "completedHours": 0.0,
       "progressPct": 0.0,
       "dueDate": "",
       "health": "Cinza",
-      "statusText": "Acompanhamento",
+      "statusText": "Doc v1 em elaboração v1,, finalizando demanda atual PIX Placa personalizada para realização de alinhamento com o DEV",
       "billingStatus": "Não Faturado",
       "evidenceUrl": "",
       "approved": false,
@@ -619,14 +619,14 @@
       "title": "5.3 - 2908_Liberar Veículo Recolhido",
       "dmd": "",
       "storyId": "",
-      "sei": "Em Especificação",
+      "sei": "",
       "devName": "A definir",
       "estimatedHours": 0.0,
       "completedHours": 0.0,
       "progressPct": 0.0,
       "dueDate": "",
       "health": "Cinza",
-      "statusText": "Acompanhamento",
+      "statusText": "Em Especificação",
       "billingStatus": "Não Faturado",
       "evidenceUrl": "",
       "approved": false,
@@ -641,14 +641,14 @@
       "title": "5.4 - 2908_Serviços de Infrações",
       "dmd": "",
       "storyId": "",
-      "sei": "Na fila",
+      "sei": "",
       "devName": "A definir",
       "estimatedHours": 0.0,
       "completedHours": 0.0,
       "progressPct": 0.0,
       "dueDate": "",
       "health": "Cinza",
-      "statusText": "Acompanhamento",
+      "statusText": "Na fila",
       "billingStatus": "Não Faturado",
       "evidenceUrl": "",
       "approved": false,
@@ -663,14 +663,14 @@
       "title": "5.5 - 2908_Transferir Propriedade de Veículo Registrado em São Paulo (Demanda entregue, falta documentação)",
       "dmd": "",
       "storyId": "",
-      "sei": "Na fila",
+      "sei": "",
       "devName": "A definir",
       "estimatedHours": 0.0,
       "completedHours": 0.0,
       "progressPct": 0.0,
       "dueDate": "",
       "health": "Cinza",
-      "statusText": "Acompanhamento",
+      "statusText": "Na fila",
       "billingStatus": "Não Faturado",
       "evidenceUrl": "",
       "approved": false,
@@ -685,14 +685,14 @@
       "title": "6.1 -3779 _Inclusão do Campo Valor no Serviço de Consulta de Peças no Portal DETRAN-SP e Aplicativos",
       "dmd": "",
       "storyId": "",
-      "sei": "Na fila",
+      "sei": "",
       "devName": "A definir",
       "estimatedHours": 0.0,
       "completedHours": 0.0,
       "progressPct": 0.0,
       "dueDate": "",
       "health": "Cinza",
-      "statusText": "Acompanhamento",
+      "statusText": "Na fila",
       "billingStatus": "Não Faturado",
       "evidenceUrl": "",
       "approved": false,
@@ -704,7 +704,7 @@
     },
     {
       "id": "bm_csv_30",
-      "title": "7.1 - RITM0012147 - DMND0002784 - Ampliação e automação do serviço de emissão do Cartão de Estacionamento para Idoso no Portal  Detran",
+      "title": "7.1 - RITM0012147 - DMND0002784 - Ampliação e automação do serviço de emissão do Cartão de Estacionamento para Idoso no Portal Detran",
       "dmd": "",
       "storyId": "",
       "sei": "",
@@ -1585,7 +1585,8 @@
         </div>
 
         <div class="panel-box glass" style="padding:14px;">
-          <h3 style="margin-bottom:10px;">⚙️ Permissões & Senha de: <span class="neon-emerald">${selUser?.name || ''}</span></h3>${selUser ? `
+          <h3 style="margin-bottom:10px;">⚙️ Permissões & Senha de: <span class="neon-emerald">${selUser?.name || ''}</span></h3>
+          ${selUser ? `
             <div class="hint" style="margin-bottom:10px;">
               <strong>E-mail:</strong> ${selUser.email || '—'} • <strong>Perfil:</strong> ${selUser.role}
               ${selUser.mustChangePassword ? ' • <span class="neon-amber">Aguardando troca de senha no 1º acesso</span>' : ' • <span class="neon-emerald">Senha pessoal definida</span>'}
@@ -1675,7 +1676,7 @@
       selectedAdminUserId = newUser.id;
       saveState();
       SoundFX.chime();
-      notify('Novo Usuário Cadastrado', `PM cadastrou ${name} (${email}) com perfil${role} e troca de senha obrigatória no 1º acesso.`);
+      notify('Novo Usuário Cadastrado', `PM cadastrou ${name} (${email}) com perfil ${role} e troca de senha obrigatória no 1º acesso.`);
       toast(`Usuário "${name}" cadastrado! Ele deverá trocar a senha no 1º acesso.`, 'success');
       renderAll();
     });
@@ -1960,7 +1961,7 @@
 
       const docUrl = meta.evidenceUrl || c.homolEvidence?.link || getCardDoc(c)?.url || '';
       const statusText = c.status === 'bloqueado'
-        ? `Bloqueado (${c.blockType || '—'}):${c.blockReason || ''}`
+        ? `Bloqueado (${c.blockType || '—'}): ${c.blockReason || ''}`
         : (getCol(c.status)?.label || c.status);
 
       let health = 'Verde';
@@ -2190,7 +2191,7 @@
     $('#modal-billing-manual').classList.add('hidden');
     notify(
       existing ? 'Faturamento Atualizado' : 'Nova Linha Manual de Faturamento',
-      `${record.dmd || record.title} — Estimativa: ${record.estimatedHours}h | Status:${record.billingStatus}${record.approved ? ` | OK: ${record.approvedBy}` : ''} | Por: ${record.lastUpdatedBy} em ${record.lastUpdatedAt}`
+      `${record.dmd || record.title} — Estimativa: ${record.estimatedHours}h | Status: ${record.billingStatus}${record.approved ? ` | OK: ${record.approvedBy}` : ''} | Por: ${record.lastUpdatedBy} em ${record.lastUpdatedAt}`
     );
     toast(existing ? 'Linha atualizada!' : 'Linha manual incluída no Faturamento!', 'success');
     renderBilling();
@@ -2234,7 +2235,7 @@
     const labelRef = card ? `${card.dmd || card.title}` : cardId;
     notify(
       `Faturamento — ${labelRef}`,
-      `Status: ${next.billingStatus}${next.approved ? ` | OK: ${next.approvedBy || getUser().name} (${next.approvedAt})` : ''}\nAtualizado por: ${next.lastUpdatedBy} em${next.lastUpdatedAt}`
+      `Status: ${next.billingStatus}${next.approved ? ` | OK: ${next.approvedBy || getUser().name} (${next.approvedAt})` : ''}\nAtualizado por: ${next.lastUpdatedBy} em ${next.lastUpdatedAt}`
     );
     renderBilling();
   }
@@ -2261,7 +2262,7 @@
       if (prevStatusFilter === 'NO_LINK' && isValidProdespLink(r.evidenceUrl)) return false;
       if (prevOriginFilter !== 'ALL' && r.sourceType !== prevOriginFilter) return false;
       if (prevSearch) {
-        const hay = `${r.title}${r.dmd} ${r.sei}${r.devName} ${r.approvedBy}${r.lastUpdatedBy}`.toLowerCase();
+        const hay = `${r.title} ${r.dmd} ${r.sei} ${r.devName} ${r.approvedBy} ${r.lastUpdatedBy}`.toLowerCase();
         if (!hay.includes(prevSearch)) return false;
       }
       return true;
@@ -2435,10 +2436,105 @@
                     <td style="min-width:175px;">
                       ${r.lastUpdatedBy || r.lastUpdatedAt
                         ? `<div><strong class="neon-cyan">${r.lastUpdatedBy || '—'}</strong></div>
-                           <div class="hint">${r.lastUpdatedAt || '—'}</div>${r.lastActionSummary ? `<div class="hint" style="font-size:10px;">${r.lastActionSummary}</div>` : ''}`
+                           <div class="hint">${r.lastUpdatedAt || '—'}</div>
+                           ${r.lastActionSummary ? `<div class="hint" style="font-size:10px;">${r.lastActionSummary}</div>` : ''}`
                         : '<span class="hint">Sem alteração registrada</span>'}
                     </td>
                     <td>
                       <div style="display:flex;flex-direction:column;gap:5px;">
                         ${r.sourceType === 'AUTO'
-                          ? `<button type="button" class="btn-secondary bill-open-dossier
+                          ? `<button type="button" class="btn-secondary bill-open-dossier" style="padding:5px 8px;font-size:11px;">🔍 Dossiê</button>`
+                          : (canManual ? `
+                              <button type="button" class="btn-secondary bill-edit-manual" style="padding:5px 8px;font-size:11px;">✏️ Editar</button>
+                              <button type="button" class="btn-danger bill-del-manual" style="padding:5px 8px;font-size:11px;">🗑 Excluir</button>
+                            ` : '<span class="hint">Somente leitura</span>')}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="14" class="hint">Nenhum item encontrado para os filtros aplicados.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#bill-search-input')?.addEventListener('input', renderBilling);
+    container.querySelector('#bill-filter-status')?.addEventListener('change', renderBilling);
+    container.querySelector('#bill-filter-origin')?.addEventListener('change', renderBilling);
+
+    container.querySelectorAll('.bill-perm-op').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (!isPM()) return;
+        const uid = cb.dataset.uid;
+        const list = new Set(state.billingPermissions.operators || []);
+        if (cb.checked) list.add(uid); else list.delete(uid);
+        state.billingPermissions.operators = Array.from(list);
+        saveState();
+        SoundFX.chime();
+        toast('Permissão de operação do faturamento atualizada!', 'success');
+      });
+    });
+
+    container.querySelectorAll('.bill-perm-man').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (!isPM()) return;
+        const uid = cb.dataset.uid;
+        const list = new Set(state.billingPermissions.manualCreators || []);
+        if (cb.checked) list.add(uid); else list.delete(uid);
+        state.billingPermissions.manualCreators = Array.from(list);
+        saveState();
+        SoundFX.chime();
+        toast('Permissão de linha manual atualizada!', 'success');
+      });
+    });
+
+    container.querySelectorAll('tbody tr[data-row-id]').forEach(tr => {
+      const rowId = tr.dataset.rowId;
+      const sourceType = tr.dataset.source;
+
+      const estInp = tr.querySelector('.bill-est-inp');
+      const saveEstBtn = tr.querySelector('.bill-save-est');
+      const commitEstimatedHours = () => {
+        if (!canOp || !estInp) return;
+        const nextEst = Math.max(0, parseFloat(estInp.value) || 0);
+        if (sourceType === 'AUTO') {
+          const prevEst = getCardBillingMeta(rowId).estimatedOverride;
+          const card = state.cards.find(c => c.id === rowId);
+          const curCardEst = parseFloat(card?.originalPlanned || card?.planned || 0);
+          if ((prevEst === null && nextEst === curCardEst) || (prevEst !== null && nextEst === parseFloat(prevEst))) return;
+          updateAutoBillingRow(rowId, { estimatedOverride: nextEst }, `Estimativa ajustada p/ ${nextEst}h`);
+        } else {
+          const m = (state.billingManualRows || []).find(x => x.id === rowId);
+          if (!m || parseFloat(m.estimatedHours || 0) === nextEst) return;
+          m.estimatedHours = nextEst;
+          stampAudit(m, `Estimativa ajustada p/ ${nextEst}h`);
+          saveState();
+          SoundFX.chime();
+          renderBilling();
+        }
+        toast(`Horas estimadas atualizadas para ${nextEst}h!`, 'success');
+      };
+
+      if (saveEstBtn) saveEstBtn.addEventListener('click', commitEstimatedHours);
+      if (estInp) {
+        estInp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitEstimatedHours();
+          }
+        });
+      }
+
+      const saveLinkBtn = tr.querySelector('.bill-save-link');
+      if (saveLinkBtn) {
+        saveLinkBtn.addEventListener('click', () => {
+          const url = (tr.querySelector('.bill-link-inp')?.value || '').trim();
+          if (url && !isValidProdespLink(url)) {
+            SoundFX.denied();
+            return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
+          }
+          if (sourceType === 'AUTO') {
+            updateAutoBillingRow(rowId, { evidenceUrl: url }, url ? 'Link SharePoint/OneDrive atualizado' : 'Link de evidência removido');
+          } else {
+            const m = (state.billingManualRows || []).find(x => x
