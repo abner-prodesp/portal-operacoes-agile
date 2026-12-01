@@ -1,5 +1,5 @@
 (() => {
-  const STORAGE_KEY = 'portal_operacoes_agile_v8';
+  const STORAGE_KEY = 'portal_operacoes_agile_v9';
   const SESSION_USER_KEY = 'portal_operacoes_session_uid';
   const THEME_KEY = 'portal_operacoes_theme_mode';
 
@@ -27,6 +27,10 @@
     'Apoio / Sustentação',
     'Outros'
   ];
+
+  const HEALTH_OPTIONS = ['Verde', 'Amarelo', 'Vermelho', 'Cinza'];
+  const BILLING_STATUS_OPTIONS = ['Não Faturado', 'Aguardando Evidência', 'Faturado'];
+  const BILLING_APPROVERS_PRESET = ['Roseli', 'Júlio César'];
 
   const GATE_OPTIONS = [
     { id: 'none',   label: 'Sem trava extra' },
@@ -75,6 +79,12 @@
       wipLimit: 2,
       pmBypassSequence: false
     },
+    billingPermissions: {
+      operators: ['lt_susana'],
+      manualCreators: []
+    },
+    billingByCard: {},
+    billingManualRows: [],
     workflow: structuredClone(DEFAULT_WORKFLOW),
     sprints: [
       {
@@ -217,6 +227,12 @@
       ...base,
       ...raw,
       config: { ...base.config, ...(raw.config || {}) },
+      billingPermissions: {
+        operators: Array.isArray(raw.billingPermissions?.operators) ? raw.billingPermissions.operators : ['lt_susana'],
+        manualCreators: Array.isArray(raw.billingPermissions?.manualCreators) ? raw.billingPermissions.manualCreators : []
+      },
+      billingByCard: raw.billingByCard && typeof raw.billingByCard === 'object' ? raw.billingByCard : {},
+      billingManualRows: Array.isArray(raw.billingManualRows) ? raw.billingManualRows : [],
       sprints: Array.isArray(raw.sprints) && raw.sprints.length
         ? raw.sprints.map(s => ({
             ...s,
@@ -459,12 +475,14 @@
       return toast('Apenas o perfil PM (GP) pode limpar os dados de teste.', 'error');
     }
     const ok = confirm(
-      'Deseja limpar todos os cards, apontamentos detalhados e avisos de demonstração para iniciar a Sprint real do zero?\n\nSeu Workflow, datas/carga da Sprint e configurações serão mantidos.'
+      'Deseja limpar todos os cards, lançamentos de faturamento, apontamentos detalhados e avisos de demonstração para iniciar a Sprint real do zero?\n\nSeu Workflow, datas/carga da Sprint, permissões e configurações serão mantidos.'
     );
     if (!ok) return;
 
     const spAtual = getSprint();
     state.cards = [];
+    state.billingByCard = {};
+    state.billingManualRows = [];
     state.detailedLogs = {};
     state.notifications = [];
     state.sprintClosingAlerts = {};
@@ -489,6 +507,16 @@
   };
   const isPM = () => getUser().role === 'PM';
   const canEditDoc = () => hasAnyRole(['PM', 'REQ']);
+  const canOperateBilling = () => {
+    const u = getUser();
+    if (!u) return false;
+    return u.role === 'PM' || (state.billingPermissions?.operators || []).includes(u.id);
+  };
+  const canCreateManualBilling = () => {
+    const u = getUser();
+    if (!u) return false;
+    return u.role === 'PM' || (state.billingPermissions?.manualCreators || []).includes(u.id);
+  };
   const getSprint = (id) => state.sprints.find(s => s.id === (id || state.activeSprintId));
   const getSprintBaseHours = (sp) => {
     const s = sp || getSprint();
@@ -597,6 +625,705 @@
     }
   }
 
+  // Garante a aba Faturamento e o Modal de Linha Manual mesmo sem alteração manual no index.html
+  function ensureBillingDom() {
+    const navMenu = $('.nav-menu');
+    if (navMenu && !$('.nav-item[data-tab="faturamento"]')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nav-item';
+      btn.dataset.tab = 'faturamento';
+      btn.innerHTML = `<span>💰</span><span>Faturamento</span><span id="nav-billing-count" class="nav-pill">0</span>`;
+      const wfBtn = $('.nav-item[data-tab="workflow"]');
+      if (wfBtn && wfBtn.parentNode === navMenu) {
+        navMenu.insertBefore(btn, wfBtn);
+      } else {
+        navMenu.appendChild(btn);
+      }
+      btn.addEventListener('click', () => switchToTab('faturamento'));
+    }
+
+    const mainContent = $('.main-content');
+    if (mainContent && !$('#tab-faturamento')) {
+      const sec = document.createElement('section');
+      sec.id = 'tab-faturamento';
+      sec.className = 'tab-panel';
+      sec.innerHTML = `
+        <div class="section-header">
+          <div>
+            <h2>💰 Controle de Faturamento & Aceite</h2>
+            <p>Consolida demandas do sistema e linhas manuais com evidência no SharePoint / OneDrive, OK do faturamento e auditoria automática de última atualização.</p>
+          </div>
+          <div class="action-buttons" id="billing-header-actions"></div>
+        </div>
+        <div id="billing-content"></div>
+      `;
+      mainContent.appendChild(sec);
+    }
+
+    if (!$('#modal-billing-manual')) {
+      const modal = document.createElement('div');
+      modal.id = 'modal-billing-manual';
+      modal.className = 'modal-backdrop hidden';
+      modal.style.zIndex = '2200';
+      modal.innerHTML = `
+        <div class="modal-box modal-lg glass" style="max-height:92vh;overflow-y:auto;">
+          <div class="modal-header">
+            <h3 id="billing-manual-title">➕ Incluir Linha Manual de Faturamento</h3>
+            <button type="button" id="billing-manual-close" class="modal-close">✕</button>
+          </div>
+          <form id="form-billing-manual" class="form-stack">
+            <input type="hidden" id="bm-edit-id" />
+            <div class="form-group">
+              <label>Demanda (Título) *</label>
+              <input type="text" id="bm-title" class="input-dark" required placeholder="Ex: Ajuste de faturamento / Entrega faseada / Demanda legada" />
+            </div>
+            <div class="grid-3">
+              <div class="form-group">
+                <label>ID Demanda (DMD / PRJ)</label>
+                <input type="text" id="bm-dmd" class="input-dark" placeholder="Ex: DMND0003175" />
+              </div>
+              <div class="form-group">
+                <label>Story / RITM</label>
+                <input type="text" id="bm-story" class="input-dark" placeholder="Ex: STRY0032554" />
+              </div>
+              <div class="form-group">
+                <label>Processo SEI</label>
+                <input type="text" id="bm-sei" class="input-dark" placeholder="Ex: 140.00338608/2026-66" />
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="form-group">
+                <label>DEV Responsável</label>
+                <input type="text" id="bm-dev" class="input-dark" placeholder="Ex: Alan, Guilherme, Gabriel..." />
+              </div>
+              <div class="form-group">
+                <label>Horas Estimadas (h)</label>
+                <input type="number" step="0.5" min="0" id="bm-est" class="input-dark" value="0" />
+              </div>
+              <div class="form-group">
+                <label>Horas Conclusão (h)</label>
+                <input type="number" step="0.5" min="0" id="bm-exec" class="input-dark" value="0" />
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="form-group">
+                <label>Concluído (%)</label>
+                <input type="number" step="1" min="0" max="100" id="bm-pct" class="input-dark" value="100" />
+              </div>
+              <div class="form-group">
+                <label>Prazo</label>
+                <input type="text" id="bm-due" class="input-dark" placeholder="Ex: 30/11/2026 ou Concluído" />
+              </div>
+              <div class="form-group">
+                <label>Saúde</label>
+                <select id="bm-health" class="input-dark">
+                  ${HEALTH_OPTIONS.map(h => `<option value="${h}">${h}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Status / Impedimento</label>
+              <input type="text" id="bm-status-note" class="input-dark" placeholder="Ex: Entregue em produção / Aguardando validação" />
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Status de Faturamento</label>
+                <select id="bm-billing-status" class="input-dark">
+                  ${BILLING_STATUS_OPTIONS.map(s => `<option value="${s}">${s}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Link de Evidência — SharePoint / OneDrive (Padrão Prodesp)</label>
+                <input type="url" id="bm-evidence-link" class="input-dark" placeholder="https://prodesp.sharepoint.com/..." />
+              </div>
+            </div>
+            <div class="grid-2">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="bm-ok-check" />
+                <span>OK no Faturamento (Aprovado)</span>
+              </label>
+              <div class="form-group">
+                <label>Quem deu o OK no Faturamento (ex: Roseli, Júlio César)</label>
+                <input type="text" id="bm-approved-by" list="billing-approvers-list" class="input-dark" placeholder="Ex: Roseli ou Júlio César" />
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" id="billing-manual-cancel" class="btn-secondary">Cancelar</button>
+              <button type="submit" class="btn-primary">Salvar Linha Manual</button>
+            </div>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      modal.querySelector('#billing-manual-close').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.querySelector('#billing-manual-cancel').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.querySelector('#form-billing-manual').addEventListener('submit', handleManualBillingSubmit);
+    }
+
+    if (!$('#billing-approvers-list')) {
+      const dl = document.createElement('datalist');
+      dl.id = 'billing-approvers-list';
+      dl.innerHTML = BILLING_APPROVERS_PRESET.map(n => `<option value="${n}"></option>`).join('');
+      document.body.appendChild(dl);
+    }
+  }
+
+  function getCardBillingMeta(cardId) {
+    const saved = state.billingByCard?.[cardId] || {};
+    return {
+      billingStatus: saved.billingStatus || (saved.approved ? 'Faturado' : 'Não Faturado'),
+      evidenceUrl: saved.evidenceUrl || '',
+      approved: !!saved.approved,
+      approvedBy: saved.approvedBy || '',
+      approvedAt: saved.approvedAt || '',
+      lastUpdatedBy: saved.lastUpdatedBy || '',
+      lastUpdatedAt: saved.lastUpdatedAt || '',
+      lastActionSummary: saved.lastActionSummary || ''
+    };
+  }
+
+  function stampAudit(targetObj, actionSummary) {
+    const u = getUser();
+    targetObj.lastUpdatedBy = `${u.name} (${u.role})`;
+    targetObj.lastUpdatedAt = formatNowBr();
+    targetObj.lastActionSummary = actionSummary;
+  }
+
+  function buildCombinedBillingRows() {
+    const autoRows = state.cards.map(c => {
+      const spObj = getSprint(c.sprintId);
+      const owner = AUTH_USERS.find(u => u.id === c.assigneeId);
+      const estH = parseFloat(c.originalPlanned || c.planned || 0);
+      const execH = parseFloat(c.executed || 0);
+      const calcPct = c.status === 'concluido'
+        ? 100
+        : Math.min(100, Math.round((execH / Math.max(0.5, estH || 1)) * 100));
+      const meta = getCardBillingMeta(c.id);
+      const docUrl = meta.evidenceUrl || c.homolEvidence?.link || getCardDoc(c)?.url || '';
+      const statusText = c.status === 'bloqueado'
+        ? `Bloqueado (${c.blockType || '—'}): ${c.blockReason || ''}`
+        : (getCol(c.status)?.label || c.status);
+
+      let health = 'Verde';
+      if (c.status === 'bloqueado' || calcPct >= 100 && c.status !== 'concluido') health = 'Vermelho';
+      else if (calcPct >= 75 && c.status !== 'concluido') health = 'Amarelo';
+      else if (c.status === 'backlog') health = 'Cinza';
+
+      return {
+        rowId: c.id,
+        sourceType: 'AUTO',
+        cardId: c.id,
+        title: c.title,
+        dmd: c.dmd || '—',
+        storyId: c.storyId || '—',
+        sei: c.sei || 'Pendente',
+        devName: owner ? owner.name : 'A definir',
+        estimatedHours: estH,
+        completedHours: execH,
+        progressPct: calcPct,
+        statusText,
+        dueDate: spObj?.endDate ? formatDateBr(spObj.endDate) : (c.sprintId === 'BACKLOG' ? 'Backlog' : '—'),
+        health,
+        billingStatus: meta.billingStatus,
+        evidenceUrl: docUrl,
+        approved: meta.approved,
+        approvedBy: meta.approvedBy,
+        approvedAt: meta.approvedAt,
+        lastUpdatedBy: meta.lastUpdatedBy,
+        lastUpdatedAt: meta.lastUpdatedAt,
+        lastActionSummary: meta.lastActionSummary
+      };
+    });
+
+    const manualRows = (state.billingManualRows || []).map(m => ({
+      rowId: m.id,
+      sourceType: 'MANUAL',
+      cardId: null,
+      title: m.title,
+      dmd: m.dmd || '—',
+      storyId: m.storyId || '—',
+      sei: m.sei || 'Pendente',
+      devName: m.devName || '—',
+      estimatedHours: parseFloat(m.estimatedHours) || 0,
+      completedHours: parseFloat(m.completedHours) || 0,
+      progressPct: Math.min(100, Math.max(0, parseFloat(m.progressPct) || 0)),
+      statusText: m.statusText || 'Manual',
+      dueDate: m.dueDate || '—',
+      health: m.health || 'Verde',
+      billingStatus: m.billingStatus || (m.approved ? 'Faturado' : 'Não Faturado'),
+      evidenceUrl: m.evidenceUrl || '',
+      approved: !!m.approved,
+      approvedBy: m.approvedBy || '',
+      approvedAt: m.approvedAt || '',
+      lastUpdatedBy: m.lastUpdatedBy || '',
+      lastUpdatedAt: m.lastUpdatedAt || '',
+      lastActionSummary: m.lastActionSummary || ''
+    }));
+
+    return [...autoRows, ...manualRows];
+  }
+
+  function openManualBillingModal(existingId = null) {
+    if (!canCreateManualBilling()) {
+      SoundFX.denied();
+      return toast('Apenas o PM (Gestão) ou usuários autorizados por ele podem incluir/editar linhas manuais de faturamento.', 'error');
+    }
+
+    const row = existingId ? (state.billingManualRows || []).find(r => r.id === existingId) : null;
+    $('#billing-manual-title').textContent = row
+      ? `✏️ Editar Linha Manual — ${row.dmd || row.storyId || row.title}`
+      : '➕ Incluir Linha Manual de Faturamento';
+
+    $('#bm-edit-id').value = row ? row.id : '';
+    $('#bm-title').value = row ? row.title : '';
+    $('#bm-dmd').value = row && row.dmd !== '—' ? row.dmd : '';
+    $('#bm-story').value = row && row.storyId !== '—' ? row.storyId : '';
+    $('#bm-sei').value = row && row.sei !== 'Pendente' ? row.sei : '';
+    $('#bm-dev').value = row && row.devName !== '—' ? row.devName : '';
+    $('#bm-est').value = row ? row.estimatedHours : 0;
+    $('#bm-exec').value = row ? row.completedHours : 0;
+    $('#bm-pct').value = row ? row.progressPct : 100;
+    $('#bm-due').value = row && row.dueDate !== '—' ? row.dueDate : '';
+    $('#bm-health').value = row ? row.health : 'Verde';
+    $('#bm-status-note').value = row ? row.statusText : 'Entregue em produção';
+    $('#bm-billing-status').value = row ? row.billingStatus : 'Não Faturado';
+    $('#bm-evidence-link').value = row ? row.evidenceUrl : '';
+    $('#bm-ok-check').checked = row ? !!row.approved : false;
+    $('#bm-approved-by').value = row ? row.approvedBy : '';
+
+    $('#modal-billing-manual').classList.remove('hidden');
+  }
+
+  function handleManualBillingSubmit(e) {
+    e.preventDefault();
+    if (!canCreateManualBilling()) {
+      SoundFX.denied();
+      return toast('Permissão negada para salvar linha manual de faturamento.', 'error');
+    }
+
+    const editId = $('#bm-edit-id').value;
+    const title = $('#bm-title').value.trim();
+    if (!title) return toast('Informe o título da demanda.', 'warn');
+
+    const linkVal = $('#bm-evidence-link').value.trim();
+    if (linkVal && !isValidProdespLink(linkVal)) {
+      SoundFX.denied();
+      return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
+    }
+
+    const approved = $('#bm-ok-check').checked;
+    const approvedBy = $('#bm-approved-by').value.trim() || (approved ? getUser().name : '');
+    let billingStatus = $('#bm-billing-status').value;
+    if (approved && billingStatus === 'Não Faturado') billingStatus = 'Faturado';
+
+    const existing = editId ? (state.billingManualRows || []).find(r => r.id === editId) : null;
+    const record = {
+      id: existing ? existing.id : ('bm_' + Date.now()),
+      title,
+      dmd: $('#bm-dmd').value.trim(),
+      storyId: $('#bm-story').value.trim(),
+      sei: $('#bm-sei').value.trim(),
+      devName: $('#bm-dev').value.trim(),
+      estimatedHours: parseFloat($('#bm-est').value) || 0,
+      completedHours: parseFloat($('#bm-exec').value) || 0,
+      progressPct: Math.min(100, Math.max(0, parseFloat($('#bm-pct').value) || 0)),
+      dueDate: $('#bm-due').value.trim(),
+      health: $('#bm-health').value,
+      statusText: $('#bm-status-note').value.trim() || 'Manual',
+      billingStatus,
+      evidenceUrl: linkVal,
+      approved,
+      approvedBy: approved ? approvedBy : '',
+      approvedAt: approved ? (existing?.approved && existing?.approvedBy === approvedBy && existing?.approvedAt ? existing.approvedAt : formatNowBr()) : ''
+    };
+
+    stampAudit(record, existing ? 'Linha manual atualizada' : 'Linha manual incluída');
+
+    if (!Array.isArray(state.billingManualRows)) state.billingManualRows = [];
+    if (existing) {
+      const idx = state.billingManualRows.findIndex(r => r.id === editId);
+      state.billingManualRows[idx] = record;
+    } else {
+      state.billingManualRows.unshift(record);
+    }
+
+    saveState();
+    SoundFX.chime();
+    $('#modal-billing-manual').classList.add('hidden');
+    notify(
+      existing ? 'Faturamento Atualizado (Manual)' : 'Nova Linha Manual de Faturamento',
+      `${record.dmd || record.storyId || record.title} — Status: ${record.billingStatus}${record.approved ? ` | OK: ${record.approvedBy}` : ''} | Por: ${record.lastUpdatedBy} em ${record.lastUpdatedAt}`
+    );
+    toast(existing ? 'Linha manual atualizada!' : 'Linha manual incluída no Faturamento!', 'success');
+    renderBilling();
+  }
+
+  function updateAutoBillingRow(cardId, patch, summaryLabel) {
+    if (!canOperateBilling()) {
+      SoundFX.denied();
+      return toast('Apenas o PM ou usuários autorizados pela Gestão podem alterar o faturamento.', 'error');
+    }
+
+    if (!state.billingByCard || typeof state.billingByCard !== 'object') state.billingByCard = {};
+    const prev = getCardBillingMeta(cardId);
+    const next = { ...prev, ...patch };
+
+    if (next.approved && !next.approvedAt) {
+      next.approvedAt = formatNowBr();
+    }
+    if (!next.approved) {
+      next.approvedAt = '';
+    }
+    if (next.approved && next.billingStatus === 'Não Faturado') {
+      next.billingStatus = 'Faturado';
+    }
+
+    stampAudit(next, summaryLabel || 'Atualização de faturamento');
+    state.billingByCard[cardId] = next;
+
+    const card = state.cards.find(c => c.id === cardId);
+    if (next.evidenceUrl && isValidProdespLink(next.evidenceUrl) && card && !getCardDoc(card)?.url) {
+      card.reqDoc = buildDocObject(next.evidenceUrl, `Evidência_${card.storyId}`);
+    }
+
+    saveState();
+    SoundFX.chime();
+    const labelRef = card ? `${card.storyId} (${card.dmd || card.title})` : cardId;
+    notify(
+      `Faturamento — ${labelRef}`,
+      `Status: ${next.billingStatus}${next.approved ? ` | OK: ${next.approvedBy || getUser().name} (${next.approvedAt})` : ''}\nAtualizado por: ${next.lastUpdatedBy} em ${next.lastUpdatedAt}`
+    );
+    renderBilling();
+  }
+
+  function renderBilling() {
+    ensureBillingDom();
+    const container = $('#billing-content');
+    const actionsEl = $('#billing-header-actions');
+    if (!container) return;
+
+    const allRows = buildCombinedBillingRows();
+    if ($('#nav-billing-count')) $('#nav-billing-count').textContent = allRows.length;
+
+    const canOp = canOperateBilling();
+    const canManual = canCreateManualBilling();
+
+    if (actionsEl) {
+      actionsEl.innerHTML = canManual
+        ? `<button type="button" id="btn-add-billing-manual" class="btn-primary">+ Incluir Linha Manual</button>`
+        : `<span class="hint">🔒 Inclusão manual restrita à Gestão (PM) ou delegados</span>`;
+      const addBtn = actionsEl.querySelector('#btn-add-billing-manual');
+      if (addBtn) addBtn.addEventListener('click', () => openManualBillingModal(null));
+    }
+
+    const prevStatusFilter = $('#bill-filter-status')?.value || 'ALL';
+    const prevOriginFilter = $('#bill-filter-origin')?.value || 'ALL';
+    const prevSearch = ($('#bill-search-input')?.value || '').trim().toLowerCase();
+
+    const filtered = allRows.filter(r => {
+      if (prevStatusFilter === 'BILLED' && !r.approved && r.billingStatus !== 'Faturado') return false;
+      if (prevStatusFilter === 'PENDING' && (r.approved || r.billingStatus === 'Faturado')) return false;
+      if (prevStatusFilter === 'NO_LINK' && isValidProdespLink(r.evidenceUrl)) return false;
+      if (prevOriginFilter !== 'ALL' && r.sourceType !== prevOriginFilter) return false;
+      if (prevSearch) {
+        const hay = `${r.title} ${r.dmd} ${r.storyId} ${r.sei} ${r.devName} ${r.approvedBy} ${r.lastUpdatedBy}`.toLowerCase();
+        if (!hay.includes(prevSearch)) return false;
+      }
+      return true;
+    });
+
+    const billedCount = allRows.filter(r => r.approved || r.billingStatus === 'Faturado').length;
+    const billedHours = +allRows
+      .filter(r => r.approved || r.billingStatus === 'Faturado')
+      .reduce((acc, r) => acc + (r.completedHours || r.estimatedHours || 0), 0)
+      .toFixed(1);
+    const pendingBillingCount = allRows.length - billedCount;
+    const manualCount = allRows.filter(r => r.sourceType === 'MANUAL').length;
+
+    let permsPanelHtml = '';
+    if (isPM()) {
+      const nonPmUsers = AUTH_USERS.filter(u => u.role !== 'PM');
+      permsPanelHtml = `
+        <div class="panel-box glass" style="margin-bottom:16px;">
+          <h3 style="margin-bottom:6px;">🛡️ Governança de Permissões do Faturamento (Gestão / PM)</h3>
+          <div class="hint" style="margin-bottom:12px;">
+            O <strong>PM</strong> sempre possui acesso total. Marque abaixo quais usuários têm permissão delegada para <strong>operar/dar OK no faturamento</strong> e/ou <strong>incluir linha manual</strong>.
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
+            ${nonPmUsers.map(u => {
+              const isOp = (state.billingPermissions?.operators || []).includes(u.id);
+              const isMan = (state.billingPermissions?.manualCreators || []).includes(u.id);
+              return `
+                <div style="padding:10px 12px;border-radius:8px;background:var(--bg-surface-soft);border:1px solid var(--border-glass);">
+                  <div style="font-weight:700;font-size:13px;margin-bottom:6px;">${u.name} <span class="hint">(${u.role})</span></div>
+                  <label class="checkbox-inline" style="margin-top:2px;">
+                    <input type="checkbox" class="bill-perm-op" data-uid="${u.id}" ${isOp ? 'checked' : ''} />
+                    <span>Pode operar / dar OK no faturamento</span>
+                  </label>
+                  <label class="checkbox-inline" style="margin-top:4px;">
+                    <input type="checkbox" class="bill-perm-man" data-uid="${u.id}" ${isMan ? 'checked' : ''} />
+                    <span>Pode incluir / editar linha manual</span>
+                  </label>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    container.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:16px;">
+        <div class="kpi-card glass">
+          <span>ITENS NO FATURAMENTO</span>
+          <strong class="neon-cyan">${allRows.length}</strong>
+          <small>${manualCount} linha(s) manual(is) • ${allRows.length - manualCount} do sistema</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>FATURADOS (OK)</span>
+          <strong class="neon-emerald">${billedCount}</strong>
+          <small>${billedHours}h contempladas</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>PENDENTES DE OK</span>
+          <strong class="neon-amber">${pendingBillingCount}</strong>
+          <small>Aguardando conferência ou evidência</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>PADRÃO EVIDÊNCIA</span>
+          <strong class="neon-purple">SP / OneDrive</strong>
+          <small>Sem upload local de arquivos</small>
+        </div>
+      </div>
+
+      ${permsPanelHtml}
+
+      <div class="panel-box glass">
+        <div class="table-header-row" style="margin-bottom:14px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="text" id="bill-search-input" class="input-dark" value="${prevSearch}" placeholder="Buscar por DMD, Story, SEI, Título, DEV ou Aprovador..." style="min-width:260px;" />
+            <select id="bill-filter-status" class="input-dark">
+              <option value="ALL" ${prevStatusFilter === 'ALL' ? 'selected' : ''}>Todos os Status</option>
+              <option value="BILLED" ${prevStatusFilter === 'BILLED' ? 'selected' : ''}>Faturados (OK)</option>
+              <option value="PENDING" ${prevStatusFilter === 'PENDING' ? 'selected' : ''}>Não Faturados / Pendentes</option>
+              <option value="NO_LINK" ${prevStatusFilter === 'NO_LINK' ? 'selected' : ''}>Sem Link SP / OneDrive</option>
+            </select>
+            <select id="bill-filter-origin" class="input-dark">
+              <option value="ALL" ${prevOriginFilter === 'ALL' ? 'selected' : ''}>Sistema + Manual</option>
+              <option value="AUTO" ${prevOriginFilter === 'AUTO' ? 'selected' : ''}>Apenas Sistema</option>
+              <option value="MANUAL" ${prevOriginFilter === 'MANUAL' ? 'selected' : ''}>Apenas Linhas Manuais</option>
+            </select>
+          </div>
+          <div class="hint">Exibindo <strong>${filtered.length}</strong> de <strong>${allRows.length}</strong> itens</div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Demanda (Título)</th>
+                <th>ID Demanda</th>
+                <th>Story</th>
+                <th>Processo SEI</th>
+                <th>DEV</th>
+                <th>Est. / Conc.</th>
+                <th>% Conc.</th>
+                <th>Status / Impedimento</th>
+                <th>Prazo</th>
+                <th>Saúde</th>
+                <th>Evidência (SharePoint / OneDrive)</th>
+                <th>Check & Quem deu OK</th>
+                <th>Última Atualização (Usuário + Data/Hora)</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length ? filtered.map(r => {
+                const healthColor = r.health === 'Vermelho' ? 'neon-pink' : r.health === 'Amarelo' ? 'neon-amber' : r.health === 'Cinza' ? 'hint' : 'neon-emerald';
+                const hasLink = isValidProdespLink(r.evidenceUrl);
+                return `
+                  <tr data-row-id="${r.rowId}" data-source="${r.sourceType}">
+                    <td style="min-width:210px;">
+                      <span class="badge ${r.sourceType === 'MANUAL' ? 'badge-ext-block' : 'badge-gmud'}" style="margin-bottom:4px;display:inline-block;">${r.sourceType === 'MANUAL' ? '✍️ Manual' : '⚙️ Sistema'}</span>
+                      <div><strong>${r.title}</strong></div>
+                    </td>
+                    <td><strong>${r.dmd}</strong></td>
+                    <td>${r.storyId}</td>
+                    <td>${r.sei}</td>
+                    <td>${r.devName}</td>
+                    <td>${r.estimatedHours}h / <strong>${r.completedHours}h</strong></td>
+                    <td><strong>${r.progressPct}%</strong></td>
+                    <td style="min-width:150px;">${r.statusText}</td>
+                    <td>${r.dueDate}</td>
+                    <td><strong class="${healthColor}">${r.health}</strong></td>
+                    <td style="min-width:210px;">
+                      <div style="display:flex;flex-direction:column;gap:5px;">
+                        <input type="url" class="input-dark bill-link-inp" value="${r.evidenceUrl || ''}" placeholder="https://...sharepoint.com/..." ${!canOp ? 'disabled' : ''} style="font-size:11px;padding:6px 8px;" />
+                        <div style="display:flex;gap:6px;align-items:center;">
+                          ${hasLink ? `<a href="${r.evidenceUrl}" target="_blank" rel="noopener" class="neon-cyan" style="font-size:11px;">↗ Abrir Link</a>` : '<span class="neon-amber" style="font-size:11px;">⚠️ Sem link</span>'}
+                          ${canOp ? `<button type="button" class="btn-secondary bill-save-link" style="padding:3px 8px;font-size:11px;">Salvar Link</button>` : ''}
+                        </div>
+                      </div>
+                    </td>
+                    <td style="min-width:200px;">
+                      <div style="display:flex;flex-direction:column;gap:6px;">
+                        <label class="checkbox-inline" style="margin-top:0;">
+                          <input type="checkbox" class="bill-ok-cb" ${r.approved ? 'checked' : ''} ${!canOp ? 'disabled' : ''} />
+                          <strong class="${r.approved ? 'neon-emerald' : ''}">${r.approved ? 'OK no Faturamento' : 'Marcar OK'}</strong>
+                        </label>
+                        <input type="text" list="billing-approvers-list" class="input-dark bill-approver-inp" value="${r.approvedBy || ''}" placeholder="Quem deu o OK (ex: Roseli, Júlio César)" ${!canOp ? 'disabled' : ''} style="font-size:11px;padding:6px 8px;" />
+                        ${r.approvedAt ? `<div class="hint">OK em: ${r.approvedAt}</div>` : ''}
+                      </div>
+                    </td>
+                    <td style="min-width:175px;">
+                      ${r.lastUpdatedBy || r.lastUpdatedAt
+                        ? `<div><strong class="neon-cyan">${r.lastUpdatedBy || '—'}</strong></div>
+                           <div class="hint">${r.lastUpdatedAt || '—'}</div>
+                           ${r.lastActionSummary ? `<div class="hint" style="font-size:10px;">${r.lastActionSummary}</div>` : ''}`
+                        : '<span class="hint">Sem alteração registrada</span>'}
+                    </td>
+                    <td>
+                      <div style="display:flex;flex-direction:column;gap:5px;">
+                        ${r.sourceType === 'AUTO'
+                          ? `<button type="button" class="btn-secondary bill-open-dossier" style="padding:5px 8px;font-size:11px;">🔍 Dossiê</button>`
+                          : (canManual ? `
+                              <button type="button" class="btn-secondary bill-edit-manual" style="padding:5px 8px;font-size:11px;">✏️ Editar</button>
+                              <button type="button" class="btn-danger bill-del-manual" style="padding:5px 8px;font-size:11px;">🗑 Excluir</button>
+                            ` : '<span class="hint">Somente leitura</span>')}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="14" class="hint">Nenhum item encontrado para os filtros aplicados.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#bill-search-input')?.addEventListener('input', renderBilling);
+    container.querySelector('#bill-filter-status')?.addEventListener('change', renderBilling);
+    container.querySelector('#bill-filter-origin')?.addEventListener('change', renderBilling);
+
+    container.querySelectorAll('.bill-perm-op').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (!isPM()) return;
+        const uid = cb.dataset.uid;
+        const list = new Set(state.billingPermissions.operators || []);
+        if (cb.checked) list.add(uid); else list.delete(uid);
+        state.billingPermissions.operators = Array.from(list);
+        saveState();
+        SoundFX.chime();
+        toast('Permissão de operação do faturamento atualizada!', 'success');
+      });
+    });
+
+    container.querySelectorAll('.bill-perm-man').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (!isPM()) return;
+        const uid = cb.dataset.uid;
+        const list = new Set(state.billingPermissions.manualCreators || []);
+        if (cb.checked) list.add(uid); else list.delete(uid);
+        state.billingPermissions.manualCreators = Array.from(list);
+        saveState();
+        SoundFX.chime();
+        toast('Permissão de linha manual atualizada!', 'success');
+      });
+    });
+
+    container.querySelectorAll('tbody tr[data-row-id]').forEach(tr => {
+      const rowId = tr.dataset.rowId;
+      const sourceType = tr.dataset.source;
+
+      const saveLinkBtn = tr.querySelector('.bill-save-link');
+      if (saveLinkBtn) {
+        saveLinkBtn.addEventListener('click', () => {
+          const url = (tr.querySelector('.bill-link-inp')?.value || '').trim();
+          if (url && !isValidProdespLink(url)) {
+            SoundFX.denied();
+            return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
+          }
+          if (sourceType === 'AUTO') {
+            updateAutoBillingRow(rowId, { evidenceUrl: url }, url ? 'Link SharePoint/OneDrive atualizado' : 'Link de evidência removido');
+          } else {
+            const m = (state.billingManualRows || []).find(x => x.id === rowId);
+            if (!m) return;
+            m.evidenceUrl = url;
+            stampAudit(m, 'Link SharePoint/OneDrive atualizado');
+            saveState();
+            SoundFX.chime();
+            renderBilling();
+          }
+          toast('Link de evidência salvo!', 'success');
+        });
+      }
+
+      const okCb = tr.querySelector('.bill-ok-cb');
+      const approverInp = tr.querySelector('.bill-approver-inp');
+
+      const syncApprovalState = () => {
+        if (!canOp) return;
+        const isChecked = !!okCb?.checked;
+        const approverName = (approverInp?.value || '').trim() || (isChecked ? getUser().name : '');
+
+        if (sourceType === 'AUTO') {
+          updateAutoBillingRow(
+            rowId,
+            {
+              approved: isChecked,
+              approvedBy: isChecked ? approverName : '',
+              approvedAt: isChecked ? (getCardBillingMeta(rowId).approvedAt || formatNowBr()) : '',
+              billingStatus: isChecked ? 'Faturado' : 'Não Faturado'
+            },
+            isChecked ? `OK faturamento (${approverName})` : 'OK faturamento removido'
+          );
+        } else {
+          const m = (state.billingManualRows || []).find(x => x.id === rowId);
+          if (!m) return;
+          m.approved = isChecked;
+          m.approvedBy = isChecked ? approverName : '';
+          m.approvedAt = isChecked ? (m.approvedAt || formatNowBr()) : '';
+          m.billingStatus = isChecked ? 'Faturado' : 'Não Faturado';
+          stampAudit(m, isChecked ? `OK faturamento (${approverName})` : 'OK faturamento removido');
+          saveState();
+          SoundFX.chime();
+          renderBilling();
+        }
+        toast(isChecked ? `OK registrado (${approverName})!` : 'OK de faturamento removido.', 'success');
+      };
+
+      if (okCb) okCb.addEventListener('change', syncApprovalState);
+      if (approverInp) {
+        approverInp.addEventListener('change', () => {
+          if (okCb?.checked || (approverInp.value || '').trim()) {
+            if (!okCb.checked && (approverInp.value || '').trim()) okCb.checked = true;
+            syncApprovalState();
+          }
+        });
+      }
+
+      tr.querySelector('.bill-open-dossier')?.addEventListener('click', () => openDossierModal(rowId));
+      tr.querySelector('.bill-edit-manual')?.addEventListener('click', () => openManualBillingModal(rowId));
+      tr.querySelector('.bill-del-manual')?.addEventListener('click', () => {
+        if (!canManual) {
+          SoundFX.denied();
+          return toast('Sem permissão para excluir linha manual.', 'error');
+        }
+        const m = (state.billingManualRows || []).find(x => x.id === rowId);
+        if (!m) return;
+        if (!confirm(`Excluir a linha manual "${m.title}"?`)) return;
+        state.billingManualRows = state.billingManualRows.filter(x => x.id !== rowId);
+        saveState();
+        SoundFX.drop();
+        notify('Linha Manual Excluída', `"${m.title}" removida do Faturamento por ${getUser().name} (${getUser().role}) em ${formatNowBr()}.`, 'warn');
+        toast('Linha manual excluída.', 'success');
+        renderBilling();
+      });
+    });
+  }
+
   function setupLoginUI() {
     const sel = $('#login-user-select');
     sel.innerHTML = AUTH_USERS.map(u => `<option value="${u.id}">${u.menuLabel}</option>`).join('');
@@ -644,10 +1371,12 @@
   function switchToTab(tabName) {
     $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
     $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
+    if (tabName === 'faturamento') renderBilling();
   }
 
   function init() {
     applySavedTheme();
+    ensureBillingDom();
     $('#timesheet-date').value = new Date().toISOString().slice(0, 10);
     setupLoginUI();
     bindEvents();
@@ -960,12 +1689,14 @@
   }
 
   function renderAll() {
+    ensureBillingDom();
     renderHeaderAndUser();
     renderBoard();
     renderBacklogTab();
     renderTimesheet();
     renderCapacity();
     renderDashboard();
+    renderBilling();
     renderConfig();
     renderWorkflowBuilder();
     renderNotifications();
