@@ -361,21 +361,19 @@
         await pushFirebaseState();
         return;
       }
-
-      const remoteComparable = {
-        const payload = {
-        activeSprintId: state.activeSprintId,
-        sprints: state.sprints,
-        cards: state.cards,
-        cascadeItems: state.cascadeItems || [],
-        detailedLogs: state.detailedLogs,
-        workflow: state.workflow,
-        users: state.users,
-        billingManualRows: state.billingManualRows,
-        billingByCard: state.billingByCard,
-        billingPermissions: state.billingPermissions,
-        notifications: state.notifications,
-        config: state.config
+       const remoteComparable = {
+        activeSprintId: remote.activeSprintId,
+        sprints: remote.sprints,
+        cards: remote.cards,
+        cascadeItems: remote.cascadeItems || [],
+        detailedLogs: remote.detailedLogs,
+        workflow: remote.workflow,
+        users: remote.users,
+        billingManualRows: remote.billingManualRows,
+        billingByCard: remote.billingByCard,
+        billingPermissions: remote.billingPermissions,
+        notifications: remote.notifications,
+        config: remote.config
       };
       const sig = JSON.stringify(remoteComparable);
       if (sig && sig !== lastRemoteSignature) {
