@@ -328,7 +328,6 @@
         notifications: state.notifications,
         config: state.config
       };
-      };
       const sig = JSON.stringify(payload);
       lastRemoteSignature = sig;
       const res = await fetch(`${base}/portal_operacoes_state.json`, {
