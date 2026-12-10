@@ -661,5 +661,27 @@
 
   <script src="sound.js"></script>
   <script src="app.js"></script>
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('login-form');
+    const overlay = document.getElementById('login-overlay');
+    const shell = document.querySelector('.app-shell');
+
+    if (form && overlay) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+      }, true);
+
+      const observer = new MutationObserver(() => {
+        const shellOculto = !shell || shell.classList.contains('hidden');
+        if (shellOculto && overlay.classList.contains('hidden')) {
+          overlay.classList.remove('hidden');
+        }
+      });
+
+      observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+    }
+  });
+</script>
 </body>
 </html>
