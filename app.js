@@ -28,7 +28,7 @@
   };
 
   const DEFAULT_USERS = [
-    { id: 'u_abner', name: 'Abner Maciel', role: 'PM', email: 'abner.maciel@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.PM] },
+    { id: 'u_abner', name: 'Abner Maciel', role: 'PM', email: 'abner.junior@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.PM] },
     { id: 'u_susana', name: 'Susana Carvalho', role: 'LT', email: 'susana.carvalho@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.LT] },
     { id: 'u_diego', name: 'Diego Melo', role: 'REQ', email: 'diego.melo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.REQ] },
     { id: 'u_alan', name: 'Alan Raposo', role: 'DEV', email: 'alan.raposo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
