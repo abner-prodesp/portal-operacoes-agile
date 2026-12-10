@@ -2742,6 +2742,20 @@
   }
 
   function renderAll() {
+    function applyRoleVisibility() {
+    const user = typeof getCurrentUser === 'function' ? getCurrentUser() : state.currentUser;
+    const allowedModules = Array.isArray(user?.modules) && user.modules.length
+      ? user.modules
+      : ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config', 'cascade'];
+
+    $$('.nav-item[data-tab]').forEach(btn => {
+      const tab = btn.dataset.tab;
+      const canSee = tab === 'cascade' ? true : allowedModules.includes(tab);
+      btn.classList.toggle('hidden', !canSee);
+    });
+  }
+
+  function renderAll() {
     applyRoleVisibility();
     populateSprintSelectors();
     renderHeaderMeta();
