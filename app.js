@@ -2764,8 +2764,7 @@
     });
   }
 
-  function renderAll() {
-    function applyRoleVisibility() {
+ function applyRoleVisibility() {
     $$('.nav-item[data-tab]').forEach(btn => {
       const tab = btn.dataset.tab;
       btn.classList.toggle('hidden', !canAccessModule(tab));
