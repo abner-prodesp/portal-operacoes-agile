@@ -4,7 +4,8 @@
   const STORAGE_KEY = 'portal_operacoes_state_v2';
   const SESSION_USER_KEY = 'portal_operacoes_logged_user_v2';
   const THEME_STORAGE_KEY = 'portal_operacoes_theme_v2';
-  const DEFAULT_FIREBASE_URL = '[https://portal-operacoes-prodesp-default-rtdb.firebaseio.com](https://portal-operacoes-prodesp-default-rtdb.firebaseio.com)';
+  const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-prodesp-default-rtdb.firebaseio.com';
+  const PRODUCTIVE_HOURS_PER_DAY = 6;
 
   const ALL_MODULES = ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config'];
 
@@ -73,7 +74,7 @@
       startDate: '2026-11-30',
       endDate: '2026-12-11',
       workDays: 10,
-      baseHours: 80,
+      baseHours: 60,
       status: 'liberada',
       bh: {}
     }
@@ -99,7 +100,7 @@
       source: 'SPM',
       reqDoc: {
         title: 'Especificação Funcional CNPJ-A v2.docx',
-        url: '[https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/CNPJ-A.docx](https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/CNPJ-A.docx)',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/CNPJ-A.docx',
         uploadedBy: 'Diego Melo',
         uploadedAt: '30/11/2026 09:15'
       },
@@ -132,14 +133,14 @@
       status: 'em_homol',
       homolEvidence: {
         title: 'Evidências Homologação PIX.pdf',
-        url: '[https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Evidencias_PIX.pdf](https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Evidencias_PIX.pdf)',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Evidencias_PIX.pdf',
         uploadedBy: 'Gabriel Sousa',
         uploadedAt: '01/12/2026 16:40'
       },
       source: 'SPM',
       reqDoc: {
         title: 'EF_Integracao_PIX_Portal.docx',
-        url: '[https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/EF_PIX.docx](https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/EF_PIX.docx)',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/EF_PIX.docx',
         uploadedBy: 'Diego Melo',
         uploadedAt: '28/11/2026 14:20'
       },
@@ -172,7 +173,7 @@
       status: 'aguard_gmud',
       homolEvidence: {
         title: 'Aceite Detran-SP Certidão Táxi',
-        url: '[https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Aceite_Certidao.pdf](https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Aceite_Certidao.pdf)',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Aceite_Certidao.pdf',
         uploadedBy: 'Diego Melo',
         uploadedAt: '01/12/2026 11:00'
       },
@@ -459,8 +460,6 @@
     if (u.role === 'PM') return true;
     return (state.billingPermissions?.manualCreators || []).includes(u.id);
   }
-
-  const PRODUCTIVE_HOURS_PER_DAY = 6;
 
   function getTechUsers() {
     return getUsers().filter(u => u.active !== false && ['DEV', 'LT', 'QA', 'REQ'].includes(u.role));
@@ -1077,7 +1076,7 @@
     boardEl.innerHTML = wf.map(col => {
       const colCards = filteredCards.filter(c => c.status === col.id);
       const colSp = colCards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
-      const isWipAlert = col.id === 'em_dev' && colCards.length > (state.config.wipLimit || 2) * Math.max(1, techUsers.length);
+      const isWipAlert = col.id === 'em_dev' && colCards.length > (state.config.wipLimit || 2) * Math.max(1, getDevUsers().length);
 
       return `
         <div class="kanban-col glass" data-status="${col.id}">
@@ -1177,6 +1176,7 @@
       </div>
     `;
   }
+
   function attemptMoveCard(cardId, targetStatus) {
     const card = state.cards.find(c => c.id === cardId);
     if (!card) return;
@@ -1886,7 +1886,7 @@
   function renderCapacity() {
     const sp = getSprint();
     const isLocked = sp.status === 'encerrada';
-    const techUsers = getTechUsers();
+    const devUsers = getDevUsers();
     const canEditBh = (isPM() || hasAnyRole(['LT'])) && !isLocked;
 
     const baseHoursInp = $('#cap-base-hours');
@@ -1898,7 +1898,7 @@
     const tbody = $('#capacity-table tbody');
     if (!tbody) return;
 
-    tbody.innerHTML = techUsers.map(dev => {
+    tbody.innerHTML = devUsers.map(dev => {
       const st = getUserCapacityStats(dev.id, sp.id);
       const saldoColor = st.saldo < 0 ? 'var(--pink)' : (st.saldo === 0 ? 'var(--amber)' : 'var(--emerald)');
       return `
@@ -1906,7 +1906,7 @@
           <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
           <td>${st.baseHours}h</td>
           <td>
-            <input type="number" step="0.5" min="0" max="${Math.max(1, Math.floor(st.baseHours / 8))}"
+            <input type="number" step="0.5" min="0" max="${Math.max(1, Math.floor(st.baseHours / PRODUCTIVE_HOURS_PER_DAY))}"
               class="input-dark bh-input" data-uid="${dev.id}" value="${st.bh}"
               style="width:76px;text-align:center;" ${!canEditBh ? 'disabled' : ''} />
             <span class="hint">dias</span>
@@ -1925,7 +1925,7 @@
       inp.addEventListener('change', () => {
         if (!canEditBh) return;
         const uid = inp.dataset.uid;
-        const maxDays = Math.max(0, Math.floor(getSprintBaseHours(sp) / 8));
+        const maxDays = Math.max(0, Math.floor(getSprintBaseHours(sp) / PRODUCTIVE_HOURS_PER_DAY));
         const val = Math.max(0, Math.min(maxDays, parseFloat(inp.value) || 0));
         inp.value = val;
         sp.bh = sp.bh || {};
@@ -1933,6 +1933,7 @@
         saveState();
         SoundFX.drop();
         renderCapacity();
+        renderDashboard();
         renderBoard();
       });
     });
@@ -1975,13 +1976,13 @@
     const val = parseFloat($('#cap-base-hours')?.value);
     if (!val || val <= 0) {
       SoundFX.denied();
-      return toast('Informe um valor válido de horas base para a Sprint.', 'error');
+      return toast('Informe um valor válido de horas base por recurso para a Sprint.', 'error');
     }
     sp.baseHours = +val.toFixed(1);
-    sp.workDays = Math.max(1, Math.round(sp.baseHours / 8));
+    sp.workDays = Math.max(1, Math.round(sp.baseHours / PRODUCTIVE_HOURS_PER_DAY));
     saveState();
     SoundFX.chime();
-    toast(`Horas base da ${sp.name} atualizadas para ${sp.baseHours}h.`, 'success');
+    toast(`Horas base por recurso da ${sp.name} atualizadas para ${sp.baseHours}h (${sp.workDays} dias × ${PRODUCTIVE_HOURS_PER_DAY}h/dia).`, 'success');
     renderAll();
   }
 
@@ -2017,14 +2018,14 @@
   function renderDashboard() {
     const sp = getSprint();
     const cards = getSprintCards(sp.id).filter(c => c.status !== 'cancelado');
-    const techUsers = getTechUsers();
+    const devUsers = getDevUsers();
 
     const totalSp = cards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
     const totalPlanned = cards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
     const totalExecCards = cards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
-    const totalExecRoutine = techUsers.reduce((a, d) => a + getUserRoutineHours(d.id, sp.id), 0);
+    const totalExecRoutine = devUsers.reduce((a, d) => a + getUserRoutineHours(d.id, sp.id), 0);
     const totalExec = +(totalExecCards + totalExecRoutine).toFixed(1);
-    const capTotal = techUsers.reduce((a, d) => a + getUserCapacityStats(d.id, sp.id).capNet, 0);
+    const capTotal = devUsers.reduce((a, d) => a + getUserCapacityStats(d.id, sp.id).capNet, 0);
     const saldoTotal = +(capTotal - totalExec).toFixed(1);
     const blockedCount = cards.filter(c => c.status === 'bloqueado').length;
     const critCount = cards.filter(c => c.planned > 0 && (c.executed / c.planned) >= 0.75).length;
@@ -2045,7 +2046,7 @@
         <div class="kpi-card glass">
           <span>CAPACIDADE LÍQUIDA</span>
           <strong class="neon-emerald">${capTotal}h</strong>
-          <small>Base ${sp.name} (${getSprintBaseHours(sp)}h/pessoa)</small>
+          <small>Base ${sp.name} (${getSprintBaseHours(sp)}h/dev • ${devUsers.length} devs)</small>
         </div>
         <div class="kpi-card glass">
           <span>SALDO DE HORAS</span>
@@ -2062,7 +2063,7 @@
 
     const devBars = $('#dev-load-bars');
     if (devBars) {
-      devBars.innerHTML = techUsers.map(dev => {
+      devBars.innerHTML = devUsers.map(dev => {
         const st = getUserCapacityStats(dev.id, sp.id);
         const pct = st.capNet > 0 ? Math.min(120, Math.round((st.execTotal / st.capNet) * 100)) : 0;
         const barCls = pct >= 100 ? 'danger' : pct >= 75 ? 'warn' : '';
@@ -2116,7 +2117,7 @@
         }
       });
 
-      techUsers.forEach(dev => {
+      devUsers.forEach(dev => {
         const st = getUserCapacityStats(dev.id, sp.id);
         if (st.saldo < 0) {
           risks.push({ level: 'danger', text: `⏱️ <strong>${dev.name}</strong> com saldo negativo de <strong>${st.saldo}h</strong> na ${sp.name}.` });
@@ -2344,7 +2345,7 @@
           <td style="min-width:110px;">${r.dueDate || '—'}</td>
           <td style="min-width:95px;"><strong style="color:${healthColor}">${r.health}</strong></td>
           <td style="min-width:220px;">
-            <input type="url" class="input-dark bm-ev-url" value="${r.evidenceUrl || ''}" placeholder="[https://...sharepoint.com/](https://...sharepoint.com/)..." style="width:100%;font-size:11px;margin-bottom:4px;" ${!canOp ? 'disabled' : ''} />
+            <input type="url" class="input-dark bm-ev-url" value="${r.evidenceUrl || ''}" placeholder="https://...sharepoint.com/..." style="width:100%;font-size:11px;margin-bottom:4px;" ${!canOp ? 'disabled' : ''} />
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
               ${hasLink
                 ? `<a href="${r.evidenceUrl}" target="_blank" rel="noopener noreferrer" class="hint" style="color:var(--cyan);text-decoration:underline;">🔗 Abrir Link</a>`
@@ -2576,7 +2577,7 @@
     const name = ($('#new-sprint-name')?.value || '').trim();
     const startDate = $('#new-sprint-start')?.value || '';
     const endDate = $('#new-sprint-end')?.value || '';
-    const baseHours = Math.max(1, parseFloat($('#new-sprint-hours')?.value) || 80);
+    const baseHours = Math.max(1, parseFloat($('#new-sprint-hours')?.value) || (10 * PRODUCTIVE_HOURS_PER_DAY));
 
     if (!name || !startDate || !endDate) {
       SoundFX.denied();
@@ -2588,7 +2589,7 @@
       name,
       startDate,
       endDate,
-      workDays: Math.max(1, Math.round(baseHours / 8)),
+      workDays: Math.max(1, Math.round(baseHours / PRODUCTIVE_HOURS_PER_DAY)),
       baseHours,
       status: 'liberada',
       bh: {}
@@ -2678,12 +2679,12 @@
 
   function openWhatIfModal() {
     const sp = getSprint();
-    const techUsers = getTechUsers();
+    const devUsers = getDevUsers();
     const selDev = $('#whatif-dev');
     if (selDev) {
-      selDev.innerHTML = techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      selDev.innerHTML = devUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
     }
-    if ($('#whatif-extra-hours')) $('#whatif-extra-hours').value = 8;
+    if ($('#whatif-extra-hours')) $('#whatif-extra-hours').value = 6;
     if ($('#whatif-bh-days')) $('#whatif-bh-days').value = 0;
     updateWhatIfSimulation();
     $('#modal-whatif').classList.remove('hidden');
@@ -2698,7 +2699,7 @@
 
     const dev = getUser(uid);
     const st = getUserCapacityStats(uid, sp.id);
-    const simCapNet = Math.max(0, +(st.capNet - (extraBhDays * 8)).toFixed(1));
+    const simCapNet = Math.max(0, +(st.capNet - (extraBhDays * PRODUCTIVE_HOURS_PER_DAY)).toFixed(1));
     const simSaldo = +(simCapNet - st.execCards - st.execRoutine - st.pendCards - extraHours).toFixed(1);
 
     const out = $('#whatif-impact-box');
@@ -2749,7 +2750,7 @@
     }
   }
 
- function renderLoginScreen() {
+  function renderLoginScreen() {
     const overlay = $('#login-overlay');
     if (!overlay) return;
     if ($('#login-email')) $('#login-email').value = '';
@@ -2834,7 +2835,7 @@
 
     $('#btn-new-sprint')?.addEventListener('click', () => {
       if ($('#new-sprint-name')) $('#new-sprint-name').value = `Sprint ${state.sprints.length + 14}`;
-      if ($('#new-sprint-hours')) $('#new-sprint-hours').value = 80;
+      if ($('#new-sprint-hours')) $('#new-sprint-hours').value = 10 * PRODUCTIVE_HOURS_PER_DAY;
       $('#modal-new-sprint')?.classList.remove('hidden');
     });
     $('#form-new-sprint')?.addEventListener('submit', handleCreateSprint);
