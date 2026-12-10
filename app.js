@@ -460,8 +460,14 @@
     return (state.billingPermissions?.manualCreators || []).includes(u.id);
   }
 
+  const PRODUCTIVE_HOURS_PER_DAY = 6;
+
   function getTechUsers() {
     return getUsers().filter(u => u.active !== false && ['DEV', 'LT', 'QA', 'REQ'].includes(u.role));
+  }
+
+  function getDevUsers() {
+    return getUsers().filter(u => u.active !== false && u.role === 'DEV');
   }
 
   function getWorkflow() {
@@ -477,9 +483,16 @@
   }
 
   function getSprintBaseHours(sp = getSprint()) {
-    if (!sp) return 80;
-    if (typeof sp.baseHours === 'number' && sp.baseHours > 0) return sp.baseHours;
-    return (sp.workDays || 10) * 8;
+    if (!sp) return 10 * PRODUCTIVE_HOURS_PER_DAY;
+    const days = sp.workDays || 10;
+    const defaultPerDev = days * PRODUCTIVE_HOURS_PER_DAY;
+    if (typeof sp.baseHours === 'number' && sp.baseHours > 0) {
+      if (sp.baseHours > days * 8) {
+        return defaultPerDev;
+      }
+      return sp.baseHours;
+    }
+    return defaultPerDev;
   }
 
   function getSprintCards(sprintId = state.activeSprintId) {
@@ -505,7 +518,7 @@
     const sp = getSprint(sprintId);
     const baseHours = getSprintBaseHours(sp);
     const bh = parseFloat(sp?.bh?.[userId]) || 0;
-    const capNet = Math.max(0, +(baseHours - bh * 8).toFixed(1));
+    const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
     const userCards = getSprintCards(sprintId).filter(c => c.assigneeId === userId && c.status !== 'cancelado');
     const plannedCards = +userCards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0).toFixed(1);
     const execCards = +userCards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0).toFixed(1);
