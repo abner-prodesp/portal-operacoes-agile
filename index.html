@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal de Operações • Agile Command Center (Prodesp / Detran-SP)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0f1c'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='bold' font-size='28' fill='%2300f3ff'%3EPO%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas"></canvas>
+  <div id="toast-container"></div>
+
+ <!-- TELA DE LOGIN -->
+  <div id="login-overlay" class="modal-backdrop">
+    <div class="modal-card glass" style="max-width:420px;width:92%;">
+      <div class="modal-header" style="border-bottom:none;padding-bottom:4px;">
+        <div>
+          <span class="badge badge-gmud">PRODESP • DETRAN-SP</span>
+          <h2 style="margin-top:8px;font-size:20px;">Portal de Operações SPM</h2>
+          <p class="hint" style="margin-top:4px;">Agile Command Center &amp; Gestão de Sprints</p>
+        </div>
+      </div>
+
+      <form id="login-form" style="margin-top:12px;">
+        <div class="form-group">
+          <label for="login-email">E-mail Corporativo *</label>
+          <input
+            type="email"
+            id="login-email"
+            class="input-dark"
+            placeholder="nome.sobrenome@prodesp.sp.gov.br"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Senha *</label>
+          <input
+            type="password"
+            id="login-password"
+            class="input-dark"
+            placeholder="Digite sua senha"
+            autocomplete="current-password"
+            required
+          />
+          <p class="hint" style="margin-top:6px;font-size:12px;opacity:0.85;">
+            Primeiro acesso? Utilize a senha inicial <strong>prodesp123</strong> e altere-a após entrar.
+          </p>
+        </div>
+
+        <div id="login-error" class="alert-error hidden"></div>
+
+        <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+          <button type="submit" id="btn-login" class="btn-primary" style="width:100%;justify-content:center;">
+            🔐 Entrar no Portal
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <!-- TELA DE LOGIN -->
+  <div id="login-overlay" class="modal-backdrop">
+    ...
+  </div>
+
+  <!-- MODAL DEMANDA / ETAPA EM CASCATA -->
+  <div id="modal-cascade" class="modal-backdrop hidden">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h3 id="cascade-modal-title">Nova Demanda / Etapa em Cascata</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-cascade">✕</button>
+      </div>
+      <form id="form-cascade" class="modal-form">
+        <div class="form-grid-2">
+          <label>Código
+            <input type="text" id="cas-code" class="input-dark" required />
+          </label>
+          <label>Demanda (DMD / RITM)
+            <input type="text" id="cas-dmd" class="input-dark" placeholder="Ex.: DMD-1042" />
+          </label>
+        </div>
+
+        <label>Título da Etapa / Demanda
+          <input type="text" id="cas-title" class="input-dark" required placeholder="Ex.: Especificação e integração API" />
+        </label>
+
+        <div class="form-grid-2">
+          <label>Fase da Cascata
+            <select id="cas-phase" class="input-dark"></select>
+          </label>
+          <label>Dependência (Etapa Anterior)
+            <select id="cas-depends-on" class="input-dark"></select>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label>Sprint Vinculada
+            <select id="cas-sprint" class="input-dark"></select>
+          </label>
+          <label>Responsável (DEV)
+            <select id="cas-assignee" class="input-dark"></select>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label>Data de Início
+            <input type="date" id="cas-start" class="input-dark" />
+          </label>
+          <label>Data de Término
+            <input type="date" id="cas-end" class="input-dark" />
+          </label>
+        </div>
+
+        <div class="form-grid-3">
+          <label>Horas Planejadas
+            <input type="number" step="0.5" min="0" id="cas-planned" class="input-dark" value="12" />
+          </label>
+          <label>Horas Executadas
+            <input type="number" step="0.5" min="0" id="cas-executed" class="input-dark" value="0" />
+          </label>
+          <label>Status
+            <select id="cas-status" class="input-dark"></select>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label>Nº SEI
+            <input type="text" id="cas-sei" class="input-dark" placeholder="Opcional" />
+          </label>
+          <label>GMUD / CRQ
+            <input type="text" id="cas-gmud" class="input-dark" placeholder="Ex.: CRQ000000..." />
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label>Título do Documento (SharePoint / OneDrive)
+            <input type="text" id="cas-doc-title" class="input-dark" placeholder="Ex.: Documento de Requisitos" />
+          </label>
+          <label>URL do Documento (https://...)
+            <input type="url" id="cas-doc-url" class="input-dark" placeholder="https://..." />
+          </label>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+          <input type="checkbox" id="cas-show-board" checked />
+          Exibir como card verde-claro (CASCATA) no Board da Sprint vinculada
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-cas-delete" class="btn-danger hidden">Excluir</button>
+          <div style="margin-left:auto;display:flex;gap:8px;">
+            <button type="button" class="btn-secondary" data-close-modal="modal-cascade">Cancelar</button>
+            <button type="submit" class="btn-primary">Salvar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+  <!-- APLICAÇÃO PRINCIPAL -->
+  <div class="app-shell hidden">
+    <!-- BARRA LATERAL -->
+    <aside class="sidebar glass">
+      <div class="brand-box">
+        <div class="brand-logo">PO</div>
+        <div>
+          <strong>Portal Operações</strong>
+          <small class="hint">Prodesp • Detran-SP</small>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button type="button" class="nav-item active" data-tab="board">
+          <span>📋 Board &amp; Sprint</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="backlog">
+          <span>🗂️ Backlog &amp; Planning</span>
+          <span id="pill-backlog-count" class="nav-pill">0</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="timesheet">
+          <span>⏱️ Apontamento de Horas</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="capacity">
+          <span>⚖️ Gestão de Capacity</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="dashboard">
+          <span>📊 Dashboard Executivo</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="billing">
+          <span>💰 Faturamento &amp; Medição</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="config">
+          <span>🔔 Avisos &amp; Configurações</span>
+          <span id="badge-notif-count" class="nav-pill hidden">0</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="cascade">
+          <span>🌊 Cascata &amp; Gantt</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-status">
+          <span id="sync-dot" class="sync-dot offline"></span>
+          <span id="sync-status-text" class="hint">LocalStorage</span>
+        </div>
+        <button type="button" id="btn-logout" class="btn-danger" style="width:100%;margin-top:10px;">
+          Sair
+        </button>
+      </div>
+    </aside>
+
+    <!-- ÁREA DE CONTEÚDO -->
+    <main class="main-content">
+      <!-- TOPBAR -->
+      <header class="topbar glass">
+        <div class="topbar-left">
+          <div class="sprint-controls">
+            <select id="sprint-select" class="select-dark"></select>
+            <span id="sprint-status-badge" class="badge badge-gmud">🟢 Liberada</span>
+            <span id="sprint-dates-label" class="hint"></span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <select id="current-role-select" class="select-dark hidden" title="Simular visão de perfil"></select>
+          <span id="user-role-pill" class="badge badge-gmud">Usuário</span>
+          <button type="button" id="btn-whatif" class="btn-secondary" title="Simulador What-If de Capacidade">🧪 What-If</button>
+          <button type="button" id="btn-new-sprint" class="btn-secondary">+ Sprint</button>
+          <button type="button" id="btn-close-sprint" class="btn-danger">🔒 Encerrar Sprint</button>
+          <button type="button" id="btn-sound-toggle" class="btn-secondary">🔊 Som</button>
+          <button type="button" id="btn-theme-toggle" class="btn-secondary">☀️ Light</button>
+        </div>
+      </header>
+
+      <!-- ABA 1: BOARD & SPRINT -->
+      <section id="tab-board" class="tab-panel active">
+        <div class="toolbar glass">
+          <div class="toolbar-filters">
+            <select id="filter-dev" class="select-dark">
+              <option value="ALL">Todos os Devs</option>
+            </select>
+            <select id="filter-tag" class="select-dark">
+              <option value="ALL">Todas as Tags / Riscos</option>
+              <option value="BLOCKED">🔒 Apenas Bloqueadas</option>
+              <option value="NO_SEI">📄 Sem Processo SEI</option>
+              <option value="RISK_75">🔥 Consumo ≥ 75% Horas</option>
+            </select>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btn-new-card" class="btn-primary">+ Nova Demanda na Sprint</button>
+          </div>
+        </div>
+
+        <div id="kanban-board" class="kanban-board"></div>
+      </section>
+
+      <!-- ABA 2: BACKLOG & PLANNING -->
+      <section id="tab-backlog" class="tab-panel">
+        <div class="panel-box glass" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2>🗂️ Backlog do Produto &amp; Refinamento</h2>
+            <p class="hint">Demandas aguardando priorização e envio para a Sprint ativa (conversão padrão: 1 SP = 2h).</p>
+          </div>
+          <button type="button" class="btn-primary" onclick="window.__openNewBacklogCard && window.__openNewBacklogCard()">
+            + Nova Demanda no Backlog
+          </button>
+        </div>
+        <div id="backlog-list"></div>
+      </section>
+
+      <!-- ABA 3: APONTAMENTO DE HORAS -->
+      <section id="tab-timesheet" class="tab-panel">
+        <div id="ts-locked-banner" class="alert-error hidden" style="margin-bottom:12px;">
+          🔒 Esta Sprint está encerrada. Novos apontamentos e exclusões estão bloqueados.
+        </div>
+
+        <div id="timesheet-summary" class="ts-summary-grid"></div>
+
+        <div class="panel-box glass" style="margin-bottom:14px;">
+          <h3 style="margin-bottom:10px;">⏱️ Registrar Apontamento Diário</h3>
+          <form id="form-timesheet">
+            <div class="grid-3">
+              <div class="form-group">
+                <label for="ts-user-select">Colaborador</label>
+                <select id="ts-user-select" class="select-dark"></select>
+              </div>
+              <div class="form-group">
+                <label for="ts-type">Tipo de Apontamento *</label>
+                <select id="ts-type" class="select-dark">
+                  <option value="DEMANDA">Demanda / Story da Sprint</option>
+                  <option value="ROTINA">Atividade de Rotina / Cerimônia</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="ts-date">Data *</label>
+                <input type="date" id="ts-date" class="input-dark" required />
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="form-group" id="ts-card-group">
+                <label for="ts-card-select">Demanda / Story *</label>
+                <select id="ts-card-select" class="select-dark"></select>
+              </div>
+              <div class="form-group hidden" id="ts-routine-group">
+                <label for="ts-routine-cat">Categoria de Rotina *</label>
+                <select id="ts-routine-cat" class="select-dark"></select>
+              </div>
+              <div class="form-group">
+                <label for="ts-hours">Horas Executadas *</label>
+                <input type="number" id="ts-hours" class="input-dark" step="0.5" min="0.5" max="24" placeholder="Ex: 4" required />
+              </div>
+              <div class="form-group">
+                <label for="ts-detail">Observação / Atividade Realizada</label>
+                <input type="text" id="ts-detail" class="input-dark" placeholder="Descreva brevemente o que foi feito..." />
+              </div>
+            </div>
+
+            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+              <button type="button" id="btn-export-ts-csv" class="btn-secondary">📥 Exportar CSV</button>
+              <button type="submit" class="btn-primary">Salvar Apontamento</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel-box glass">
+          <h3 style="margin-bottom:10px;">📑 Lançamentos na Sprint</h3>
+          <div id="ts-logs-list"></div>
+        </div>
+      </section>
+
+      <!-- ABA 4: GESTÃO DE CAPACITY -->
+      <section id="tab-capacity" class="tab-panel">
+        <div class="panel-box glass" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+            <div>
+              <h2>⚖️ Capacidade da Equipe &amp; Banco de Horas</h2>
+              <p class="hint">Controle de horas base da Sprint, abonos/folgas (BH) e saldo líquido por integrante.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <label for="cap-base-hours" class="hint">Horas Base Sprint:</label>
+              <input type="number" id="cap-base-hours" class="input-dark" style="width:84px;text-align:center;" min="8" step="8" value="80" />
+              <button type="button" id="btn-save-base-hours" class="btn-secondary">Aplicar</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table id="capacity-table" class="data-table">
+              <thead>
+                <tr>
+                  <th>Colaborador</th>
+                  <th>Base</th>
+                  <th>BH / Folgas</th>
+                  <th>Cap. Líquida</th>
+                  <th>Planejado</th>
+                  <th>Exec. Demandas</th>
+                  <th>Exec. Rotina</th>
+                  <th>Pendente</th>
+                  <th>Saldo</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-box glass">
+          <h3 style="margin-bottom:10px;">🕒 Histórico Consolidado de Apontamentos da Sprint</h3>
+          <div class="table-responsive">
+            <table id="capacity-logs-table" class="data-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Colaborador</th>
+                  <th>Tipo</th>
+                  <th>ID</th>
+                  <th>Demanda / Rotina</th>
+                  <th>Horas</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 5: DASHBOARD EXECUTIVO -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div id="kpi-grid" class="kpi-grid"></div>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <div class="panel-box glass">
+            <h3 style="margin-bottom:12px;">👨‍💻 Carga &amp; Consumo por Colaborador</h3>
+            <div id="dev-load-bars" class="bars-stack"></div>
+          </div>
+          <div class="panel-box glass">
+            <h3 style="margin-bottom:12px;">📌 Distribuição por Etapa do Workflow</h3>
+            <div id="stage-distribution-bars" class="bars-stack"></div>
+          </div>
+        </div>
+
+        <div class="panel-box glass" style="margin-top:14px;">
+          <h3 style="margin-bottom:10px;">🚨 Radar de Riscos, Bloqueios &amp; Governança SEI</h3>
+          <div id="risk-radar-list" class="radar-stack"></div>
+        </div>
+      </section>
+
+      <!-- ABA 6: FATURAMENTO & MEDIÇÃO -->
+      <section id="tab-billing" class="tab-panel">
+        <div id="billing-permissions-box" class="panel-box glass hidden" style="margin-bottom:14px;"></div>
+
+        <div class="panel-box glass">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+            <div>
+              <h2>💰 Faturamento, Evidências &amp; Aceite (OK)</h2>
+              <p class="hint">Consolidação de entregas do Board SPM e linhas da planilha para fechamento mensal.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="btn-billing-add-manual" class="btn-secondary">+ Incluir Linha Manual</button>
+              <button type="button" id="btn-export-billing-csv" class="btn-primary">📥 Exportar CSV Faturamento</button>
+            </div>
+          </div>
+
+          <div class="toolbar-filters" style="margin-bottom:12px;flex-wrap:wrap;">
+            <input type="text" id="billing-search" class="input-dark" placeholder="Buscar por DMD, título, SEI, dev ou aprovador..." style="min-width:250px;" />
+            <select id="billing-source-filter" class="select-dark">
+              <option value="ALL">Todas as Origens</option>
+              <option value="BOARD">Board SPM</option>
+              <option value="MANUAL">Planilha / Manual</option>
+            </select>
+            <select id="billing-status-filter" class="select-dark">
+              <option value="ALL">Todos os Status Faturamento</option>
+              <option value="Pronto p/ Faturar">Pronto p/ Faturar (OK)</option>
+              <option value="Não Faturado">Não Faturado</option>
+            </select>
+            <span id="billing-count-label" class="hint"></span>
+          </div>
+
+          <div class="table-responsive">
+            <table id="billing-table" class="data-table">
+              <thead>
+                <tr>
+                  <th>Origem / Título</th>
+                  <th>Demanda / Story</th>
+                  <th>Processo SEI</th>
+                  <th>Dev</th>
+                  <th>Horas Est.</th>
+                  <th>Horas Exec.</th>
+                  <th>% Concl.</th>
+                  <th>Status / Etapa</th>
+                  <th>Prazo</th>
+                  <th>Saúde</th>
+                  <th>Link Evidência (SharePoint/OneDrive)</th>
+                  <th>Aceite / OK</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 7: AVISOS & CONFIGURAÇÕES -->
+      <section id="tab-config" class="tab-panel">
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="panel-box glass">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h3>🔔 Central de Avisos &amp; Alertas</h3>
+              <button type="button" id="btn-clear-notifs" class="btn-secondary" style="padding:4px 10px;font-size:11px;">Limpar</button>
+            </div>
+            <div id="notifications-list" class="notif-stack"></div>
+          </div>
+
+          <div class="panel-box glass">
+            <h3 style="margin-bottom:10px;">⚙️ Parâmetros Gerais &amp; Integrações</h3>
+            <form id="form-config">
+              <div class="form-group">
+                <label for="cfg-firebase-url">URL Firebase Realtime Database</label>
+                <input type="url" id="cfg-firebase-url" class="input-dark" placeholder="https://seu-projeto.firebaseio.com" />
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label for="cfg-wip-limit">Limite WIP por Dev (Em Dev)</label>
+                  <input type="number" id="cfg-wip-limit" class="input-dark" min="1" max="10" value="2" />
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="cfg-pm-bypass" checked />
+                    <span>PM pode mover fora da sequência</span>
+                  </label>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="cfg-teams-url">Webhook Microsoft Teams (Opcional)</label>
+                <input type="url" id="cfg-teams-url" class="input-dark" placeholder="https://prod-xx.westus.logic.azure.com/..." />
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="cfg-teams-enabled" />
+                  <span>Ativar notificações Teams</span>
+                </label>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+                <button type="submit" class="btn-primary">Salvar Configurações</button>
+                <button type="button" id="btn-reset-demo-data" class="btn-danger">🧹 Zerar Dados Demo</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div id="user-management-box" class="panel-box glass" style="margin-bottom:14px;"></div>
+
+        <div class="panel-box glass">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div>
+              <h3>🔀 Matriz de Permissões do Workflow Kanban</h3>
+              <p class="hint">Defina quais perfis podem mover demandas para cada coluna do quadro.</p>
+            </div>
+            <button type="button" id="btn-reset-workflow" class="btn-secondary">Restaurar Padrão</button>
+          </div>
+          <div id="workflow-builder-list" class="wf-stack"></div>
+        </div>
+      </section>
+      <section id="tab-cascade" class="tab-panel">
+  <div class="panel-header">
+    <div>
+      <h2>Demandas em Cascata &amp; Gantt</h2>
+      <p class="hint">Fases sequenciais, dependências, vínculo com capacidade (6h/dia por dev), espelho verde-claro no Board e exportação.</p>
+    </div>
+    <div class="panel-actions">
+      <button type="button" id="btn-export-cascade-csv" class="btn-secondary">📄 Exportar CSV</button>
+      <button type="button" id="btn-export-cascade-gantt" class="btn-secondary">📊 Exportar Gantt (.svg)</button>
+      <button type="button" id="btn-new-cascade" class="btn-primary">+ Nova Demanda / Etapa</button>
+    </div>
+  </div>
+
+  <div class="filters-bar glass">
+    <select id="cascade-filter-sprint" aria-label="Filtrar por Sprint">
+      <option value="ALL">Todas as Sprints</option>
+    </select>
+    <select id="cascade-filter-dev" aria-label="Filtrar por Dev">
+      <option value="ALL">Todos os Devs</option>
+    </select>
+    <select id="cascade-filter-phase" aria-label="Filtrar por Fase">
+      <option value="ALL">Todas as Fases</option>
+      <option value="levantamento">Levantamento</option>
+      <option value="desenho">Desenho Técnico</option>
+      <option value="construcao">Construção / Dev</option>
+      <option value="homologacao">Homologação / QA</option>
+      <option value="implantacao">GMUD / Implantação</option>
+    </select>
+  </div>
+
+  <div id="cascade-kpis" class="kpi-grid"></div>
+
+  <div class="glass" style="padding:16px;margin-top:16px;">
+    <h3 style="margin-top:0;">Gráfico de Gantt</h3>
+    <div id="cascade-gantt-chart"></div>
+  </div>
+
+  <div class="glass table-wrap" style="margin-top:16px;">
+    <table id="cascade-table" class="data-table">
+      <thead>
+        <tr>
+          <th>Código / DMD</th>
+          <th>Título / SEI</th>
+          <th>Fase</th>
+          <th>Sprint</th>
+          <th>Responsável</th>
+          <th>Período</th>
+          <th>Horas</th>
+          <th>Board</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+    </main>
+  </div>
+
+  <!-- MODAL: CRIAR / EDITAR CARD -->
+  <div id="modal-card" class="modal-backdrop hidden">
+    <div class="modal-card glass" style="max-width:680px;width:94%;">
+      <div class="modal-header">
+        <h3 id="card-modal-title">Demanda / Card</h3>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-card">✕</button>
+      </div>
+      <form id="form-card">
+        <input type="hidden" id="card-edit-id" />
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="card-dmd">ID Demanda / Story *</label>
+            <input type="text" id="card-dmd" class="input-dark" placeholder="Ex: DMND0003500 • STRY0040300" required />
+          </div>
+          <div class="form-group">
+            <label for="card-sei">Processo SEI</label>
+            <input type="text" id="card-sei" class="input-dark" placeholder="Ex: SEI-140.00012450/2026-11" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="card-title">Título da Demanda *</label>
+          <input type="text" id="card-title" class="input-dark" placeholder="Descreva o escopo da entrega..." required />
+        </div>
+
+        <div class="grid-3">
+          <div class="form-group">
+            <label for="card-status">Etapa / Status</label>
+            <select id="card-status" class="select-dark"></select>
+          </div>
+          <div class="form-group">
+            <label for="card-assignee">Responsável Técnico</label>
+            <select id="card-assignee" class="select-dark"></select>
+          </div>
+          <div class="form-group">
+            <label for="card-gmud">GMUD / CRQ</label>
+            <input type="text" id="card-gmud" class="input-dark" placeholder="Ex: CHG0098500" />
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="form-group">
+            <label for="card-sp">Story Points (SP)</label>
+            <input type="number" id="card-sp" class="input-dark" min="0" step="1" value="5" />
+          </div>
+          <div class="form-group">
+            <label for="card-planned">Horas Planejadas</label>
+            <input type="number" id="card-planned" class="input-dark" min="0" step="0.5" value="10" />
+          </div>
+          <div class="form-group">
+            <label for="card-executed">Horas Executadas</label>
+            <input type="number" id="card-executed" class="input-dark" min="0" step="0.5" value="0" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="card-doc-title">Título do Documento (SharePoint/OneDrive)</label>
+            <input type="text" id="card-doc-title" class="input-dark" placeholder="Ex: Especificação Funcional v1.docx" />
+          </div>
+          <div class="form-group">
+            <label for="card-doc-url">URL SharePoint / OneDrive</label>
+            <input type="url" id="card-doc-url" class="input-dark" placeholder="https://prodespsp.sharepoint.com/..." />
+          </div>
+        </div>
+        <div id="card-doc-preview" style="margin-bottom:12px;"></div>
+
+        <div class="form-group">
+          <label>Histórico de Movimentações</label>
+          <div id="card-history-list" class="notif-stack" style="max-height:130px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="modal-footer" style="justify-content:space-between;">
+          <button type="button" id="btn-delete-card" class="btn-danger hidden">Excluir Card</button>
+          <div style="display:flex;gap:8px;margin-left:auto;">
+            <button type="button" class="btn-secondary" data-close-modal="modal-card">Cancelar</button>
+            <button type="submit" id="btn-save-card" class="btn-primary">Salvar Demanda</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GATE DE TRANSIÇÃO -->
+  <div id="modal-gate" class="modal-backdrop hidden">
+    <div class="modal-card glass" style="max-width:520px;width:92%;">
+      <div class="modal-header">
+        <h3 id="gate-modal-title">Regra de Etapa</h3>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-gate">✕</button>
+      </div>
+      <form id="form-gate">
+        <p id="gate-card-summary" class="hint" style="margin-bottom:12px;"></p>
+
+        <div id="gate-assign-fields" class="gate-step hidden">
+          <div class="form-group">
+            <label for="gate-assignee">Desenvolvedor Responsável *</label>
+            <select id="gate-assignee" class="select-dark"></select>
+          </div>
+          <div class="form-group">
+            <label for="gate-doc-title">Título da Especificação</label>
+            <input type="text" id="gate-doc-title" class="input-dark" placeholder="Ex: Especificação Técnica" />
+          </div>
+          <div class="form-group">
+            <label for="gate-doc-url">Link SharePoint / OneDrive da Especificação *</label>
+            <input type="url" id="gate-doc-url" class="input-dark" placeholder="https://prodespsp.sharepoint.com/..." />
+          </div>
+        </div>
+
+        <div id="gate-homol-fields" class="gate-step hidden">
+          <div class="form-group">
+            <label for="gate-homol-title">Título da Evidência de Homologação</label>
+            <input type="text" id="gate-homol-title" class="input-dark" placeholder="Ex: Evidências de Testes QA" />
+          </div>
+          <div class="form-group">
+            <label for="gate-homol-url">Link SharePoint / OneDrive das Evidências *</label>
+            <input type="url" id="gate-homol-url" class="input-dark" placeholder="https://prodespsp.sharepoint.com/..." />
+          </div>
+        </div>
+
+        <div id="gate-gmud-fields" class="gate-step hidden">
+          <div class="form-group">
+            <label for="gate-gmud-input">Número da GMUD / CRQ Aprovada *</label>
+            <input type="text" id="gate-gmud-input" class="input-dark" placeholder="Ex: CHG0098510" />
+          </div>
+        </div>
+
+        <div id="gate-block-fields" class="gate-step hidden">
+          <div class="form-group">
+            <label for="gate-block-type">Tipo de Impedimento *</label>
+            <select id="gate-block-type" class="select-dark">
+              <option value="Dependência Externa / Detran-SP">Dependência Externa / Detran-SP</option>
+              <option value="Ambiente / Infraestrutura / VPN">Ambiente / Infraestrutura / VPN</option>
+              <option value="Dúvida de Regra de Negócio">Dúvida de Regra de Negócio</option>
+              <option value="Aguardando Aprovação / SEI">Aguardando Aprovação / SEI</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="gate-block-reason">Descrição do Bloqueio *</label>
+            <textarea id="gate-block-reason" class="input-dark" rows="3" placeholder="Detalhe o motivo do impedimento..."></textarea>
+          </div>
+        </div>
+
+        <div id="gate-cancel-fields" class="gate-step hidden">
+          <div class="form-group">
+            <label for="gate-cancel-reason">Justificativa do Cancelamento *</label>
+            <textarea id="gate-cancel-reason" class="input-dark" rows="3" placeholder="Informe o motivo formal do cancelamento..."></textarea>
+          </div>
+        </div>
+
+        <div id="gate-error" class="alert-error hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="modal-gate">Cancelar</button>
+          <button type="submit" class="btn-primary">Confirmar Movimentação</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA SPRINT -->
+  <div id="modal-new-sprint" class="modal-backdrop hidden">
+    <div class="modal-card glass" style="max-width:460px;width:92%;">
+      <div class="modal-header">
+        <h3>⚡ Criar Nova Sprint</h3>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-new-sprint">✕</button>
+      </div>
+      <form id="form-new-sprint">
+        <div class="form-group">
+          <label for="new-sprint-name">Nome da Sprint *</label>
+          <input type="text" id="new-sprint-name" class="input-dark" placeholder="Ex: Sprint 15" required />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="new-sprint-start">Data Início *</label>
+            <input type="date" id="new-sprint-start" class="input-dark" required />
+          </div>
+          <div class="form-group">
+            <label for="new-sprint-end">Data Término *</label>
+            <input type="date" id="new-sprint-end" class="input-dark" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="new-sprint-hours">Horas Base por Colaborador *</label>
+          <input type="number" id="new-sprint-hours" class="input-dark" min="8" step="8" value="80" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="modal-new-sprint">Cancelar</button>
+          <button type="submit" class="btn-primary">Criar &amp; Ativar Sprint</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ENCERRAR SPRINT -->
+  <div id="modal-close-sprint" class="modal-backdrop hidden">
+    <div class="modal-card glass" style="max-width:480px;width:92%;">
+      <div class="modal-header">
+        <h3>🔒 Encerrar Sprint &amp; Rollover</h3>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-close-sprint">✕</button>
+      </div>
+      <div id="close-sprint-summary" style="margin-bottom:16px;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="modal-close-sprint">Cancelar</button>
+        <button type="button" id="btn-confirm-close-sprint" class="btn-danger">Confirmar Encerramento</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SIMULADOR WHAT-IF -->
+  <div id="modal-whatif" class="modal-backdrop hidden">
+    <div class="modal-card glass" style="max-width:480px;width:92%;">
+      <div class="modal-header">
+        <h3>🧪 Simulador What-If de Capacidade</h3>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-whatif">✕</button>
+      </div>
+      <div class="form-group">
+        <label for="whatif-dev">Colaborador</label>
+        <select id="whatif-dev" class="select-dark"></select>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="whatif-extra-hours">Demanda Extra (+horas)</label>
+          <input type="number" id="whatif-extra-hours" class="input-dark" min="0" step="2" value="8" />
+        </div>
+        <div class="form-group">
+          <label for="whatif-bh-days">Folga / BH (+dias)</label>
+          <input type="number" id="whatif-bh-days" class="input-dark" min="0" step="0.5" value="0" />
+        </div>
+      </div>
+      <div id="whatif-impact-box" class="panel-box glass" style="margin-top:8px;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" data-close-modal="modal-whatif">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="sound.js"></script>
+  <script src="app.js"></script>
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('login-form');
+    const overlay = document.getElementById('login-overlay');
+    const shell = document.querySelector('.app-shell');
+
+    if (form && overlay) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+      }, true);
+
+      const observer = new MutationObserver(() => {
+        const shellOculto = !shell || shell.classList.contains('hidden');
+        if (shellOculto && overlay.classList.contains('hidden')) {
+          overlay.classList.remove('hidden');
+        }
+      });
+
+      observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+    }
+  });
+</script>
+</body>
+</html>

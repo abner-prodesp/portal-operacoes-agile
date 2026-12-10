@@ -1,0 +1,3559 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'portal_operacoes_state_v2';
+  const SESSION_USER_KEY = 'portal_operacoes_logged_user_v2';
+  const THEME_STORAGE_KEY = 'portal_operacoes_theme_v2';
+  const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-prodesp-default-rtdb.firebaseio.com';
+  const PRODUCTIVE_HOURS_PER_DAY = 6;
+
+  const ALL_MODULES = ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config'];
+
+  const MODULE_LABELS = {
+    board: 'Board & Sprint',
+    backlog: 'Backlog & Planning',
+    timesheet: 'Apontamento de Horas',
+    capacity: 'Gestão de Capacity',
+    dashboard: 'Dashboard Executivo',
+    billing: 'Faturamento & Medição',
+    config: 'Avisos & Configurações'
+  };
+
+  const ROLE_DEFAULT_MODULES = {
+    PM: ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config'],
+    LT: ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing'],
+    REQ: ['board', 'backlog', 'timesheet', 'dashboard'],
+    DEV: ['board', 'backlog', 'timesheet', 'dashboard'],
+    QA: ['board', 'backlog', 'timesheet', 'dashboard'],
+    STAKEHOLDER: ['board', 'dashboard', 'billing']
+  };
+
+  const DEFAULT_USERS = [
+    { id: 'u_abner', name: 'Abner Maciel', role: 'PM', email: 'abner.junior@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.PM] },
+    { id: 'u_susana', name: 'Susana Carvalho', role: 'LT', email: 'susana.carvalho@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.LT] },
+    { id: 'u_diego', name: 'Diego Melo', role: 'REQ', email: 'diego.melo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.REQ] },
+    { id: 'u_alan', name: 'Alan Raposo', role: 'DEV', email: 'alan.raposo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_gabriel', name: 'Gabriel Sousa', role: 'DEV', email: 'gabriel.sousa@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_guilherme', name: 'Guilherme Eubank', role: 'DEV', email: 'guilherme.eubank@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_paulo', name: 'Paulo Bernardino', role: 'DEV', email: 'paulo.bernardino@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_pretel', name: 'Tiago Pretel', role: 'STAKEHOLDER', email: 'tiago.pretel@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.STAKEHOLDER] }
+  ];
+
+  const DEFAULT_WORKFLOW = [
+    { id: 'backlog', label: 'Backlog / Refinamento', roles: ['PM', 'LT', 'REQ'], from: ['ANY'], gate: 'none', system: true },
+    { id: 'afazer', label: 'A Fazer (Sprint)', roles: ['PM', 'LT', 'REQ'], from: ['backlog', 'pronto_dev', 'bloqueado'], gate: 'none', system: true },
+    { id: 'pronto_dev', label: 'Pronto p/ Dev', roles: ['PM', 'LT', 'REQ'], from: ['afazer', 'bloqueado'], gate: 'assign', system: true },
+    { id: 'em_dev', label: 'Em Desenvolvimento', roles: ['PM', 'LT', 'DEV'], from: ['pronto_dev', 'em_homol', 'bloqueado'], gate: 'none', system: true },
+    { id: 'em_homol', label: 'Em Homologação / QA', roles: ['PM', 'LT', 'DEV', 'QA'], from: ['em_dev', 'bloqueado'], gate: 'homol', system: true },
+    { id: 'aguard_gmud', label: 'Aguardando GMUD', roles: ['PM', 'LT', 'QA'], from: ['em_homol', 'bloqueado'], gate: 'none', system: true },
+    { id: 'concluido', label: 'Concluído (Produção)', roles: ['PM', 'LT'], from: ['aguard_gmud'], gate: 'gmud', system: true },
+    { id: 'bloqueado', label: 'Bloqueado / Impedimento', roles: ['PM', 'LT', 'REQ', 'DEV', 'QA'], from: ['ANY'], gate: 'block', system: true },
+    { id: 'cancelado', label: 'Cancelado', roles: ['PM', 'LT'], from: ['ANY'], gate: 'cancel', system: true }
+  ];
+
+  const ROUTINE_CATEGORIES = [
+    'Cerimônias Ágeis (Daily / Planning / Review / Retro)',
+    'Alinhamento Técnico / Arquitetura / Code Review',
+    'Suporte Produção / Investigação de Incidentes',
+    'Apoio Homologação Detran-SP / Documentação',
+    'Treinamento / Reunião Administrativa Prodesp'
+  ];
+
+  const BILLING_APPROVERS_PRESET = [
+    'Abner Maciel',
+    'Susana Carvalho',
+    'Tiago Pretel',
+    'Sheyla Siqueira',
+    'Bruna Martins'
+  ];
+
+  const DEFAULT_SPRINTS = [
+    {
+      id: 'sp_14',
+      name: 'Sprint 14',
+      startDate: '2026-11-30',
+      endDate: '2026-12-11',
+      workDays: 10,
+      baseHours: 60,
+      status: 'liberada',
+      bh: {}
+    }
+  ];
+
+  const INITIAL_CARDS = [
+    {
+      id: 'c_101',
+      sprintId: 'sp_14',
+      dmd: 'DMND0003410 • STRY0040112',
+      storyId: 'STRY0040112',
+      title: 'CNPJ Alfanumérico — Validação e Máscara no Portal Operações',
+      assigneeId: 'u_alan',
+      sp: 8,
+      planned: 16,
+      originalPlanned: 16,
+      executed: 10,
+      rolloverPlanned: 0,
+      sei: 'SEI-140.00012450/2026-11',
+      gmud: '',
+      status: 'em_dev',
+      homolEvidence: null,
+      source: 'SPM',
+      reqDoc: {
+        title: 'Especificação Funcional CNPJ-A v2.docx',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/CNPJ-A.docx',
+        uploadedBy: 'Diego Melo',
+        uploadedAt: '30/11/2026 09:15'
+      },
+      createdAt: Date.now() - 86400000 * 3,
+      startedAt: '30/11/2026 10:00',
+      completedAt: null,
+      workLogs: [],
+      statusHistory: [
+        { date: '30/11/2026 09:30', from: 'A Fazer', to: 'Em Desenvolvimento', by: 'Alan Raposo (DEV)' }
+      ],
+      alertedLevels: [],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    },
+    {
+      id: 'c_102',
+      sprintId: 'sp_14',
+      dmd: 'DMND0003425 • STRY0040155',
+      storyId: 'STRY0040155',
+      title: 'Integração PIX — Baixa Automática de Taxas de Licenciamento',
+      assigneeId: 'u_gabriel',
+      sp: 13,
+      planned: 26,
+      originalPlanned: 26,
+      executed: 20,
+      rolloverPlanned: 0,
+      sei: 'SEI-140.00012988/2026-44',
+      gmud: '',
+      status: 'em_homol',
+      homolEvidence: {
+        title: 'Evidências Homologação PIX.pdf',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Evidencias_PIX.pdf',
+        uploadedBy: 'Gabriel Sousa',
+        uploadedAt: '01/12/2026 16:40'
+      },
+      source: 'SPM',
+      reqDoc: {
+        title: 'EF_Integracao_PIX_Portal.docx',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/EF_PIX.docx',
+        uploadedBy: 'Diego Melo',
+        uploadedAt: '28/11/2026 14:20'
+      },
+      createdAt: Date.now() - 86400000 * 5,
+      startedAt: '29/11/2026 08:30',
+      completedAt: null,
+      workLogs: [],
+      statusHistory: [
+        { date: '01/12/2026 16:40', from: 'Em Desenvolvimento', to: 'Em Homologação / QA', by: 'Gabriel Sousa (DEV)' }
+      ],
+      alertedLevels: [75],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    },
+    {
+      id: 'c_103',
+      sprintId: 'sp_14',
+      dmd: 'DMND0003440 • STRY0040190',
+      storyId: 'STRY0040190',
+      title: 'Certidão de Propriedade de Veículo (Aluguel / Táxi)',
+      assigneeId: 'u_guilherme',
+      sp: 5,
+      planned: 10,
+      originalPlanned: 10,
+      executed: 10,
+      rolloverPlanned: 0,
+      sei: 'SEI-140.00013102/2026-09',
+      gmud: 'CHG0098412',
+      status: 'aguard_gmud',
+      homolEvidence: {
+        title: 'Aceite Detran-SP Certidão Táxi',
+        url: 'https://prodespsp.sharepoint.com/sites/PortalOperacoes/Documentos/Aceite_Certidao.pdf',
+        uploadedBy: 'Diego Melo',
+        uploadedAt: '01/12/2026 11:00'
+      },
+      source: 'SPM',
+      reqDoc: null,
+      createdAt: Date.now() - 86400000 * 6,
+      startedAt: '27/11/2026 09:00',
+      completedAt: null,
+      workLogs: [],
+      statusHistory: [],
+      alertedLevels: [75, 100],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    },
+    {
+      id: 'c_104',
+      sprintId: null,
+      dmd: 'DMND0003488 • STRY0040220',
+      storyId: 'STRY0040220',
+      title: 'ATPV-e — Consulta Consolidada de Intenção de Venda',
+      assigneeId: 'UNASSIGNED',
+      sp: 8,
+      planned: 16,
+      originalPlanned: 16,
+      executed: 0,
+      rolloverPlanned: 0,
+      sei: '',
+      gmud: '',
+      status: 'backlog',
+      homolEvidence: null,
+      source: 'SPM',
+      reqDoc: null,
+      createdAt: Date.now() - 86400000 * 2,
+      startedAt: null,
+      completedAt: null,
+      workLogs: [],
+      statusHistory: [],
+      alertedLevels: [],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    }
+  ];
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  let currentUserId = sessionStorage.getItem(SESSION_USER_KEY) || null;
+  let pendingTransition = null;
+  let createTargetStatus = 'afazer';
+  let firebaseSyncTimer = null;
+  let lastRemoteSignature = '';
+
+  function normalizeStateSchema(raw) {
+    const base = raw && typeof raw === 'object' ? raw : {};
+    const users = Array.isArray(base.users) && base.users.length
+      ? base.users.map(u => ({
+          ...u,
+          active: u.active !== false,
+          mustChangePassword: !!u.mustChangePassword,
+          modules: Array.isArray(u.modules) && u.modules.length
+            ? u.modules
+            : [...(ROLE_DEFAULT_MODULES[u.role] || ROLE_DEFAULT_MODULES.DEV)]
+        }))
+      : structuredClone(DEFAULT_USERS);
+
+    const workflow = Array.isArray(base.workflow) && base.workflow.length
+      ? base.workflow
+      : structuredClone(DEFAULT_WORKFLOW);
+
+    const sprints = Array.isArray(base.sprints) && base.sprints.length
+      ? base.sprints
+      : structuredClone(DEFAULT_SPRINTS);
+
+    const activeSprintId = sprints.some(s => s.id === base.activeSprintId)
+      ? base.activeSprintId
+      : sprints[0].id;
+
+   return {
+      activeSprintId,
+      sprints,
+      cards: Array.isArray(base.cards) ? base.cards : structuredClone(INITIAL_CARDS),
+      cascadeItems: Array.isArray(base.cascadeItems) ? base.cascadeItems : [],
+      detailedLogs: base.detailedLogs && typeof base.detailedLogs === 'object' ? base.detailedLogs : {},
+      workflow,
+      users,
+      billingManualRows: Array.isArray(base.billingManualRows) ? base.billingManualRows : [],
+      billingByCard: base.billingByCard && typeof base.billingByCard === 'object' ? base.billingByCard : {},
+      billingPermissions: {
+        operators: Array.isArray(base.billingPermissions?.operators) ? base.billingPermissions.operators : ['u_susana'],
+        manualCreators: Array.isArray(base.billingPermissions?.manualCreators) ? base.billingPermissions.manualCreators : ['u_susana']
+      },
+      notifications: Array.isArray(base.notifications) ? base.notifications : [],
+      config: {
+        teamsUrl: base.config?.teamsUrl || '',
+        teamsEnabled: !!base.config?.teamsEnabled,
+        emailService: base.config?.emailService || '',
+        emailTemplate: base.config?.emailTemplate || '',
+        emailKey: base.config?.emailKey || '',
+        emailEnabled: !!base.config?.emailEnabled,
+        firebaseJson: base.config?.firebaseJson || DEFAULT_FIREBASE_URL,
+        wipLimit: Math.max(1, parseInt(base.config?.wipLimit, 10) || 2),
+        pmBypassSequence: base.config?.pmBypassSequence !== false
+      }
+    };
+  }
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return normalizeStateSchema(JSON.parse(saved));
+    } catch (e) {
+      console.warn('Falha ao ler localStorage:', e);
+    }
+    return normalizeStateSchema({});
+  }
+
+  let state = loadState();
+
+  function getFirebaseBaseUrl() {
+    const raw = (state.config?.firebaseJson || DEFAULT_FIREBASE_URL).trim();
+    if (!raw) return '';
+    return raw.replace(/\/+$/, '').replace(/\.json$/, '');
+  }
+
+  function setSyncIndicator(online, label) {
+    const dot = $('#sync-dot');
+    const txt = $('#sync-status-text');
+    if (dot) {
+      dot.classList.toggle('online', !!online);
+      dot.classList.toggle('offline', !online);
+    }
+    if (txt) txt.textContent = label || (online ? 'Online (Firebase)' : 'LocalStorage');
+  }
+
+  async function pushFirebaseState() {
+    const base = getFirebaseBaseUrl();
+    if (!base) return;
+    try {
+      const payload = {
+        activeSprintId: state.activeSprintId,
+        sprints: state.sprints,
+        cards: state.cards,
+        cascadeItems: state.cascadeItems || [],
+        detailedLogs: state.detailedLogs,
+        workflow: state.workflow,
+        users: state.users,
+        billingManualRows: state.billingManualRows,
+        billingByCard: state.billingByCard,
+        billingPermissions: state.billingPermissions,
+        notifications: state.notifications,
+        config: state.config
+      };
+      };
+      const sig = JSON.stringify(payload);
+      lastRemoteSignature = sig;
+      const res = await fetch(`${base}/portal_operacoes_state.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: sig
+      });
+      setSyncIndicator(res.ok, res.ok ? 'Online (Firebase)' : 'LocalStorage');
+    } catch (e) {
+      setSyncIndicator(false, 'LocalStorage');
+    }
+  }
+
+  async function pullFirebaseState() {
+    const base = getFirebaseBaseUrl();
+    if (!base) return;
+    try {
+      const res = await fetch(`${base}/portal_operacoes_state.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.status === 404) {
+        setSyncIndicator(true, 'Online (Inicializando...)');
+        await pushFirebaseState();
+        return;
+      }
+      if (!res.ok) {
+        setSyncIndicator(false, 'LocalStorage');
+        return;
+      }
+      const remote = await res.json();
+      setSyncIndicator(true, 'Online (Firebase)');
+      if (!remote || typeof remote !== 'object') {
+        await pushFirebaseState();
+        return;
+      }
+
+      const remoteComparable = {
+        const payload = {
+        activeSprintId: state.activeSprintId,
+        sprints: state.sprints,
+        cards: state.cards,
+        cascadeItems: state.cascadeItems || [],
+        detailedLogs: state.detailedLogs,
+        workflow: state.workflow,
+        users: state.users,
+        billingManualRows: state.billingManualRows,
+        billingByCard: state.billingByCard,
+        billingPermissions: state.billingPermissions,
+        notifications: state.notifications,
+        config: state.config
+      };
+      const sig = JSON.stringify(remoteComparable);
+      if (sig && sig !== lastRemoteSignature) {
+        lastRemoteSignature = sig;
+        const mergedCfg = {
+          ...remote.config,
+          firebaseJson: state.config.firebaseJson || remote.config?.firebaseJson || DEFAULT_FIREBASE_URL
+        };
+        state = normalizeStateSchema({ ...remote, config: mergedCfg });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (currentUserId) renderAll();
+      }
+    } catch (e) {
+      setSyncIndicator(false, 'LocalStorage');
+    }
+  }
+
+  function initFirebaseSync() {
+    if (firebaseSyncTimer) {
+      clearInterval(firebaseSyncTimer);
+      firebaseSyncTimer = null;
+    }
+    const base = getFirebaseBaseUrl();
+    if (!base) {
+      setSyncIndicator(false, 'LocalStorage');
+      return;
+    }
+    pullFirebaseState();
+    firebaseSyncTimer = setInterval(pullFirebaseState, 8000);
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      console.error('Erro ao salvar no localStorage:', e);
+    }
+    pushFirebaseState();
+  }
+
+  const SoundFX = window.SoundFX || {
+    enabled: true,
+    toggle() { this.enabled = !this.enabled; return this.enabled; },
+    chime() {},
+    drop() {},
+    denied() {},
+    critical() {},
+    celebrate() {}
+  };
+
+  function getUsers() {
+    return state.users || DEFAULT_USERS;
+  }
+
+  function getUser(uid = currentUserId) {
+    return getUsers().find(u => u.id === uid) || getUsers()[0];
+  }
+
+  function isPM(uid = currentUserId) {
+    return getUser(uid)?.role === 'PM';
+  }
+
+  function hasAnyRole(roles, uid = currentUserId) {
+    const u = getUser(uid);
+    return !!u && Array.isArray(roles) && roles.includes(u.role);
+  }
+
+  function canAccessModule(mod, uid = currentUserId) {
+    const u = getUser(uid);
+    if (!u || u.active === false) return false;
+    if (u.role === 'PM') return true;
+    const mods = Array.isArray(u.modules) ? u.modules : (ROLE_DEFAULT_MODULES[u.role] || []);
+    return mods.includes(mod);
+  }
+
+  function canOperateBilling(uid = currentUserId) {
+    const u = getUser(uid);
+    if (!u || u.active === false) return false;
+    if (u.role === 'PM') return true;
+    return (state.billingPermissions?.operators || []).includes(u.id);
+  }
+
+  function canCreateManualBilling(uid = currentUserId) {
+    const u = getUser(uid);
+    if (!u || u.active === false) return false;
+    if (u.role === 'PM') return true;
+    return (state.billingPermissions?.manualCreators || []).includes(u.id);
+  }
+
+  function getTechUsers() {
+    return getUsers().filter(u => u.active !== false && ['DEV', 'LT', 'QA', 'REQ'].includes(u.role));
+  }
+
+  function getDevUsers() {
+    return getUsers().filter(u => u.active !== false && u.role === 'DEV');
+  }
+
+  function getWorkflow() {
+    return state.workflow || DEFAULT_WORKFLOW;
+  }
+
+  function getCol(id) {
+    return getWorkflow().find(c => c.id === id);
+  }
+
+  function getSprint(id = state.activeSprintId) {
+    return state.sprints.find(s => s.id === id) || state.sprints[0];
+  }
+
+  function getSprintBaseHours(sp = getSprint()) {
+    if (!sp) return 10 * PRODUCTIVE_HOURS_PER_DAY;
+    const days = sp.workDays || 10;
+    const defaultPerDev = days * PRODUCTIVE_HOURS_PER_DAY;
+    if (typeof sp.baseHours === 'number' && sp.baseHours > 0) {
+      if (sp.baseHours > days * 8) {
+        return defaultPerDev;
+      }
+      return sp.baseHours;
+    }
+    return defaultPerDev;
+  }
+
+  function getSprintCards(sprintId = state.activeSprintId) {
+    return state.cards.filter(c => c.sprintId === sprintId);
+  }
+
+  function getBacklogCards() {
+    return state.cards.filter(c => !c.sprintId || c.status === 'backlog');
+  }
+
+  function getSprintDetailedLogs(sprintId = state.activeSprintId) {
+    if (!state.detailedLogs[sprintId]) state.detailedLogs[sprintId] = [];
+    return state.detailedLogs[sprintId];
+  }
+
+  function getUserRoutineHours(userId, sprintId = state.activeSprintId) {
+    return getSprintDetailedLogs(sprintId)
+      .filter(l => l.userId === userId && l.type === 'ROTINA')
+      .reduce((acc, l) => acc + (parseFloat(l.hours) || 0), 0);
+  }
+
+  function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
+    const sp = getSprint(sprintId);
+    const baseHours = getSprintBaseHours(sp);
+    const bh = parseFloat(sp?.bh?.[userId]) || 0;
+    const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
+    const userCards = getSprintCards(sprintId).filter(c => c.assigneeId === userId && c.status !== 'cancelado');
+    const cas = getCascadeSprintHoursForUser(userId, sprintId);
+    const plannedCards = +(userCards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0) + cas.planned).toFixed(1);
+    const execCards = +(userCards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0) + cas.executed).toFixed(1);
+    const pendCards = +(
+      userCards
+        .filter(c => c.status !== 'concluido')
+        .reduce((a, c) => a + Math.max(0, (parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)), 0)
+      + cas.pending
+    ).toFixed(1);
+    const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
+    const execTotal = +(execCards + execRoutine).toFixed(1);
+    const saldo = +(capNet - execTotal - pendCards).toFixed(1);
+    return { baseHours, bh, capNet, plannedCards, execCards, pendCards, execRoutine, execTotal, saldo };
+  }
+
+  function formatDateBr(iso) {
+    if (!iso || !iso.includes('-')) return iso || '—';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  function formatNowBr() {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mi = String(now.getMinutes()).padStart(2, '0');
+    return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
+  }
+
+  function isValidProdespLink(url) {
+    if (!url) return false;
+    return /^https?:\/\/.+/i.test(url.trim());
+  }
+
+  function getCardDoc(card) {
+    if (!card || !card.reqDoc) return null;
+    if (typeof card.reqDoc === 'string' && isValidProdespLink(card.reqDoc)) {
+      return { title: 'Documento SharePoint', url: card.reqDoc };
+    }
+    if (typeof card.reqDoc === 'object' && isValidProdespLink(card.reqDoc.url)) {
+      return card.reqDoc;
+    }
+    return null;
+  }
+
+  function buildDocObject(url, title) {
+    const u = getUser();
+    return {
+      title: (title || '').trim() || 'Especificação SharePoint / OneDrive',
+      url: url.trim(),
+      uploadedBy: u ? u.name : 'Equipe',
+      uploadedAt: formatNowBr()
+    };
+  }
+
+  function toast(msg, type = 'info') {
+    const container = $('#toast-container');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(20px)';
+      el.style.transition = 'all 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 3600);
+  }
+
+  function notify(title, body, level = 'info') {
+    state.notifications = state.notifications || [];
+    state.notifications.unshift({
+      id: 'n_' + Date.now() + Math.random().toString(16).slice(2, 6),
+      date: formatNowBr(),
+      title,
+      body,
+      level
+    });
+    if (state.notifications.length > 60) state.notifications.length = 60;
+    saveState();
+    renderNotifications();
+    renderHeaderAndUser();
+  }
+
+  function checkHourAlerts(card, prevExec) {
+    if (!card || !card.planned || card.planned <= 0) return;
+    const pct = Math.round(((card.executed || 0) / card.planned) * 100);
+    const prevPct = Math.round(((prevExec || 0) / card.planned) * 100);
+    card.alertedLevels = card.alertedLevels || [];
+
+    if (pct >= 100 && prevPct < 100 && !card.alertedLevels.includes(100)) {
+      card.alertedLevels.push(100);
+      SoundFX.critical();
+      notify(`🚨 Estouro de Horas (100%+) — ${card.dmd}`, `${card.title} atingiu ${card.executed}h de ${card.planned}h planejadas (${pct}%).`, 'danger');
+    } else if (pct >= 75 && prevPct < 75 && !card.alertedLevels.includes(75)) {
+      card.alertedLevels.push(75);
+      SoundFX.critical();
+      notify(`⚠️ Alerta 75% de Horas — ${card.dmd}`, `${card.title} consumiu ${card.executed}h de ${card.planned}h (${pct}%).`, 'warn');
+    }
+  }
+
+  function applySavedTheme() {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY) || 'dark';
+    document.body.classList.toggle('light-mode', saved === 'light');
+    const btn = $('#btn-theme-toggle');
+    if (btn) btn.textContent = saved === 'light' ? '🌙 Dark' : '☀️ Light';
+  }
+
+  function toggleTheme() {
+    const isLight = document.body.classList.toggle('light-mode');
+    localStorage.setItem(THEME_STORAGE_KEY, isLight ? 'light' : 'dark');
+    const btn = $('#btn-theme-toggle');
+    if (btn) btn.textContent = isLight ? '🌙 Dark' : '☀️ Light';
+    SoundFX.drop();
+  }
+
+  function renderNotifications() {
+    const list = $('#notifications-list');
+    if (!list) return;
+    const items = state.notifications || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="hint">Nenhum aviso registrado.</div>';
+      return;
+    }
+    list.innerHTML = items.map(n => `
+      <div class="notif-item ${n.level === 'warn' ? 'warn' : n.level === 'danger' ? 'danger' : ''}">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <strong>${n.title}</strong>
+          <span class="hint">${n.date}</span>
+        </div>
+        <div style="margin-top:4px;font-size:12px;">${n.body}</div>
+      </div>
+    `).join('');
+  }
+
+  function ensureFirstPasswordModal() {
+    if ($('#modal-force-password')) return;
+    const div = document.createElement('div');
+    div.id = 'modal-force-password';
+    div.className = 'modal-backdrop hidden';
+    div.innerHTML = `
+      <div class="modal-card glass">
+        <div class="modal-header">
+          <h3>🔐 Alteração Obrigatória de Senha</h3>
+        </div>
+        <form id="form-force-password">
+          <p class="hint" style="margin-bottom:12px;">Este é o seu primeiro acesso (ou sua senha foi resetada pelo administrador). Defina uma nova senha pessoal para continuar.</p>
+          <div class="form-group">
+            <label>Nova Senha (mínimo 6 caracteres) *</label>
+            <input type="password" id="fp-new-pass" class="input-dark" minlength="6" required />
+          </div>
+          <div class="form-group">
+            <label>Confirmar Nova Senha *</label>
+            <input type="password" id="fp-confirm-pass" class="input-dark" minlength="6" required />
+          </div>
+          <div id="fp-error" class="alert-error hidden"></div>
+          <div class="modal-footer">
+            <button type="submit" class="btn-primary">Salvar Nova Senha</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(div);
+
+    $('#form-force-password').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const p1 = $('#fp-new-pass').value;
+      const p2 = $('#fp-confirm-pass').value;
+      const err = $('#fp-error');
+      err.classList.add('hidden');
+      if (p1.length < 6) {
+        err.textContent = 'A senha deve ter pelo menos 6 caracteres.';
+        err.classList.remove('hidden');
+        return;
+      }
+      if (p1 !== p2) {
+        err.textContent = 'As senhas não conferem.';
+        err.classList.remove('hidden');
+        return;
+      }
+      if (p1 === 'prodesp123') {
+        err.textContent = 'Escolha uma senha diferente da senha padrão inicial.';
+        err.classList.remove('hidden');
+        return;
+      }
+      const u = getUser();
+      if (u) {
+        u.pass = p1;
+        u.mustChangePassword = false;
+        saveState();
+      }
+      $('#modal-force-password').classList.add('hidden');
+      SoundFX.celebrate();
+      toast('Senha atualizada com sucesso!', 'success');
+    });
+  }
+
+  function openForcePasswordIfNeeded() {
+    const u = getUser();
+    if (!u || !u.mustChangePassword) return;
+    ensureFirstPasswordModal();
+    $('#fp-new-pass').value = '';
+    $('#fp-confirm-pass').value = '';
+    $('#fp-error').classList.add('hidden');
+    $('#modal-force-password').classList.remove('hidden');
+  }
+
+  function renderUserManagementSection() {
+    const box = $('#user-management-box');
+    if (!box) return;
+    if (!isPM()) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+
+    const users = getUsers();
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <h3>👥 Gestão de Usuários, Perfis & Permissões de Módulos</h3>
+          <p class="hint">Cadastre novos integrantes, defina perfil, resete senha (exigirá troca no próximo login) e marque os módulos liberados.</p>
+        </div>
+      </div>
+
+      <form id="form-new-user" class="glass" style="padding:14px;margin-bottom:14px;">
+        <div class="grid-3">
+          <div class="form-group">
+            <label>Nome Completo *</label>
+            <input type="text" id="nu-name" class="input-dark" placeholder="Ex: Mariana Oliveira" required />
+          </div>
+          <div class="form-group">
+            <label>E-mail Corporativo *</label>
+            <input type="email" id="nu-email" class="input-dark" placeholder="mariana.oliveira@prodesp.sp.gov.br" required />
+          </div>
+          <div class="form-group">
+            <label>Perfil *</label>
+            <select id="nu-role" class="select-dark">
+              <option value="DEV">DEV — Desenvolvedor</option>
+              <option value="LT">LT — Líder Técnica</option>
+              <option value="REQ">REQ — Requisitos</option>
+              <option value="QA">QA — Qualidade / Testes</option>
+              <option value="STAKEHOLDER">STAKEHOLDER — Gestão / Detran</option>
+              <option value="PM">PM — Gerente de Projetos</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Módulos Liberados</label>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
+            ${ALL_MODULES.map(m => `
+              <label class="checkbox-inline" style="margin-top:0;">
+                <input type="checkbox" class="nu-mod-cb" value="${m}" ${ROLE_DEFAULT_MODULES.DEV.includes(m) ? 'checked' : ''} />
+                <span>${MODULE_LABELS[m]}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">+ Cadastrar Usuário (Senha inicial: prodesp123)</button>
+      </form>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nome / E-mail</th>
+              <th>Perfil</th>
+              <th>Módulos Acessíveis</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${users.map(u => `
+              <tr data-uid="${u.id}">
+                <td>
+                  <strong>${u.name}</strong>
+                  <div class="hint">${u.email || '—'}</div>
+                </td>
+                <td>
+                  <select class="select-dark um-role-sel" ${u.id === 'u_abner' ? 'disabled' : ''}>
+                    ${['PM', 'LT', 'REQ', 'DEV', 'QA', 'STAKEHOLDER'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+                  </select>
+                </td>
+                <td>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;max-width:440px;">
+                    ${ALL_MODULES.map(m => `
+                      <label class="checkbox-inline" style="margin-top:0;font-size:11px;">
+                        <input type="checkbox" class="um-mod-cb" data-mod="${m}" ${canAccessModule(m, u.id) ? 'checked' : ''} ${u.role === 'PM' ? 'disabled' : ''} />
+                        <span>${MODULE_LABELS[m].split(' ')[0]}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </td>
+                <td>
+                  <span class="badge ${u.active !== false ? 'badge-gmud' : 'badge-sei-miss'}">${u.active !== false ? 'Ativo' : 'Inativo'}</span>
+                  ${u.mustChangePassword ? '<div class="hint" style="color:var(--amber);">1º acesso pendente</div>' : ''}
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn-secondary um-reset-pass" style="padding:4px 8px;font-size:11px;">Resetar Senha</button>
+                    ${u.id !== 'u_abner' ? `<button type="button" class="btn-danger um-toggle-active" style="padding:4px 8px;font-size:11px;">${u.active !== false ? 'Inativar' : 'Ativar'}</button>` : ''}
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    $('#nu-role')?.addEventListener('change', (e) => {
+      const defaults = ROLE_DEFAULT_MODULES[e.target.value] || [];
+      box.querySelectorAll('.nu-mod-cb').forEach(cb => {
+        cb.checked = defaults.includes(cb.value);
+      });
+    });
+
+    $('#form-new-user')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('#nu-name').value.trim();
+      const email = $('#nu-email').value.trim().toLowerCase();
+      const role = $('#nu-role').value;
+      const modules = Array.from(box.querySelectorAll('.nu-mod-cb:checked')).map(cb => cb.value);
+
+      if (!name || !email) return;
+      if (users.some(x => (x.email || '').toLowerCase() === email)) {
+        SoundFX.denied();
+        return toast('Já existe um usuário com este e-mail.', 'error');
+      }
+
+      const newUser = {
+        id: 'u_' + Date.now(),
+        name,
+        role,
+        email,
+        pass: 'prodesp123',
+        mustChangePassword: true,
+        active: true,
+        modules: modules.length ? modules : [...(ROLE_DEFAULT_MODULES[role] || ['board'])]
+      };
+
+      state.users.push(newUser);
+      saveState();
+      SoundFX.chime();
+      toast(`Usuário ${name} cadastrado! Senha inicial: prodesp123`, 'success');
+      renderAll();
+    });
+
+    box.querySelectorAll('tr[data-uid]').forEach(tr => {
+      const uid = tr.dataset.uid;
+      const targetUser = state.users.find(x => x.id === uid);
+      if (!targetUser) return;
+
+      tr.querySelector('.um-role-sel')?.addEventListener('change', (e) => {
+        targetUser.role = e.target.value;
+        targetUser.modules = [...(ROLE_DEFAULT_MODULES[targetUser.role] || ['board'])];
+        saveState();
+        SoundFX.drop();
+        renderAll();
+      });
+
+      tr.querySelectorAll('.um-mod-cb').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const mod = cb.dataset.mod;
+          const setMods = new Set(targetUser.modules || []);
+          if (cb.checked) setMods.add(mod);
+          else setMods.delete(mod);
+          targetUser.modules = Array.from(setMods);
+          saveState();
+          SoundFX.drop();
+          renderHeaderAndUser();
+        });
+      });
+
+      tr.querySelector('.um-reset-pass')?.addEventListener('click', () => {
+        targetUser.pass = 'prodesp123';
+        targetUser.mustChangePassword = true;
+        saveState();
+        SoundFX.chime();
+        toast(`Senha de ${targetUser.name} resetada para prodesp123.`, 'info');
+        renderUserManagementSection();
+      });
+
+      tr.querySelector('.um-toggle-active')?.addEventListener('click', () => {
+        targetUser.active = targetUser.active === false;
+        saveState();
+        SoundFX.drop();
+        toast(`${targetUser.name} agora está ${targetUser.active ? 'Ativo' : 'Inativo'}.`, 'info');
+        renderAll();
+      });
+    });
+  }
+
+  function resetDemoDataForProduction() {
+    if (!isPM()) return toast('Apenas o PM pode zerar os dados.', 'error');
+    if (!confirm('ATENÇÃO: Isso limpará os cards de demonstração, apontamentos e notificações, mantendo os usuários e a estrutura da Sprint. Continuar?')) return;
+    state.cards = [];
+    state.detailedLogs = {};
+    state.billingManualRows = [];
+    state.billingByCard = {};
+    state.notifications = [];
+    saveState();
+    SoundFX.celebrate();
+    toast('Base limpa e pronta para uso em produção!', 'success');
+    renderAll();
+  }
+
+  function renderWorkflowBuilder() {
+    const container = $('#workflow-builder-list');
+    if (!container) return;
+    const wf = getWorkflow();
+    const canEdit = isPM();
+
+    container.innerHTML = wf.map((col, idx) => `
+      <div class="wf-row-card" data-col-id="${col.id}">
+        <div class="wf-row-top">
+          <div>
+            <strong>${idx + 1}. ${col.label}</strong>
+            <span class="hint" style="margin-left:8px;">ID: ${col.id} • Gate: ${col.gate || 'none'}</span>
+          </div>
+          ${canEdit && !col.system ? `<button type="button" class="btn-danger wf-del-col" data-id="${col.id}">Remover</button>` : ''}
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+          ${['PM', 'LT', 'REQ', 'DEV', 'QA'].map(r => `
+            <label class="checkbox-inline" style="margin-top:0;font-size:11px;">
+              <input type="checkbox" class="wf-role-cb" data-col="${col.id}" data-role="${r}" ${(col.roles || []).includes(r) ? 'checked' : ''} ${!canEdit ? 'disabled' : ''} />
+              <span>${r}</span>
+            </label>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('.wf-role-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (!canEdit) return;
+        const col = getCol(cb.dataset.col);
+        if (!col) return;
+        const setRoles = new Set(col.roles || []);
+        if (cb.checked) setRoles.add(cb.dataset.role);
+        else setRoles.delete(cb.dataset.role);
+        col.roles = Array.from(setRoles);
+        saveState();
+        SoundFX.drop();
+      });
+    });
+
+    container.querySelectorAll('.wf-del-col').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!canEdit) return;
+        const id = btn.dataset.id;
+        if (state.cards.some(c => c.status === id)) {
+          return toast('Mova os cards desta coluna antes de removê-la.', 'error');
+        }
+        state.workflow = state.workflow.filter(c => c.id !== id);
+        saveState();
+        renderAll();
+      });
+    });
+  }
+
+  function renderHeaderAndUser() {
+    const u = getUser();
+    if (!u) return;
+
+    const pillRole = $('#user-role-pill');
+    if (pillRole) pillRole.textContent = `${u.name} (${u.role})`;
+
+    const roleSel = $('#current-role-select');
+    if (roleSel) {
+      const canSwitch = isPM();
+      roleSel.classList.toggle('hidden', !canSwitch);
+      if (canSwitch) {
+        roleSel.innerHTML = getUsers()
+          .filter(x => x.active !== false)
+          .map(x => `<option value="${x.id}" ${x.id === u.id ? 'selected' : ''}>Simular: ${x.name} (${x.role})</option>`)
+          .join('');
+      }
+    }
+
+    $$('.nav-item[data-tab]').forEach(btn => {
+      const tab = btn.dataset.tab;
+      btn.classList.toggle('hidden', !canAccessModule(tab));
+    });
+
+    const activeNav = $('.nav-item[data-tab].active');
+    if (activeNav && !canAccessModule(activeNav.dataset.tab)) {
+      const firstAllowed = ALL_MODULES.find(m => canAccessModule(m)) || 'board';
+      switchTab(firstAllowed);
+      return;
+    }
+
+    const spSel = $('#sprint-select');
+    if (spSel) {
+      spSel.innerHTML = state.sprints
+        .map(s => `<option value="${s.id}" ${s.id === state.activeSprintId ? 'selected' : ''}>${s.name} (${s.status === 'encerrada' ? 'Encerrada' : 'Ativa'})</option>`)
+        .join('');
+    }
+
+    const sp = getSprint();
+    const spBadge = $('#sprint-status-badge');
+    if (spBadge && sp) {
+      spBadge.textContent = sp.status === 'encerrada' ? '🔒 Encerrada' : '🟢 Liberada';
+      spBadge.className = `badge ${sp.status === 'encerrada' ? 'badge-sei-miss' : 'badge-gmud'}`;
+    }
+
+    const spDates = $('#sprint-dates-label');
+    if (spDates && sp) {
+      spDates.textContent = `${formatDateBr(sp.startDate)} → ${formatDateBr(sp.endDate)} (${getSprintBaseHours(sp)}h/pessoa)`;
+    }
+
+    const badgeNotif = $('#badge-notif-count');
+    if (badgeNotif) {
+      const count = (state.notifications || []).length;
+      badgeNotif.textContent = count;
+      badgeNotif.classList.toggle('hidden', count === 0);
+    }
+
+    const canManageSprint = (isPM() || hasAnyRole(['LT'])) && sp?.status !== 'encerrada';
+    $('#btn-close-sprint')?.classList.toggle('hidden', !canManageSprint);
+    $('#btn-new-sprint')?.classList.toggle('hidden', !(isPM() || hasAnyRole(['LT'])));
+  }
+
+  function renderBoard() {
+    const boardEl = $('#kanban-board');
+    if (!boardEl) return;
+
+    const sp = getSprint();
+    const isLocked = sp?.status === 'encerrada';
+    const techUsers = getTechUsers();
+
+    const devFilterSel = $('#filter-dev');
+    const selectedDev = devFilterSel?.value || 'ALL';
+    if (devFilterSel) {
+      devFilterSel.innerHTML = `<option value="ALL">Todos os Devs</option>` +
+        techUsers.map(d => `<option value="${d.id}" ${selectedDev === d.id ? 'selected' : ''}>${d.name}</option>`).join('');
+    }
+
+    const tagFilter = $('#filter-tag')?.value || 'ALL';
+    const allSprintCards = [...getSprintCards(sp.id), ...getCascadeBoardCards(sp.id)];
+
+    const filteredCards = allSprintCards.filter(c => {
+      if (selectedDev !== 'ALL' && c.assigneeId !== selectedDev) return false;
+      if (tagFilter === 'BLOCKED' && c.status !== 'bloqueado') return false;
+      if (tagFilter === 'NO_SEI' && !!c.sei) return false;
+      if (tagFilter === 'CASCADE' && !c.isCascade) return false;
+      if (tagFilter === 'RISK_75') {
+        const pct = c.planned > 0 ? (c.executed / c.planned) * 100 : 0;
+        if (pct < 75) return false;
+      }
+      return true;
+    });
+
+    const wf = getWorkflow();
+    boardEl.innerHTML = wf.map(col => {
+      const colCards = filteredCards.filter(c => c.status === col.id);
+      const colSp = colCards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
+      const isWipAlert = col.id === 'em_dev' && colCards.length > (state.config.wipLimit || 2) * Math.max(1, getDevUsers().length);
+
+      return `
+        <div class="kanban-col glass" data-status="${col.id}">
+          <div class="col-header">
+            <div class="col-title">
+              <span>${col.label}</span>
+              <span class="col-count ${isWipAlert ? 'wip-alert' : ''}">${colCards.length}</span>
+            </div>
+            <span class="hint">${colSp} SP</span>
+          </div>
+          <div class="col-body" data-status="${col.id}">
+            ${colCards.map(c => renderCardHtml(c, isLocked)).join('')}
+          </div>
+          ${!isLocked && col.id !== 'concluido' && col.id !== 'cancelado'
+            ? `<button type="button" class="btn-add-col-card" data-status="${col.id}">+ Adicionar aqui</button>`
+            : ''
+          }
+        </div>
+      `;
+    }).join('');
+
+    boardEl.querySelectorAll('.btn-add-col-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        createTargetStatus = btn.dataset.status;
+        openCardModal(null, btn.dataset.status);
+      });
+    });
+
+    boardEl.querySelectorAll('.kanban-card').forEach(cardEl => {
+      cardEl.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
+        openCardModal(cardEl.dataset.id);
+      });
+
+      if (!isLocked) {
+        cardEl.addEventListener('dragstart', (e) => {
+          cardEl.classList.add('dragging');
+          e.dataTransfer.setData('text/plain', cardEl.dataset.id);
+        });
+        cardEl.addEventListener('dragend', () => {
+          cardEl.classList.remove('dragging');
+          boardEl.querySelectorAll('.col-body').forEach(b => b.classList.remove('drag-over'));
+        });
+      }
+    });
+
+    if (!isLocked) {
+      boardEl.querySelectorAll('.col-body').forEach(colBody => {
+        colBody.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          colBody.classList.add('drag-over');
+        });
+        colBody.addEventListener('dragleave', () => {
+          colBody.classList.remove('drag-over');
+        });
+        colBody.addEventListener('drop', (e) => {
+          e.preventDefault();
+          colBody.classList.remove('drag-over');
+          const cardId = e.dataTransfer.getData('text/plain');
+          const targetStatus = colBody.dataset.status;
+          if (cardId && targetStatus) {
+            attemptMoveCard(cardId, targetStatus);
+          }
+        });
+      });
+    }
+  }
+
+  function renderCardHtml(c, isLocked) {
+    const dev = c.assigneeId && c.assigneeId !== 'UNASSIGNED' ? getUser(c.assigneeId) : null;
+    const pct = c.planned > 0 ? Math.min(100, Math.round((c.executed / c.planned) * 100)) : 0;
+    const isDanger = pct >= 100;
+    const isWarn = pct >= 75 && pct < 100;
+    const doc = getCardDoc(c);
+
+    return `
+      <div class="kanban-card ${c.status === 'bloqueado' ? 'is-blocked' : ''} ${c.isCascade ? 'is-cascade' : ''}" data-id="${c.id}" draggable="${!isLocked}">
+        <div class="card-top">
+          <span class="card-id">${c.dmd}</span>
+          <span class="card-sp">${c.sp || 0} SP</span>
+        </div>
+        <div class="card-title">${c.title}</div>
+        <div class="card-badges">
+          ${c.isCascade ? `<span class="badge badge-cascade">🌊 CASCATA • ${getCascadePhaseLabel(c.cascadePhase)}</span>` : ''}
+          ${!c.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : `<span class="badge badge-gmud">SEI</span>`}
+          ${c.gmud ? `<span class="badge badge-gmud">${c.gmud}</span>` : ''}
+          ${doc ? `<a href="${doc.url}" target="_blank" rel="noopener noreferrer" class="badge badge-gmud" style="text-decoration:none;">🔗 DOC</a>` : ''}
+          ${c.status === 'bloqueado' ? `<span class="badge badge-ext-block">🔒 ${c.blockType || 'Bloqueado'}</span>` : ''}
+          ${isDanger ? '<span class="badge badge-hour-crit">🔥 100%+</span>' : isWarn ? '<span class="badge badge-hour-warn">⚠️ 75%+</span>' : ''}
+        </div>
+        <div class="card-progress">
+          <div class="card-progress-fill ${isDanger ? 'danger' : isWarn ? 'warn' : ''}" style="width:${pct}%"></div>
+        </div>
+        <div class="card-footer">
+          <span>👤 ${dev ? dev.name.split(' ')[0] : 'A definir'}</span>
+          <span>⏱️ ${c.executed || 0}h / ${c.planned || 0}h</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function attemptMoveCard(cardId, targetStatus) {
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) return;
+    const sp = getSprint(card.sprintId);
+    if (sp && sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: movimentações bloqueadas.', 'error');
+    }
+    if (card.status === targetStatus) return;
+
+    const targetCol = getCol(targetStatus);
+    const fromCol = getCol(card.status);
+    if (!targetCol) return;
+
+    const isPMUser = isPM();
+    const bypassSeq = isPMUser && !!state.config.pmBypassSequence;
+
+    if (!isPMUser && !hasAnyRole(targetCol.roles)) {
+      SoundFX.denied();
+      shakeCard(cardId);
+      return toast(`Acesso negado: etapa "${targetCol.label}" exige perfil ${targetCol.roles.join(' ou ')}.`, 'error');
+    }
+
+    if (!bypassSeq && targetCol.from.length > 0 && !targetCol.from.includes('ANY')) {
+      if (!targetCol.from.includes(card.status)) {
+        SoundFX.denied();
+        shakeCard(cardId);
+        const allowedNames = targetCol.from.map(id => getCol(id)?.label || id).join(' ou ');
+        return toast(`Fluxo inválido: "${targetCol.label}" só pode vir de ${allowedNames}.`, 'error');
+      }
+    }
+
+    if (targetStatus === 'em_dev' && !bypassSeq) {
+      const wipLimit = state.config.wipLimit || 2;
+      const devWip = getSprintCards(card.sprintId).filter(c => c.assigneeId === card.assigneeId && c.status === 'em_dev' && c.id !== card.id).length;
+      if (devWip >= wipLimit) {
+        SoundFX.denied();
+        shakeCard(cardId);
+        return toast(`Limite WIP (${wipLimit}) atingido para este desenvolvedor em "Em Desenvolvimento".`, 'error');
+      }
+    }
+
+    const gate = targetCol.gate || 'none';
+    if (gate === 'assign' && (!getCardDoc(card) || !card.assigneeId || card.assigneeId === 'UNASSIGNED')) {
+      openGateModal(card, targetStatus, 'assign');
+      return;
+    }
+    if (gate === 'homol' && !card.homolEvidence) {
+      openGateModal(card, targetStatus, 'homol');
+      return;
+    }
+    if (gate === 'gmud' && !card.gmud) {
+      openGateModal(card, targetStatus, 'gmud');
+      return;
+    }
+    if (gate === 'block') {
+      openGateModal(card, targetStatus, 'block');
+      return;
+    }
+    if (gate === 'cancel') {
+      openGateModal(card, targetStatus, 'cancel');
+      return;
+    }
+
+    finalizeCardMove(card, targetStatus, fromCol, targetCol);
+  }
+
+  function finalizeCardMove(card, targetStatus, fromCol, targetCol, extra = {}) {
+    const prevStatus = card.status;
+    if (targetStatus === 'bloqueado' && prevStatus !== 'bloqueado') {
+      card.prevStatus = prevStatus;
+    } else if (prevStatus === 'bloqueado' && targetStatus !== 'bloqueado') {
+      card.blockType = '';
+      card.blockReason = '';
+      card.prevStatus = '';
+    }
+
+    if (extra.blockType) card.blockType = extra.blockType;
+    if (extra.blockReason) card.blockReason = extra.blockReason;
+    if (extra.gmud) card.gmud = extra.gmud;
+    if (extra.homolEvidence) card.homolEvidence = extra.homolEvidence;
+
+    card.status = targetStatus;
+    if (targetStatus === 'backlog') {
+      card.sprintId = null;
+    } else if (!card.sprintId) {
+      card.sprintId = state.activeSprintId;
+    }
+
+    if (!card.startedAt && targetStatus === 'em_dev') {
+      card.startedAt = formatNowBr();
+    }
+    if (targetStatus === 'concluido' && !card.completedAt) {
+      card.completedAt = formatNowBr();
+    }
+
+    const u = getUser();
+    card.statusHistory = card.statusHistory || [];
+    card.statusHistory.push({
+      date: formatNowBr(),
+      from: fromCol ? fromCol.label : prevStatus,
+      to: targetCol.label,
+      by: `${u.name} (${u.role})`,
+      note: extra.blockReason ? `${extra.blockType || 'Bloqueio'}: ${extra.blockReason}` : (extra.gmud ? `GMUD: ${extra.gmud}` : '')
+    });
+
+    saveState();
+    renderAll();
+
+    if (targetStatus === 'concluido') {
+      SoundFX.celebrate();
+      toast(`🎉 ${card.dmd} concluída!`, 'success');
+      notify(`✅ Demanda Concluída — ${card.dmd}`, `${card.title} movida para Concluído por ${u.name}.`, 'info');
+    } else if (targetStatus === 'bloqueado') {
+      SoundFX.critical();
+      toast(`🔒 ${card.dmd} marcada como Bloqueada.`, 'warn');
+      notify(`🔒 Demanda Bloqueada — ${card.dmd}`, `${card.title} bloqueada (${extra.blockType || 'Impedimento'}): ${extra.blockReason || ''}`, 'danger');
+    } else {
+      SoundFX.chime();
+      toast(`${card.dmd} → ${targetCol.label}`, 'success');
+    }
+  }
+
+  function shakeCard(cardId) {
+    const el = document.querySelector(`.kanban-card[data-id="${cardId}"]`);
+    if (!el) return;
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+  }
+
+  function openGateModal(card, targetStatus, gateType) {
+    pendingTransition = { cardId: card.id, targetStatus, gateType };
+    const targetCol = getCol(targetStatus);
+    $('#gate-modal-title').textContent = `Regra de Etapa — ${targetCol ? targetCol.label : targetStatus}`;
+    $('#gate-card-summary').textContent = `${card.dmd} — ${card.title}`;
+
+    $$('.gate-step').forEach(s => s.classList.add('hidden'));
+    $('#gate-error').classList.add('hidden');
+
+    const techUsers = getTechUsers();
+    const selDev = $('#gate-assignee');
+    selDev.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+      techUsers.map(d => `<option value="${d.id}" ${card.assigneeId === d.id ? 'selected' : ''}>${d.name}</option>`).join('');
+
+    const existingDoc = getCardDoc(card);
+    if ($('#gate-doc-url')) $('#gate-doc-url').value = existingDoc?.url || '';
+    if ($('#gate-doc-title')) $('#gate-doc-title').value = existingDoc?.title || existingDoc?.name || '';
+    if ($('#gate-homol-url')) $('#gate-homol-url').value = card.homolEvidence?.url || '';
+    if ($('#gate-homol-title')) $('#gate-homol-title').value = card.homolEvidence?.title || card.homolEvidence?.name || '';
+    $('#gate-gmud-input').value = card.gmud || '';
+    $('#gate-block-reason').value = '';
+    if ($('#gate-cancel-reason')) $('#gate-cancel-reason').value = '';
+
+    if (gateType === 'assign') $('#gate-assign-fields').classList.remove('hidden');
+    if (gateType === 'homol') $('#gate-homol-fields').classList.remove('hidden');
+    if (gateType === 'gmud') $('#gate-gmud-fields').classList.remove('hidden');
+    if (gateType === 'block') $('#gate-block-fields').classList.remove('hidden');
+    if (gateType === 'cancel') $('#gate-cancel-fields').classList.remove('hidden');
+
+    $('#modal-gate').classList.remove('hidden');
+  }
+
+  function handleGateConfirm(e) {
+    e.preventDefault();
+    if (!pendingTransition) return;
+    const { cardId, targetStatus, gateType } = pendingTransition;
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) return;
+
+    const fromCol = getCol(card.status);
+    const targetCol = getCol(targetStatus);
+    const errEl = $('#gate-error');
+    errEl.classList.add('hidden');
+
+    if (gateType === 'assign') {
+      const assigneeId = $('#gate-assignee').value;
+      const docUrl = ($('#gate-doc-url')?.value || '').trim();
+      const docTitle = ($('#gate-doc-title')?.value || '').trim();
+      const hasExistingDoc = !!getCardDoc(card);
+
+      if (!assigneeId || assigneeId === 'UNASSIGNED') {
+        SoundFX.denied();
+        errEl.textContent = 'Selecione um desenvolvedor responsável para mover para Pronto p/ Dev.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!hasExistingDoc && !isValidProdespLink(docUrl)) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe um link válido do SharePoint/OneDrive (https://...) para a especificação.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      card.assigneeId = assigneeId;
+      if (docUrl && isValidProdespLink(docUrl)) {
+        card.reqDoc = buildDocObject(docUrl, docTitle);
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol);
+      return;
+    }
+
+    if (gateType === 'homol') {
+      const hUrl = ($('#gate-homol-url')?.value || '').trim();
+      const hTitle = ($('#gate-homol-title')?.value || '').trim();
+      if (!card.homolEvidence && !isValidProdespLink(hUrl)) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe um link válido do SharePoint/OneDrive (https://...) para a evidência de homologação.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (hUrl && isValidProdespLink(hUrl)) {
+        card.homolEvidence = buildDocObject(hUrl, hTitle || 'Evidência de Homologação');
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { homolEvidence: card.homolEvidence });
+      return;
+    }
+
+    if (gateType === 'gmud') {
+      const gmud = $('#gate-gmud-input').value.trim();
+      if (!gmud) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe o número da GMUD / CRQ para concluir a demanda.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { gmud });
+      return;
+    }
+
+    if (gateType === 'block') {
+      const blockType = $('#gate-block-type').value;
+      const blockReason = $('#gate-block-reason').value.trim();
+      if (!blockReason) {
+        SoundFX.denied();
+        errEl.textContent = 'Descreva o motivo do bloqueio/impedimento.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { blockType, blockReason });
+      return;
+    }
+
+    if (gateType === 'cancel') {
+      const cancelReason = $('#gate-cancel-reason').value.trim();
+      if (!cancelReason) {
+        SoundFX.denied();
+        errEl.textContent = 'Informe a justificativa de cancelamento.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      $('#modal-gate').classList.add('hidden');
+      pendingTransition = null;
+      finalizeCardMove(card, targetStatus, fromCol, targetCol, { blockType: 'Cancelamento', blockReason: cancelReason });
+    }
+  }
+
+  function openCardModal(cardId = null, forcedStatus = null) {
+    const isEdit = !!cardId;
+    const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
+    const sp = getSprint(card ? card.sprintId : state.activeSprintId);
+    const isLocked = sp && sp.status === 'encerrada';
+    const techUsers = getTechUsers();
+
+    $('#card-modal-title').textContent = isEdit ? `Demanda — ${card.dmd}` : 'Nova Demanda / Card';
+    $('#card-edit-id').value = isEdit ? card.id : '';
+    $('#card-dmd').value = isEdit ? card.dmd : '';
+    $('#card-title').value = isEdit ? card.title : '';
+    $('#card-sei').value = isEdit ? (card.sei || '') : '';
+    $('#card-gmud').value = isEdit ? (card.gmud || '') : '';
+    $('#card-sp').value = isEdit ? (card.sp || 0) : 5;
+    $('#card-planned').value = isEdit ? (card.planned || 0) : 10;
+    $('#card-executed').value = isEdit ? (card.executed || 0) : 0;
+
+    const selStatus = $('#card-status');
+    selStatus.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+    selStatus.value = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
+
+    const selAss = $('#card-assignee');
+    selAss.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+      techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+    selAss.value = isEdit ? (card.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+
+    const docObj = isEdit ? getCardDoc(card) : null;
+    const docUrlInput = $('#card-doc-url');
+    const docTitleInput = $('#card-doc-title');
+    if (docUrlInput) docUrlInput.value = docObj?.url || '';
+    if (docTitleInput) docTitleInput.value = docObj?.title || docObj?.name || '';
+
+    const docLinkArea = $('#card-doc-preview');
+    if (docLinkArea) {
+      if (docObj && docObj.url) {
+        docLinkArea.innerHTML = `
+          <a href="${docObj.url}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
+            🔗 Abrir no SharePoint / OneDrive: ${docObj.title || docObj.name}
+          </a>
+          <span class="hint" style="display:block;margin-top:4px;">Atualizado por ${docObj.uploadedBy || 'Equipe'} em ${docObj.uploadedAt || ''}</span>
+        `;
+      } else {
+        docLinkArea.innerHTML = `<span class="hint">Nenhum link SharePoint/OneDrive vinculado ainda.</span>`;
+      }
+    }
+
+    const histEl = $('#card-history-list');
+    if (histEl) {
+      const hist = (card && card.statusHistory) || [];
+      histEl.innerHTML = hist.length
+        ? hist.slice().reverse().map(h => `<div class="notif-item"><strong>${h.date}</strong> • ${h.from} → <strong>${h.to}</strong> (${h.by})${h.note ? `<div class="hint">${h.note}</div>` : ''}</div>`).join('')
+        : '<div class="hint">Sem histórico de movimentações.</div>';
+    }
+
+    const canSave = !isLocked && (isPM() || hasAnyRole(['LT', 'REQ', 'DEV', 'QA']));
+    $('#btn-save-card').classList.toggle('hidden', !canSave);
+    $('#btn-delete-card').classList.toggle('hidden', !isEdit || !isPM());
+
+    $('#modal-card').classList.remove('hidden');
+  }
+
+  function handleCardSubmit(e) {
+    e.preventDefault();
+    const editId = $('#card-edit-id').value;
+    const dmd = $('#card-dmd').value.trim();
+    const title = $('#card-title').value.trim();
+    const sei = $('#card-sei').value.trim();
+    const gmud = $('#card-gmud').value.trim();
+    const sp = Math.max(0, parseFloat($('#card-sp').value) || 0);
+    const planned = Math.max(0, parseFloat($('#card-planned').value) || 0);
+    const executed = Math.max(0, parseFloat($('#card-executed').value) || 0);
+    const status = $('#card-status').value;
+    const assigneeId = $('#card-assignee').value;
+    const docUrl = ($('#card-doc-url')?.value || '').trim();
+    const docTitle = ($('#card-doc-title')?.value || '').trim();
+
+    if (!dmd || !title) {
+      SoundFX.denied();
+      return toast('Preencha o ID da Demanda/Story e o Título.', 'error');
+    }
+    if (docUrl && !isValidProdespLink(docUrl)) {
+      SoundFX.denied();
+      return toast('Informe uma URL válida começando com https:// ou http:// para o SharePoint/OneDrive.', 'error');
+    }
+
+    const u = getUser();
+    if (editId) {
+      const card = state.cards.find(c => c.id === editId);
+      if (!card) return;
+      const prevExec = card.executed || 0;
+      const prevStatus = card.status;
+      card.dmd = dmd;
+      card.title = title;
+      card.sei = sei;
+      card.gmud = gmud;
+      card.sp = sp;
+      card.planned = planned;
+      card.executed = executed;
+      card.assigneeId = assigneeId;
+      if (docUrl) {
+        card.reqDoc = buildDocObject(docUrl, docTitle);
+      }
+      if (prevStatus !== status) {
+        card.status = status;
+        card.sprintId = status === 'backlog' ? null : (card.sprintId || state.activeSprintId);
+        card.statusHistory = card.statusHistory || [];
+        card.statusHistory.push({
+          date: formatNowBr(),
+          from: getCol(prevStatus)?.label || prevStatus,
+          to: getCol(status)?.label || status,
+          by: `${u.name} (${u.role})`
+        });
+      }
+      checkHourAlerts(card, prevExec);
+      saveState();
+      SoundFX.chime();
+      toast(`Card ${card.dmd} atualizado!`, 'success');
+    } else {
+      const newCard = {
+        id: 'c_' + Date.now(),
+        sprintId: status === 'backlog' ? null : state.activeSprintId,
+        dmd,
+        storyId: '',
+        title,
+        assigneeId,
+        sp,
+        planned,
+        originalPlanned: planned,
+        executed,
+        rolloverPlanned: 0,
+        sei,
+        gmud,
+        status,
+        homolEvidence: null,
+        source: 'Manual',
+        reqDoc: docUrl ? buildDocObject(docUrl, docTitle) : null,
+        createdAt: Date.now(),
+        startedAt: status === 'em_dev' ? formatNowBr() : null,
+        completedAt: status === 'concluido' ? formatNowBr() : null,
+        workLogs: [],
+        statusHistory: [{
+          date: formatNowBr(),
+          from: 'Criação',
+          to: getCol(status)?.label || status,
+          by: `${u.name} (${u.role})`
+        }],
+        alertedLevels: [],
+        blockType: '',
+        blockReason: '',
+        prevStatus: ''
+      };
+      state.cards.push(newCard);
+      saveState();
+      SoundFX.chime();
+      toast(`Demanda ${newCard.dmd} criada!`, 'success');
+    }
+
+    $('#modal-card').classList.add('hidden');
+    renderAll();
+  }
+
+  function handleDeleteCard() {
+    if (!isPM()) return toast('Apenas o PM pode excluir cards.', 'error');
+    const id = $('#card-edit-id').value;
+    if (!id) return;
+    if (!confirm('Excluir permanentemente esta demanda?')) return;
+    state.cards = state.cards.filter(c => c.id !== id);
+    delete state.billingByCard[id];
+    saveState();
+    $('#modal-card').classList.add('hidden');
+    SoundFX.drop();
+    toast('Demanda removida.', 'info');
+    renderAll();
+  }
+
+  function renderBacklog() {
+    const container = $('#backlog-list');
+    if (!container) return;
+    const sp = getSprint();
+    const isLocked = sp && sp.status === 'encerrada';
+    const backlogCards = getBacklogCards();
+
+    const pill = $('#pill-backlog-count');
+    if (pill) pill.textContent = backlogCards.length;
+
+    if (!backlogCards.length) {
+      container.innerHTML = `
+        <div class="panel-box glass" style="text-align:center;padding:28px;">
+          <p class="hint" style="font-size:13px;">Nenhuma demanda no Backlog no momento.</p>
+          <button type="button" class="btn-primary" style="margin-top:12px;" onclick="window.__openNewBacklogCard && window.__openNewBacklogCard()">+ Nova Demanda no Backlog</button>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = backlogCards.map(c => {
+      const hasDoc = !!getCardDoc(c);
+      return `
+        <div class="glass" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="flex:1;min-width:240px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="card-id">${c.dmd}</span>
+              ${!c.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : `<span class="badge badge-gmud">SEI: ${c.sei}</span>`}
+              ${hasDoc ? '<span class="badge badge-gmud">🔗 DOC</span>' : ''}
+              <span class="badge badge-ext-block">${c.sp || 0} SP • ${c.planned || 0}h</span>
+            </div>
+            <div style="font-size:14px;font-weight:700;">${c.title}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-secondary btn-edit-backlog" data-id="${c.id}">Editar / Doc</button>
+            ${!isLocked ? `<button type="button" class="btn-primary btn-send-sprint" data-id="${c.id}">⚡ Enviar p/ ${sp.name}</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.btn-edit-backlog').forEach(btn => {
+      btn.addEventListener('click', () => openCardModal(btn.dataset.id));
+    });
+
+    container.querySelectorAll('.btn-send-sprint').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const card = state.cards.find(x => x.id === btn.dataset.id);
+        if (!card) return;
+        const u = getUser();
+        card.sprintId = sp.id;
+        card.status = 'afazer';
+        card.statusHistory = card.statusHistory || [];
+        card.statusHistory.push({
+          date: formatNowBr(),
+          from: 'Backlog',
+          to: 'A Fazer',
+          by: `${u.name} (${u.role})`,
+          note: `Planejado na ${sp.name}`
+        });
+        saveState();
+        SoundFX.chime();
+        toast(`${card.dmd} enviada para ${sp.name} (A Fazer)!`, 'success');
+        renderAll();
+      });
+    });
+  }
+
+  function renderTimesheet() {
+    const u = getUser();
+    const sp = getSprint();
+    const isLocked = sp.status === 'encerrada';
+    const techUsers = getTechUsers();
+    const targetUserId = (isPM() || hasAnyRole(['LT'])) && $('#ts-user-select')?.value
+      ? $('#ts-user-select').value
+      : (techUsers.some(t => t.id === u.id) ? u.id : (techUsers[0]?.id || u.id));
+
+    const tsUserSel = $('#ts-user-select');
+    if (tsUserSel) {
+      const canPickUser = isPM() || hasAnyRole(['LT']);
+      tsUserSel.closest('.form-group')?.classList.toggle('hidden', !canPickUser);
+      tsUserSel.innerHTML = techUsers.map(t => `<option value="${t.id}" ${t.id === targetUserId ? 'selected' : ''}>${t.name}</option>`).join('');
+      tsUserSel.value = targetUserId;
+    }
+
+    const stats = getUserCapacityStats(targetUserId, sp.id);
+    const summaryEl = $('#timesheet-summary');
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <div class="ts-box glass"><span>Capacidade Líquida</span><strong>${stats.capNet}h</strong></div>
+        <div class="ts-box glass"><span>Horas em Demandas</span><strong>${stats.execCards}h</strong></div>
+        <div class="ts-box glass"><span>Horas em Rotina</span><strong>${stats.execRoutine}h</strong></div>
+        <div class="ts-box glass"><span>Saldo Restante</span><strong style="color:${stats.saldo < 0 ? 'var(--pink)' : 'var(--emerald)'}">${stats.saldo}h</strong></div>
+      `;
+    }
+
+    const lockedBanner = $('#ts-locked-banner');
+    if (lockedBanner) lockedBanner.classList.toggle('hidden', !isLocked);
+
+    const cardSel = $('#ts-card-select');
+    const sprintCards = getSprintCards(sp.id).filter(c => c.status !== 'cancelado');
+    if (cardSel) {
+      const myCards = sprintCards.filter(c => c.assigneeId === targetUserId);
+      const pool = myCards.length ? myCards : sprintCards;
+      cardSel.innerHTML = pool.map(c => `<option value="${c.id}">${c.dmd} — ${c.title} (${c.executed}h/${c.planned}h)</option>`).join('');
+    }
+
+    const routineCatSel = $('#ts-routine-cat');
+    if (routineCatSel && !routineCatSel.options.length) {
+      routineCatSel.innerHTML = ROUTINE_CATEGORIES.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+    }
+
+    const dateInp = $('#ts-date');
+    if (dateInp && !dateInp.value) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      dateInp.value = (todayIso >= sp.startDate && todayIso <= sp.endDate) ? todayIso : sp.startDate;
+    }
+
+    const logs = getSprintDetailedLogs(sp.id).filter(l => l.userId === targetUserId);
+    const listEl = $('#ts-logs-list');
+    if (!listEl) return;
+
+    if (!logs.length) {
+      listEl.innerHTML = '<div class="panel-box glass"><p class="hint">Nenhum apontamento registrado nesta Sprint para este usuário.</p></div>';
+      return;
+    }
+
+    listEl.innerHTML = logs.slice().reverse().map(l => `
+      <div class="ts-row glass">
+        <div>
+          <span class="badge ${l.type === 'ROTINA' ? 'badge-ext-block' : 'badge-gmud'}">${l.type}</span>
+          <strong style="margin-left:6px;">${l.refId ? l.refId + ' — ' : ''}${l.title}</strong>
+          ${l.detail ? `<div class="hint" style="margin-top:3px;">${l.detail}</div>` : ''}
+        </div>
+        <div class="hint">${formatDateBr(l.date)} • ${l.userName}</div>
+        <div style="text-align:center;"><strong class="neon-cyan">${l.hours}h</strong></div>
+        <div style="text-align:right;">
+          ${!isLocked ? `<button type="button" class="btn-danger btn-del-log" data-log-id="${l.id}">Excluir</button>` : '<span class="hint">Bloqueado</span>'}
+        </div>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('.btn-del-log').forEach(btn => {
+      btn.addEventListener('click', () => deleteTimesheetLog(btn.dataset.logId, targetUserId, sp.id));
+    });
+  }
+
+  function handleTimesheetSubmit(e) {
+    e.preventDefault();
+    const sp = getSprint();
+    if (sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: apontamentos bloqueados.', 'error');
+    }
+
+    const u = getUser();
+    const techUsers = getTechUsers();
+    const targetUserId = (isPM() || hasAnyRole(['LT'])) && $('#ts-user-select')?.value
+      ? $('#ts-user-select').value
+      : (techUsers.some(t => t.id === u.id) ? u.id : (techUsers[0]?.id || u.id));
+    const targetUser = getUser(targetUserId);
+
+    const mode = $('#ts-type')?.value || 'DEMANDA';
+    const dateVal = $('#ts-date')?.value || new Date().toISOString().slice(0, 10);
+    const hours = parseFloat($('#ts-hours')?.value);
+    const detail = ($('#ts-detail')?.value || '').trim();
+
+    if (!hours || hours <= 0 || hours > 24) {
+      SoundFX.denied();
+      return toast('Informe uma quantidade válida de horas (entre 0,5 e 24h).', 'error');
+    }
+
+    const logs = getSprintDetailedLogs(sp.id);
+
+    if (mode === 'ROTINA') {
+      const cat = $('#ts-routine-cat')?.value || ROUTINE_CATEGORIES[0];
+      logs.push({
+        id: 'dl_' + Date.now(),
+        date: dateVal,
+        userId: targetUserId,
+        userName: targetUser.name,
+        type: 'ROTINA',
+        cardId: null,
+        refId: '',
+        title: cat,
+        detail,
+        hours: +hours.toFixed(1)
+      });
+      saveState();
+      SoundFX.chime();
+      toast(`Apontadas ${hours}h de rotina (${cat}) para ${targetUser.name}.`, 'success');
+      $('#ts-hours').value = '';
+      if ($('#ts-detail')) $('#ts-detail').value = '';
+      renderAll();
+      return;
+    }
+
+    const cardId = $('#ts-card-select')?.value;
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) {
+      SoundFX.denied();
+      return toast('Selecione uma demanda válida para apontar horas.', 'error');
+    }
+
+    const prevExec = card.executed || 0;
+    card.executed = +(prevExec + hours).toFixed(1);
+    card.workLogs = card.workLogs || [];
+    card.workLogs.push({
+      date: dateVal,
+      userId: targetUserId,
+      userName: targetUser.name,
+      sprintName: sp.name,
+      hours: +hours.toFixed(1),
+      detail
+    });
+
+    logs.push({
+      id: 'dl_' + Date.now(),
+      date: dateVal,
+      userId: targetUserId,
+      userName: targetUser.name,
+      type: 'DEMANDA',
+      cardId: card.id,
+      refId: card.dmd,
+      title: card.title,
+      detail,
+      hours: +hours.toFixed(1)
+    });
+
+    checkHourAlerts(card, prevExec);
+    saveState();
+    SoundFX.chime();
+    toast(`Apontadas ${hours}h em ${card.dmd} (${targetUser.name}).`, 'success');
+    $('#ts-hours').value = '';
+    if ($('#ts-detail')) $('#ts-detail').value = '';
+    renderAll();
+  }
+
+  function deleteTimesheetLog(logId, userId, sprintId) {
+    const sp = getSprint(sprintId);
+    if (sp && sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: não é possível excluir apontamentos.', 'error');
+    }
+    const logs = getSprintDetailedLogs(sprintId);
+    const idx = logs.findIndex(l => l.id === logId);
+    if (idx === -1) return;
+    const [removed] = logs.splice(idx, 1);
+
+    if (removed.type === 'DEMANDA' && removed.cardId) {
+      const card = state.cards.find(c => c.id === removed.cardId);
+      if (card) {
+        card.executed = Math.max(0, +((card.executed || 0) - (parseFloat(removed.hours) || 0)).toFixed(1));
+        if (Array.isArray(card.workLogs)) {
+          const wIdx = card.workLogs.findIndex(w => w.date === removed.date && w.userId === removed.userId && parseFloat(w.hours) === parseFloat(removed.hours));
+          if (wIdx !== -1) card.workLogs.splice(wIdx, 1);
+        }
+      }
+    }
+
+    saveState();
+    SoundFX.drop();
+    toast('Apontamento removido.', 'info');
+    renderAll();
+  }
+
+  function renderCapacity() {
+    const sp = getSprint();
+    const isLocked = sp.status === 'encerrada';
+    const devUsers = getDevUsers();
+    const canEditBh = (isPM() || hasAnyRole(['LT'])) && !isLocked;
+
+    const baseHoursInp = $('#cap-base-hours');
+    if (baseHoursInp) {
+      baseHoursInp.value = getSprintBaseHours(sp);
+      baseHoursInp.disabled = !canEditBh;
+    }
+
+    const tbody = $('#capacity-table tbody');
+    if (!tbody) return;
+
+    tbody.innerHTML = devUsers.map(dev => {
+      const st = getUserCapacityStats(dev.id, sp.id);
+      const saldoColor = st.saldo < 0 ? 'var(--pink)' : (st.saldo === 0 ? 'var(--amber)' : 'var(--emerald)');
+      return `
+        <tr>
+          <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
+          <td>${st.baseHours}h</td>
+          <td>
+            <input type="number" step="0.5" min="0" max="${Math.max(1, Math.floor(st.baseHours / PRODUCTIVE_HOURS_PER_DAY))}"
+              class="input-dark bh-input" data-uid="${dev.id}" value="${st.bh}"
+              style="width:76px;text-align:center;" ${!canEditBh ? 'disabled' : ''} />
+            <span class="hint">dias</span>
+          </td>
+          <td><strong>${st.capNet}h</strong></td>
+          <td>${st.plannedCards}h</td>
+          <td>${st.execCards}h</td>
+          <td>${st.execRoutine}h</td>
+          <td>${st.pendCards}h</td>
+          <td style="color:${saldoColor};font-weight:700;">${st.saldo}h</td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('.bh-input').forEach(inp => {
+      inp.addEventListener('change', () => {
+        if (!canEditBh) return;
+        const uid = inp.dataset.uid;
+        const maxDays = Math.max(0, Math.floor(getSprintBaseHours(sp) / PRODUCTIVE_HOURS_PER_DAY));
+        const val = Math.max(0, Math.min(maxDays, parseFloat(inp.value) || 0));
+        inp.value = val;
+        sp.bh = sp.bh || {};
+        sp.bh[uid] = val;
+        saveState();
+        SoundFX.drop();
+        renderCapacity();
+        renderDashboard();
+        renderBoard();
+      });
+    });
+
+    const logBody = $('#capacity-logs-table tbody');
+    if (logBody) {
+      const logs = getSprintDetailedLogs(sp.id);
+      if (!logs.length) {
+        logBody.innerHTML = '<tr><td colspan="7" class="hint">Nenhum lançamento registrado na Sprint.</td></tr>';
+      } else {
+        logBody.innerHTML = logs.slice().reverse().map(l => `
+          <tr>
+            <td>${formatDateBr(l.date)}</td>
+            <td>${l.userName}</td>
+            <td><span class="badge ${l.type === 'ROTINA' ? 'badge-ext-block' : 'badge-gmud'}">${l.type}</span></td>
+            <td>${l.refId || '—'}</td>
+            <td><strong>${l.title}</strong>${l.detail ? `<div class="hint">${l.detail}</div>` : ''}</td>
+            <td><strong>${l.hours}h</strong></td>
+            <td>${!isLocked ? `<button type="button" class="btn-danger btn-cap-del-log" data-log-id="${l.id}" data-uid="${l.userId}">Excluir</button>` : '—'}</td>
+          </tr>
+        `).join('');
+
+        logBody.querySelectorAll('.btn-cap-del-log').forEach(btn => {
+          btn.addEventListener('click', () => deleteTimesheetLog(btn.dataset.logId, btn.dataset.uid, sp.id));
+        });
+      }
+    }
+  }
+
+  function handleSaveSprintBaseHours() {
+    const sp = getSprint();
+    if (sp.status === 'encerrada') {
+      SoundFX.denied();
+      return toast('Sprint encerrada: não é possível alterar as horas base.', 'error');
+    }
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem alterar as horas base da Sprint.', 'error');
+    }
+    const val = parseFloat($('#cap-base-hours')?.value);
+    if (!val || val <= 0) {
+      SoundFX.denied();
+      return toast('Informe um valor válido de horas base por recurso para a Sprint.', 'error');
+    }
+    sp.baseHours = +val.toFixed(1);
+    sp.workDays = Math.max(1, Math.round(sp.baseHours / PRODUCTIVE_HOURS_PER_DAY));
+    saveState();
+    SoundFX.chime();
+    toast(`Horas base por recurso da ${sp.name} atualizadas para ${sp.baseHours}h (${sp.workDays} dias × ${PRODUCTIVE_HOURS_PER_DAY}h/dia).`, 'success');
+    renderAll();
+  }
+
+  function exportTimesheetCsv() {
+    const sp = getSprint();
+    const logs = getSprintDetailedLogs(sp.id);
+    const headers = ['Sprint', 'Data', 'Colaborador', 'Tipo', 'ID Demanda', 'Titulo / Categoria', 'Detalhe', 'Horas'];
+    const rows = logs.map(l => [
+      sp.name,
+      l.date,
+      l.userName,
+      l.type,
+      l.refId || '',
+      l.title || '',
+      l.detail || '',
+      l.hours
+    ]);
+    const csv = [headers, ...rows]
+      .map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `apontamentos_${sp.name.toLowerCase().replace(/\s+/g, '_')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('CSV de apontamentos exportado!', 'success');
+  }
+
+  function renderDashboard() {
+    const sp = getSprint();
+    const cards = getSprintCards(sp.id).filter(c => c.status !== 'cancelado');
+    const devUsers = getDevUsers();
+
+    const totalSp = cards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
+    const totalPlanned = cards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
+    const totalExecCards = cards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
+    const totalExecRoutine = devUsers.reduce((a, d) => a + getUserRoutineHours(d.id, sp.id), 0);
+    const totalExec = +(totalExecCards + totalExecRoutine).toFixed(1);
+    const capTotal = devUsers.reduce((a, d) => a + getUserCapacityStats(d.id, sp.id).capNet, 0);
+    const saldoTotal = +(capTotal - totalExec).toFixed(1);
+    const blockedCount = cards.filter(c => c.status === 'bloqueado').length;
+    const critCount = cards.filter(c => c.planned > 0 && (c.executed / c.planned) >= 0.75).length;
+
+    const kpiGrid = $('#kpi-grid');
+    if (kpiGrid) {
+      kpiGrid.innerHTML = `
+        <div class="kpi-card glass">
+          <span>STORY POINTS SPRINT</span>
+          <strong class="neon-cyan">${totalSp} SP</strong>
+          <small>${cards.length} demanda(s) ativa(s)</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>PLANEJADO VS EXECUTADO</span>
+          <strong class="neon-purple">${totalExec}h</strong>
+          <small>${totalExecCards}h demandas + ${totalExecRoutine}h rotina (plan: ${totalPlanned}h)</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>CAPACIDADE LÍQUIDA</span>
+          <strong class="neon-emerald">${capTotal}h</strong>
+          <small>Base ${sp.name} (${getSprintBaseHours(sp)}h/dev • ${devUsers.length} devs)</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>SALDO DE HORAS</span>
+          <strong style="color:${saldoTotal < 0 ? 'var(--pink)' : 'var(--emerald)'}">${saldoTotal}h</strong>
+          <small>${saldoTotal < 0 ? 'Estouro de capacidade' : 'Disponível na Sprint'}</small>
+        </div>
+        <div class="kpi-card glass">
+          <span>RISCOS / BLOQUEIOS</span>
+          <strong class="neon-pink">${blockedCount + critCount}</strong>
+          <small>${blockedCount} bloqueada(s) • ${critCount} ≥75% horas</small>
+        </div>
+      `;
+    }
+
+    const devBars = $('#dev-load-bars');
+    if (devBars) {
+      devBars.innerHTML = devUsers.map(dev => {
+        const st = getUserCapacityStats(dev.id, sp.id);
+        const pct = st.capNet > 0 ? Math.min(120, Math.round((st.execTotal / st.capNet) * 100)) : 0;
+        const barCls = pct >= 100 ? 'danger' : pct >= 75 ? 'warn' : '';
+        return `
+          <div>
+            <div class="bar-row-top">
+              <span><strong>${dev.name}</strong> <span class="hint">(plan: ${st.plannedCards}h • rot: ${st.execRoutine}h)</span></span>
+              <span><strong>${st.execTotal}h</strong> / ${st.capNet}h (${pct}%)</span>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-fill ${barCls}" style="width:${Math.min(100, pct)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const stageBars = $('#stage-distribution-bars');
+    if (stageBars) {
+      const wf = getWorkflow();
+      const maxCol = Math.max(1, ...wf.map(col => cards.filter(c => c.status === col.id).length));
+      stageBars.innerHTML = wf.map(col => {
+        const count = cards.filter(c => c.status === col.id).length;
+        const pct = Math.round((count / maxCol) * 100);
+        return `
+          <div>
+            <div class="bar-row-top">
+              <span>${col.label}</span>
+              <strong>${count}</strong>
+            </div>
+            <div class="progress-wrap">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const radarEl = $('#risk-radar-list');
+    if (radarEl) {
+      const risks = [];
+      cards.forEach(c => {
+        const pct = c.planned > 0 ? Math.round((c.executed / c.planned) * 100) : 0;
+        if (c.status === 'bloqueado') {
+          risks.push({ level: 'danger', text: `🔒 <strong>${c.dmd}</strong> (${c.title}) bloqueada: ${c.blockReason || c.blockType || 'Sem detalhe'}.` });
+        } else if (pct >= 75) {
+          risks.push({ level: pct >= 100 ? 'danger' : 'warn', text: `🔥 <strong>${c.dmd}</strong> (${c.title}) consumiu <strong>${pct}%</strong> (${c.executed}h / ${c.planned}h).` });
+        }
+        if (!c.sei) {
+          risks.push({ level: 'warn', text: `📄 <strong>${c.dmd}</strong> (${c.title}) está sem número de Processo SEI.` });
+        }
+      });
+
+      devUsers.forEach(dev => {
+        const st = getUserCapacityStats(dev.id, sp.id);
+        if (st.saldo < 0) {
+          risks.push({ level: 'danger', text: `⏱️ <strong>${dev.name}</strong> com saldo negativo de <strong>${st.saldo}h</strong> na ${sp.name}.` });
+        }
+      });
+
+      radarEl.innerHTML = risks.length
+        ? risks.map(r => `<div class="radar-item ${r.level}">${r.text}</div>`).join('')
+        : '<div class="radar-item">✅ Nenhum risco crítico identificado na Sprint ativa.</div>';
+    }
+  }
+
+  function getBillingCombinedRows() {
+    const manualRows = Array.isArray(state.billingManualRows) ? state.billingManualRows : [];
+    const boardEligibleCards = state.cards.filter(c => {
+      const hasBillingState = !!state.billingByCard[c.id];
+      return hasBillingState || c.status === 'concluido' || c.status === 'aguard_gmud' || c.status === 'em_homol';
+    });
+
+    const boardRows = boardEligibleCards.map(c => {
+      const b = state.billingByCard[c.id] || {};
+      const estHours = parseFloat(c.planned) || 0;
+      const compHours = b.completedHours !== undefined && b.completedHours !== ''
+        ? parseFloat(b.completedHours) || 0
+        : (parseFloat(c.executed) || 0);
+      const pct = b.progressPct !== undefined && b.progressPct !== ''
+        ? Math.max(0, Math.min(100, parseFloat(b.progressPct) || 0))
+        : (estHours > 0 ? Math.min(100, Math.round((compHours / estHours) * 100)) : (c.status === 'concluido' ? 100 : 0));
+      const devObj = c.assigneeId && c.assigneeId !== 'UNASSIGNED' ? getUser(c.assigneeId) : null;
+      const docObj = getCardDoc(c);
+
+      return {
+        id: `board_${c.id}`,
+        sourceType: 'BOARD',
+        cardId: c.id,
+        title: c.title,
+        dmd: c.dmd,
+        sei: c.sei || '',
+        devName: b.devName || (devObj ? devObj.name.split(' ')[0] : 'A definir'),
+        estimatedHours: estHours,
+        completedHours: compHours,
+        progressPct: pct,
+        dueDate: b.dueDate || (c.completedAt ? c.completedAt.split(' ')[0] : '—'),
+        health: b.health || (c.status === 'bloqueado' ? 'Vermelho' : (pct >= 75 ? 'Amarelo' : 'Verde')),
+        statusText: b.statusText || (getCol(c.status)?.label || c.status),
+        billingStatus: b.billingStatus || 'Não Faturado',
+        evidenceUrl: b.evidenceUrl || (docObj ? docObj.url : ''),
+        approved: !!b.approved,
+        approvedBy: b.approvedBy || '',
+        approvedAt: b.approvedAt || ''
+      };
+    });
+
+    const formattedManual = manualRows.map(m => ({
+      ...m,
+      sourceType: 'MANUAL',
+      cardId: null,
+      estimatedHours: parseFloat(m.estimatedHours) || 0,
+      completedHours: parseFloat(m.completedHours) || 0,
+      progressPct: parseFloat(m.progressPct) || 0,
+      health: m.health || 'Verde',
+      billingStatus: m.billingStatus || 'Não Faturado',
+      evidenceUrl: m.evidenceUrl || '',
+      approved: !!m.approved,
+      approvedBy: m.approvedBy || '',
+      approvedAt: m.approvedAt || ''
+    }));
+
+    return [...formattedManual, ...boardRows];
+  }
+
+  function updateBillingItemField(row, patch) {
+    if (!canOperateBilling()) {
+      SoundFX.denied();
+      return toast('Você não tem permissão para alterar itens de faturamento.', 'error');
+    }
+    if (row.sourceType === 'MANUAL') {
+      const target = state.billingManualRows.find(x => x.id === row.id);
+      if (!target) return;
+      Object.assign(target, patch);
+    } else if (row.sourceType === 'BOARD' && row.cardId) {
+      const current = state.billingByCard[row.cardId] || {};
+      state.billingByCard[row.cardId] = { ...current, ...patch };
+    }
+    saveState();
+  }
+
+  function renderBillingPermissionsBox() {
+    const box = $('#billing-permissions-box');
+    if (!box) return;
+    if (!isPM()) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    const nonPmUsers = getUsers().filter(u => u.role !== 'PM' && u.active !== false);
+    const ops = state.billingPermissions?.operators || [];
+    const creators = state.billingPermissions?.manualCreators || [];
+
+    box.innerHTML = `
+      <h3>🔐 Permissões Delegadas de Faturamento (Configuradas pelo PM)</h3>
+      <div class="grid-2" style="margin-top:8px;">
+        ${nonPmUsers.map(u => {
+          const isOp = ops.includes(u.id);
+          const isCr = creators.includes(u.id);
+          return `
+            <div class="notif-item" style="border-left-color:var(--purple);">
+              <strong>${u.name}</strong> <span class="hint">(${u.role})</span>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;">
+                <label class="checkbox-inline" style="margin-top:0;">
+                  <input type="checkbox" class="bp-op-cb" data-uid="${u.id}" ${isOp ? 'checked' : ''} />
+                  <span>Pode operar / dar OK no faturamento</span>
+                </label>
+                <label class="checkbox-inline" style="margin-top:0;">
+                  <input type="checkbox" class="bp-cr-cb" data-uid="${u.id}" ${isCr ? 'checked' : ''} />
+                  <span>Pode incluir / editar linha manual</span>
+                </label>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    box.querySelectorAll('.bp-op-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const uid = cb.dataset.uid;
+        const setOps = new Set(state.billingPermissions.operators || []);
+        if (cb.checked) setOps.add(uid);
+        else setOps.delete(uid);
+        state.billingPermissions.operators = Array.from(setOps);
+        saveState();
+        SoundFX.drop();
+        renderBilling();
+      });
+    });
+
+    box.querySelectorAll('.bp-cr-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const uid = cb.dataset.uid;
+        const setCr = new Set(state.billingPermissions.manualCreators || []);
+        if (cb.checked) setCr.add(uid);
+        else setCr.delete(uid);
+        state.billingPermissions.manualCreators = Array.from(setCr);
+        saveState();
+        SoundFX.drop();
+        renderBilling();
+      });
+    });
+  }
+
+  function renderBilling() {
+    const tbody = $('#billing-table tbody');
+    if (!tbody) return;
+
+    renderBillingPermissionsBox();
+
+    const searchQ = ($('#billing-search')?.value || '').trim().toLowerCase();
+    const statusFilter = $('#billing-status-filter')?.value || 'ALL';
+    const sourceFilter = $('#billing-source-filter')?.value || 'ALL';
+
+    const canOp = canOperateBilling();
+    const canManual = canCreateManualBilling();
+
+    const btnAddManual = $('#btn-billing-add-manual');
+    if (btnAddManual) btnAddManual.classList.toggle('hidden', !canManual);
+
+    const allRows = getBillingCombinedRows();
+    const filtered = allRows.filter(r => {
+      if (sourceFilter === 'MANUAL' && r.sourceType !== 'MANUAL') return false;
+      if (sourceFilter === 'BOARD' && r.sourceType !== 'BOARD') return false;
+      if (statusFilter !== 'ALL' && (r.billingStatus || 'Não Faturado') !== statusFilter) return false;
+      if (searchQ) {
+        const hay = `${r.dmd} ${r.title} ${r.sei} ${r.devName} ${r.statusText} ${r.approvedBy}`.toLowerCase();
+        if (!hay.includes(searchQ)) return false;
+      }
+      return true;
+    });
+
+    const countEl = $('#billing-count-label');
+    if (countEl) countEl.textContent = `Exibindo ${filtered.length} de ${allRows.length} itens`;
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="12" class="hint" style="text-align:center;padding:24px;">Nenhum item encontrado com os filtros atuais.</td></tr>';
+      return;
+    }
+
+    const approverOptions = Array.from(new Set([...BILLING_APPROVERS_PRESET, ...getUsers().map(u => u.name)]));
+
+    tbody.innerHTML = filtered.map(r => {
+      const badgeSrc = r.sourceType === 'MANUAL'
+        ? '<span class="badge badge-ext-block">Planilha/Manual</span>'
+        : '<span class="badge badge-gmud">Board SPM</span>';
+
+      const healthColor = r.health === 'Verde'
+        ? 'var(--emerald)'
+        : r.health === 'Amarelo'
+          ? 'var(--amber)'
+          : r.health === 'Vermelho'
+            ? 'var(--pink)'
+            : 'var(--text-muted)';
+
+      const hasLink = !!r.evidenceUrl;
+
+      return `
+        <tr data-row-id="${r.id}">
+          <td style="min-width:240px;">
+            ${badgeSrc}
+            <div style="font-weight:700;margin-top:4px;">${r.title}</div>
+          </td>
+          <td style="min-width:140px;"><strong>${r.dmd}</strong></td>
+          <td style="min-width:130px;">${r.sei || '<span class="hint">—</span>'}</td>
+          <td>${r.devName || '—'}</td>
+          <td style="min-width:110px;">
+            <input type="number" step="0.5" min="0" class="input-dark bm-est-inp" value="${r.estimatedHours}" style="width:76px;text-align:center;" ${!canOp ? 'disabled' : ''} />
+          </td>
+          <td style="min-width:95px;">
+            <strong>${r.completedHours}h</strong>
+            <div class="hint">Base/Manual</div>
+          </td>
+          <td style="min-width:95px;">
+            <strong style="color:${r.progressPct >= 100 ? 'var(--emerald)' : 'var(--cyan)'}">${r.progressPct}%</strong>
+          </td>
+          <td style="min-width:170px;">${r.statusText || '—'}</td>
+          <td style="min-width:110px;">${r.dueDate || '—'}</td>
+          <td style="min-width:95px;"><strong style="color:${healthColor}">${r.health}</strong></td>
+          <td style="min-width:220px;">
+            <input type="url" class="input-dark bm-ev-url" value="${r.evidenceUrl || ''}" placeholder="https://...sharepoint.com/..." style="width:100%;font-size:11px;margin-bottom:4px;" ${!canOp ? 'disabled' : ''} />
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              ${hasLink
+                ? `<a href="${r.evidenceUrl}" target="_blank" rel="noopener noreferrer" class="hint" style="color:var(--cyan);text-decoration:underline;">🔗 Abrir Link</a>`
+                : `<span class="hint" style="color:var(--amber);">⚠️ Sem link</span>`
+              }
+              <button type="button" class="btn-secondary bm-save-link-btn" style="padding:3px 8px;font-size:11px;" ${!canOp ? 'disabled' : ''}>Salvar Link</button>
+            </div>
+          </td>
+          <td style="min-width:210px;">
+            <label class="checkbox-inline" style="margin-top:0;margin-bottom:6px;">
+              <input type="checkbox" class="bm-ok-cb" ${r.approved ? 'checked' : ''} ${!canOp ? 'disabled' : ''} />
+              <strong>Marcar OK</strong>
+            </label>
+            <select class="select-dark bm-approver-sel" style="width:100%;font-size:11px;padding:5px 8px;" ${!canOp ? 'disabled' : ''}>
+              <option value="">Quem deu o OK (selecione)...</option>
+              ${approverOptions.map(name => `<option value="${name}" ${r.approvedBy === name ? 'selected' : ''}>${name}</option>`).join('')}
+            </select>
+            ${r.approved && r.approvedBy ? `<div class="hint" style="margin-top:4px;color:var(--emerald);">✅ OK: ${r.approvedBy}${r.approvedAt ? ` (${r.approvedAt})` : ''}</div>` : ''}
+            ${r.sourceType === 'MANUAL' && canManual ? `<button type="button" class="btn-danger bm-del-manual" style="margin-top:6px;padding:3px 8px;font-size:11px;">Excluir Linha</button>` : ''}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('tr[data-row-id]').forEach(tr => {
+      const rowId = tr.dataset.rowId;
+      const row = filtered.find(x => x.id === rowId);
+      if (!row) return;
+
+      tr.querySelector('.bm-est-inp')?.addEventListener('change', (e) => {
+        const est = Math.max(0, parseFloat(e.target.value) || 0);
+        const pct = est > 0 ? Math.min(100, Math.round((row.completedHours / est) * 100)) : 0;
+        updateBillingItemField(row, { estimatedHours: est, progressPct: pct });
+        SoundFX.drop();
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-save-link-btn')?.addEventListener('click', () => {
+        const urlVal = (tr.querySelector('.bm-ev-url')?.value || '').trim();
+        if (urlVal && !isValidProdespLink(urlVal)) {
+          SoundFX.denied();
+          return toast('Informe um link válido (https://...) do SharePoint ou OneDrive.', 'error');
+        }
+        updateBillingItemField(row, { evidenceUrl: urlVal });
+        SoundFX.chime();
+        toast('Link de evidência salvo!', 'success');
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-ok-cb')?.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        const currentApprover = tr.querySelector('.bm-approver-sel')?.value || row.approvedBy || getUser().name;
+        if (checked && !currentApprover) {
+          e.target.checked = false;
+          SoundFX.denied();
+          return toast('Selecione quem deu o OK antes de marcar OK.', 'error');
+        }
+        updateBillingItemField(row, {
+          approved: checked,
+          approvedBy: checked ? currentApprover : '',
+          approvedAt: checked ? formatNowBr() : '',
+          billingStatus: checked ? 'Pronto p/ Faturar' : 'Não Faturado'
+        });
+        SoundFX.chime();
+        toast(checked ? `OK registrado por ${currentApprover}!` : 'OK removido.', checked ? 'success' : 'info');
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-approver-sel')?.addEventListener('change', (e) => {
+        const approver = e.target.value;
+        const isChecked = !!tr.querySelector('.bm-ok-cb')?.checked || !!approver;
+        updateBillingItemField(row, {
+          approved: isChecked,
+          approvedBy: approver,
+          approvedAt: isChecked ? (row.approvedAt || formatNowBr()) : '',
+          billingStatus: isChecked ? 'Pronto p/ Faturar' : 'Não Faturado'
+        });
+        SoundFX.chime();
+        toast(approver ? `Responsável pelo OK definido: ${approver}` : 'Responsável removido.', 'success');
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-del-manual')?.addEventListener('click', () => {
+        if (!confirm(`Excluir a linha manual "${row.title}"?`)) return;
+        state.billingManualRows = state.billingManualRows.filter(x => x.id !== row.id);
+        saveState();
+        SoundFX.drop();
+        toast('Linha manual removida.', 'info');
+        renderBilling();
+      });
+    });
+  }
+
+  function handleAddManualBillingRow() {
+    if (!canCreateManualBilling()) {
+      SoundFX.denied();
+      return toast('Você não tem permissão para incluir linha manual no faturamento.', 'error');
+    }
+    const title = prompt('Título / Descrição da demanda ou entrega:');
+    if (!title || !title.trim()) return;
+    const dmd = prompt('ID Demanda / Story (ex: DMND0003500 • STRY0041000):') || 'MANUAL';
+    const sei = prompt('Processo SEI (opcional):') || '';
+    const devName = prompt('Responsável / Dev:') || 'A definir';
+    const estHours = Math.max(0, parseFloat(prompt('Horas Estimadas (H):', '40')) || 0);
+    const compHours = Math.max(0, parseFloat(prompt('Horas Conclusão (H):', '0')) || 0);
+    const dueDate = prompt('Prazo (ex: 15/12/2026 ou Pendente):') || 'Pendente';
+    const statusText = prompt('Status / Impedimento:', 'A Iniciar') || 'A Iniciar';
+
+    const pct = estHours > 0 ? Math.min(100, Math.round((compHours / estHours) * 100)) : 0;
+
+    const newRow = {
+      id: 'bm_' + Date.now(),
+      title: title.trim(),
+      dmd: dmd.trim(),
+      storyId: '',
+      sei: sei.trim(),
+      devName: devName.trim(),
+      estimatedHours: estHours,
+      completedHours: compHours,
+      progressPct: pct,
+      dueDate: dueDate.trim(),
+      health: pct >= 100 ? 'Verde' : (pct > 0 ? 'Amarelo' : 'Cinza'),
+      statusText: statusText.trim(),
+      billingStatus: 'Não Faturado',
+      evidenceUrl: '',
+      approved: false,
+      approvedBy: '',
+      approvedAt: ''
+    };
+
+    state.billingManualRows.unshift(newRow);
+    saveState();
+    SoundFX.chime();
+    toast('Linha manual adicionada ao faturamento!', 'success');
+    renderBilling();
+  }
+
+  function exportBillingCsv() {
+    const rows = getBillingCombinedRows();
+    const headers = [
+      'Origem', 'Demanda', 'Titulo', 'Processo SEI', 'Dev',
+      'Horas Estimadas', 'Horas Conclusao', 'Concluido (%)',
+      'Status / Impedimento', 'Prazo', 'Saude',
+      'Evidencia SharePoint/OneDrive', 'OK Marcado', 'Quem Deu o OK', 'Data OK'
+    ];
+    const csvRows = rows.map(r => [
+      r.sourceType === 'MANUAL' ? 'Planilha/Manual' : 'Board SPM',
+      r.dmd,
+      r.title,
+      r.sei || '',
+      r.devName || '',
+      r.estimatedHours,
+      r.completedHours,
+      `${r.progressPct}%`,
+      r.statusText || '',
+      r.dueDate || '',
+      r.health || '',
+      r.evidenceUrl || '',
+      r.approved ? 'SIM' : 'NAO',
+      r.approvedBy || '',
+      r.approvedAt || ''
+    ]);
+
+    const csv = [headers, ...csvRows]
+      .map(line => line.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'faturamento_portal_operacoes.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('CSV de faturamento exportado!', 'success');
+  }
+
+  function renderIntegrationsAndConfig() {
+    const cfg = state.config || {};
+    if ($('#cfg-teams-url')) $('#cfg-teams-url').value = cfg.teamsUrl || '';
+    if ($('#cfg-teams-enabled')) $('#cfg-teams-enabled').checked = !!cfg.teamsEnabled;
+    if ($('#cfg-email-service')) $('#cfg-email-service').value = cfg.emailService || '';
+    if ($('#cfg-email-template')) $('#cfg-email-template').value = cfg.emailTemplate || '';
+    if ($('#cfg-email-key')) $('#cfg-email-key').value = cfg.emailKey || '';
+    if ($('#cfg-email-enabled')) $('#cfg-email-enabled').checked = !!cfg.emailEnabled;
+    if ($('#cfg-firebase-url')) $('#cfg-firebase-url').value = cfg.firebaseJson || DEFAULT_FIREBASE_URL;
+    if ($('#cfg-wip-limit')) $('#cfg-wip-limit').value = cfg.wipLimit || 2;
+    if ($('#cfg-pm-bypass')) $('#cfg-pm-bypass').checked = !!cfg.pmBypassSequence;
+
+    renderNotifications();
+    renderUserManagementSection();
+  }
+
+  function handleConfigSubmit(e) {
+    e.preventDefault();
+    if (!isPM()) {
+      SoundFX.denied();
+      return toast('Apenas o PM pode alterar as configurações globais.', 'error');
+    }
+
+    state.config = {
+      ...state.config,
+      teamsUrl: ($('#cfg-teams-url')?.value || '').trim(),
+      teamsEnabled: !!$('#cfg-teams-enabled')?.checked,
+      emailService: ($('#cfg-email-service')?.value || '').trim(),
+      emailTemplate: ($('#cfg-email-template')?.value || '').trim(),
+      emailKey: ($('#cfg-email-key')?.value || '').trim(),
+      emailEnabled: !!$('#cfg-email-enabled')?.checked,
+      firebaseJson: (($('#cfg-firebase-url')?.value || '').trim() || DEFAULT_FIREBASE_URL),
+      wipLimit: Math.max(1, parseInt($('#cfg-wip-limit')?.value, 10) || 2),
+      pmBypassSequence: !!$('#cfg-pm-bypass')?.checked
+    };
+
+    saveState();
+    initFirebaseSync();
+    SoundFX.chime();
+    toast('Configurações salvas e sincronizadas!', 'success');
+    renderAll();
+  }
+
+  function handleCreateSprint(e) {
+    e.preventDefault();
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem criar sprints.', 'error');
+    }
+
+    const name = ($('#new-sprint-name')?.value || '').trim();
+    const startDate = $('#new-sprint-start')?.value || '';
+    const endDate = $('#new-sprint-end')?.value || '';
+    const baseHours = Math.max(1, parseFloat($('#new-sprint-hours')?.value) || (10 * PRODUCTIVE_HOURS_PER_DAY));
+
+    if (!name || !startDate || !endDate) {
+      SoundFX.denied();
+      return toast('Preencha o nome, data de início e data de término da Sprint.', 'error');
+    }
+
+    const newSp = {
+      id: 'sp_' + Date.now(),
+      name,
+      startDate,
+      endDate,
+      workDays: Math.max(1, Math.round(baseHours / PRODUCTIVE_HOURS_PER_DAY)),
+      baseHours,
+      status: 'liberada',
+      bh: {}
+    };
+
+    state.sprints.unshift(newSp);
+    state.activeSprintId = newSp.id;
+    saveState();
+    $('#modal-new-sprint').classList.add('hidden');
+    SoundFX.chime();
+    toast(`${name} criada e ativada!`, 'success');
+    renderAll();
+  }
+
+  function openCloseSprintModal() {
+    const sp = getSprint();
+    if (sp.status === 'encerrada') return toast('Esta Sprint já está encerrada.', 'info');
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem encerrar uma Sprint.', 'error');
+    }
+
+    const pendingCards = getSprintCards(sp.id).filter(c => c.status !== 'concluido' && c.status !== 'cancelado');
+    const nextSprint = state.sprints.find(s => s.id !== sp.id && s.status !== 'encerrada');
+
+    $('#close-sprint-summary').innerHTML = `
+      <p>Você está prestes a encerrar a <strong>${sp.name}</strong> (${formatDateBr(sp.startDate)} → ${formatDateBr(sp.endDate)}).</p>
+      <p style="margin-top:6px;">Demandas pendentes (não concluídas/não canceladas): <strong class="neon-amber">${pendingCards.length}</strong></p>
+      ${nextSprint
+        ? `<p class="hint" style="margin-top:6px;">As demandas pendentes serão movidas automaticamente para a <strong>${nextSprint.name}</strong> mantendo as horas executadas e recalculando o saldo restante.</p>`
+        : `<p class="hint" style="margin-top:6px;">Nenhuma outra Sprint aberta encontrada: uma nova Sprint será criada automaticamente para receber o rollover.</p>`
+      }
+    `;
+
+    $('#modal-close-sprint').classList.remove('hidden');
+  }
+
+  function handleConfirmCloseSprint() {
+    const sp = getSprint();
+    if (!sp || sp.status === 'encerrada') return;
+
+    sp.status = 'encerrada';
+    const pendingCards = getSprintCards(sp.id).filter(c => c.status !== 'concluido' && c.status !== 'cancelado');
+
+    let targetSprint = state.sprints.find(s => s.id !== sp.id && s.status !== 'encerrada');
+    if (pendingCards.length > 0 && !targetSprint) {
+      const nextNum = state.sprints.length + 1;
+      targetSprint = {
+        id: 'sp_' + Date.now(),
+        name: `Sprint ${nextNum}`,
+        startDate: sp.endDate,
+        endDate: sp.endDate,
+        workDays: sp.workDays || 10,
+        baseHours: getSprintBaseHours(sp),
+        status: 'liberada',
+        bh: {}
+      };
+      state.sprints.unshift(targetSprint);
+    }
+
+    const u = getUser();
+    pendingCards.forEach(c => {
+      const rem = Math.max(0, +((parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)).toFixed(1));
+      c.rolloverPlanned = +(c.rolloverPlanned || 0) + rem;
+      c.sprintId = targetSprint.id;
+      c.statusHistory = c.statusHistory || [];
+      c.statusHistory.push({
+        date: formatNowBr(),
+        from: `${sp.name} (${getCol(c.status)?.label || c.status})`,
+        to: `${targetSprint.name} (${getCol(c.status)?.label || c.status})`,
+        by: `${u.name} (${u.role})`,
+        note: `Rollover automático de ${rem}h restantes`
+      });
+    });
+
+    if (targetSprint && pendingCards.length > 0) {
+      state.activeSprintId = targetSprint.id;
+    }
+
+    saveState();
+    $('#modal-close-sprint').classList.add('hidden');
+    SoundFX.celebrate();
+    notify(`🔒 ${sp.name} Encerrada`, `${pendingCards.length} demanda(s) movida(s) para ${targetSprint ? targetSprint.name : 'próxima Sprint'}.`, 'info');
+    toast(`${sp.name} encerrada com sucesso!`, 'success');
+    renderAll();
+  }
+
+  function openWhatIfModal() {
+    const sp = getSprint();
+    const devUsers = getDevUsers();
+    const selDev = $('#whatif-dev');
+    if (selDev) {
+      selDev.innerHTML = devUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+    }
+    if ($('#whatif-extra-hours')) $('#whatif-extra-hours').value = 6;
+    if ($('#whatif-bh-days')) $('#whatif-bh-days').value = 0;
+    updateWhatIfSimulation();
+    $('#modal-whatif').classList.remove('hidden');
+  }
+
+  function updateWhatIfSimulation() {
+    const sp = getSprint();
+    const uid = $('#whatif-dev')?.value;
+    if (!uid) return;
+    const extraHours = parseFloat($('#whatif-extra-hours')?.value) || 0;
+    const extraBhDays = parseFloat($('#whatif-bh-days')?.value) || 0;
+
+    const dev = getUser(uid);
+    const st = getUserCapacityStats(uid, sp.id);
+    const simCapNet = Math.max(0, +(st.capNet - (extraBhDays * PRODUCTIVE_HOURS_PER_DAY)).toFixed(1));
+    const simSaldo = +(simCapNet - st.execCards - st.execRoutine - st.pendCards - extraHours).toFixed(1);
+
+    const out = $('#whatif-impact-box');
+    if (out) {
+      out.innerHTML = `
+        <div><strong>${dev.name}</strong> na <strong>${sp.name}</strong>:</div>
+        <div style="margin-top:6px;">Capacidade Líquida Simulada: <strong>${simCapNet}h</strong> (atual: ${st.capNet}h)</div>
+        <div>Saldo Projetado com +${extraHours}h de demanda e +${extraBhDays}d de folga: <strong style="color:${simSaldo < 0 ? 'var(--pink)' : 'var(--emerald)'}">${simSaldo}h</strong> (atual: ${st.saldo}h)</div>
+      `;
+    }
+  }
+
+  function switchTab(tabName) {
+    if (!canAccessModule(tabName)) {
+      SoundFX.denied();
+      return toast('Seu perfil não possui acesso a este módulo.', 'error');
+    }
+
+    $$('.nav-item[data-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+
+    $$('.tab-panel').forEach(panel => {
+      panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+    });
+
+    renderAll();
+    requestAnimationFrame(() => {
+      if (typeof window.__portalSyncHScroll === 'function') {
+        window.__portalSyncHScroll();
+      }
+    });
+  }
+
+  function renderAll() {
+    applyRoleVisibility();
+    populateSprintSelectors();
+    renderHeaderMeta();
+    renderDashboard();
+    renderBoard();
+    renderCapacity();
+    renderTimesheet();
+    renderBilling();
+    renderCascadeModule();
+    renderAdmin();
+    renderNotifications();
+    if (typeof window.__portalSyncHScroll === 'function') {
+      requestAnimationFrame(window.__portalSyncHScroll);
+    }
+  }
+
+  function renderLoginScreen() {
+    const overlay = $('#login-overlay');
+    if (!overlay) return;
+    if ($('#login-email')) $('#login-email').value = '';
+    if ($('#login-password')) $('#login-password').value = '';
+    const errEl = $('#login-error');
+    if (errEl) errEl.classList.add('hidden');
+    overlay.classList.remove('hidden');
+    $('.app-shell')?.classList.add('hidden');
+    setTimeout(() => $('#login-email')?.focus(), 50);
+  }
+
+  function handleLoginSubmit(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const emailInput = ($('#login-email')?.value || '').trim().toLowerCase();
+    const pass = $('#login-password')?.value || '';
+    const errEl = $('#login-error');
+
+    const user = getUsers().find(
+      u => u.active !== false && (u.email || '').trim().toLowerCase() === emailInput
+    );
+
+    if (!user || user.pass !== pass) {
+      SoundFX.denied();
+      if (errEl) {
+        errEl.textContent = 'E-mail corporativo ou senha inválidos.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    currentUserId = user.id;
+    sessionStorage.setItem(SESSION_USER_KEY, user.id);
+    $('#login-overlay')?.classList.add('hidden');
+    $('.app-shell')?.classList.remove('hidden');
+
+    SoundFX.chime();
+    toast(`Bem-vindo(a), ${user.name}!`, 'success');
+    renderAll();
+    openForcePasswordIfNeeded();
+  }
+
+  function handleLogout() {
+    currentUserId = null;
+    sessionStorage.removeItem(SESSION_USER_KEY);
+    SoundFX.drop();
+    renderLoginScreen();
+  }
+
+  function bindEvents() {
+    $('#login-form')?.addEventListener('submit', handleLoginSubmit);
+    $('#btn-login')?.addEventListener('click', handleLoginSubmit);
+    $('#btn-logout')?.addEventListener('click', handleLogout);
+
+    $('#btn-theme-toggle')?.addEventListener('click', toggleTheme);
+    $('#btn-sound-toggle')?.addEventListener('click', () => {
+      const on = SoundFX.toggle();
+      $('#btn-sound-toggle').textContent = on ? '🔊 Som' : '🔇 Mudo';
+      toast(on ? 'Efeitos sonoros ativados.' : 'Efeitos sonoros silenciados.', 'info');
+    });
+
+    $$('.nav-item[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('#current-role-select')?.addEventListener('change', (e) => {
+      const targetUser = getUsers().find(u => u.id === e.target.value && u.active !== false);
+      if (!targetUser) return;
+      currentUserId = targetUser.id;
+      sessionStorage.setItem(SESSION_USER_KEY, targetUser.id);
+      SoundFX.chime();
+      toast(`Perfil alternado para ${targetUser.name} (${targetUser.role}).`, 'info');
+      renderAll();
+      openForcePasswordIfNeeded();
+    });
+
+    $('#sprint-select')?.addEventListener('change', (e) => {
+      state.activeSprintId = e.target.value;
+      saveState();
+      SoundFX.drop();
+      renderAll();
+    });
+
+    $('#btn-new-sprint')?.addEventListener('click', () => {
+      if ($('#new-sprint-name')) $('#new-sprint-name').value = `Sprint ${state.sprints.length + 14}`;
+      if ($('#new-sprint-hours')) $('#new-sprint-hours').value = 10 * PRODUCTIVE_HOURS_PER_DAY;
+      $('#modal-new-sprint')?.classList.remove('hidden');
+    });
+    $('#form-new-sprint')?.addEventListener('submit', handleCreateSprint);
+
+    $('#btn-close-sprint')?.addEventListener('click', openCloseSprintModal);
+    $('#btn-confirm-close-sprint')?.addEventListener('click', handleConfirmCloseSprint);
+
+    $('#btn-whatif')?.addEventListener('click', openWhatIfModal);
+    $('#whatif-dev')?.addEventListener('change', updateWhatIfSimulation);
+    $('#whatif-extra-hours')?.addEventListener('input', updateWhatIfSimulation);
+    $('#whatif-bh-days')?.addEventListener('input', updateWhatIfSimulation);
+
+    $('#filter-dev')?.addEventListener('change', renderBoard);
+    $('#filter-tag')?.addEventListener('change', renderBoard);
+
+    $('#btn-new-card')?.addEventListener('click', () => {
+      createTargetStatus = 'afazer';
+      openCardModal(null, 'afazer');
+    });
+    window.__openNewBacklogCard = () => {
+      createTargetStatus = 'backlog';
+      openCardModal(null, 'backlog');
+    };
+
+    $('#form-card')?.addEventListener('submit', handleCardSubmit);
+    $('#btn-delete-card')?.addEventListener('click', handleDeleteCard);
+    $('#form-gate')?.addEventListener('submit', handleGateConfirm);
+
+    $('#ts-type')?.addEventListener('change', (e) => {
+      const isRoutine = e.target.value === 'ROTINA';
+      $('#ts-card-group')?.classList.toggle('hidden', isRoutine);
+      $('#ts-routine-group')?.classList.toggle('hidden', !isRoutine);
+    });
+    $('#ts-user-select')?.addEventListener('change', renderTimesheet);
+    $('#form-timesheet')?.addEventListener('submit', handleTimesheetSubmit);
+    $('#btn-export-ts-csv')?.addEventListener('click', exportTimesheetCsv);
+
+    $('#btn-save-base-hours')?.addEventListener('click', handleSaveSprintBaseHours);
+
+    $('#billing-search')?.addEventListener('input', renderBilling);
+    $('#billing-status-filter')?.addEventListener('change', renderBilling);
+    $('#billing-source-filter')?.addEventListener('change', renderBilling);
+    $('#btn-billing-add-manual')?.addEventListener('click', handleAddManualBillingRow);
+    $('#btn-export-billing-csv')?.addEventListener('click', exportBillingCsv);
+
+    $('#form-config')?.addEventListener('submit', handleConfigSubmit);
+    $('#btn-reset-demo-data')?.addEventListener('click', resetDemoDataForProduction);
+    $('#btn-reset-workflow')?.addEventListener('click', () => {
+      if (!isPM()) return toast('Apenas o PM pode restaurar o workflow padrão.', 'error');
+      state.workflow = structuredClone(DEFAULT_WORKFLOW);
+      saveState();
+      SoundFX.chime();
+      toast('Workflow padrão restaurado!', 'success');
+      renderAll();
+    });
+
+    $('#btn-clear-notifs')?.addEventListener('click', () => {
+      state.notifications = [];
+      saveState();
+      renderNotifications();
+      renderHeaderAndUser();
+    });
+
+    $$('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.closeModal;
+        const modal = document.getElementById(targetId);
+        if (modal) modal.classList.add('hidden');
+        if (targetId === 'modal-gate') pendingTransition = null;
+      });
+    });
+
+    $$('.modal-backdrop').forEach(backdrop => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop && backdrop.id !== 'modal-force-password') {
+          backdrop.classList.add('hidden');
+          if (backdrop.id === 'modal-gate') pendingTransition = null;
+        }
+      });
+    });
+    $$('.modal-backdrop').forEach(backdrop => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop && backdrop.id !== 'modal-force-password') {
+          backdrop.classList.add('hidden');
+          if (backdrop.id === 'modal-gate') pendingTransition = null;
+        }
+      });
+    });
+
+    $('#btn-new-cascade')?.addEventListener('click', () => openCascadeModal(null));
+    $('#form-cascade')?.addEventListener('submit', handleCascadeSubmit);
+    $('#btn-cas-delete')?.addEventListener('click', handleDeleteCascadeItem);
+    $('#btn-export-cascade-csv')?.addEventListener('click', exportCascadeItemsCsv);
+    $('#btn-export-cascade-gantt')?.addEventListener('click', exportCascadeGanttVisual);
+    $('#cascade-filter-sprint')?.addEventListener('change', renderCascadeModule);
+    $('#cascade-filter-dev')?.addEventListener('change', renderCascadeModule);
+    $('#cascade-filter-phase')?.addEventListener('change', renderCascadeModule);
+  }
+
+  function initSingleFloatingHorizontalScrollbar() {
+    if (window.__portalFloatingHScrollInit) return;
+    window.__portalFloatingHScrollInit = true;
+
+    let floatingBar = document.getElementById('portal-floating-hscroll');
+    if (!floatingBar) {
+      floatingBar = document.createElement('div');
+      floatingBar.id = 'portal-floating-hscroll';
+      floatingBar.style.cssText = [
+        'position:fixed',
+        'left:0',
+        'right:0',
+        'bottom:0',
+        'height:16px',
+        'overflow-x:auto',
+        'overflow-y:hidden',
+        'z-index:950',
+        'display:none',
+        'background:rgba(10,15,28,0.92)',
+        'border-top:1px solid rgba(0,243,255,0.25)',
+        'backdrop-filter:blur(8px)'
+      ].join(';');
+      document.body.appendChild(floatingBar);
+    }
+
+    let innerSpacer = floatingBar.querySelector('.portal-hscroll-spacer');
+    if (!innerSpacer) {
+      innerSpacer = document.createElement('div');
+      innerSpacer.className = 'portal-hscroll-spacer';
+      innerSpacer.style.cssText = 'height:1px;width:1px;';
+      floatingBar.appendChild(innerSpacer);
+    }
+
+    let activeScroller = null;
+    let isSyncingFromBar = false;
+    let isSyncingFromScroller = false;
+    let rafId = null;
+
+    function getVisibleOverflowContainer() {
+      const panels = Array.from(document.querySelectorAll('.tab-panel'));
+      const activePanel = panels.find(p => p.classList.contains('active')) || document;
+      const candidates = Array.from(activePanel.querySelectorAll('.table-responsive, .kanban-board'));
+
+      for (const el of candidates) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        if (el.scrollWidth > el.clientWidth + 4) {
+          return el;
+        }
+      }
+      return null;
+    }
+
+    function applyNativeScrollSuppression(scroller, suppress) {
+      document.querySelectorAll('.table-responsive').forEach(box => {
+        if (suppress && box === scroller) {
+          box.style.overflowX = 'hidden';
+        } else {
+          box.style.overflowX = '';
+        }
+      });
+    }
+
+    function syncFloatingBar() {
+      rafId = null;
+      const scroller = getVisibleOverflowContainer();
+
+      if (!scroller) {
+        activeScroller = null;
+        applyNativeScrollSuppression(null, false);
+        floatingBar.style.display = 'none';
+        return;
+      }
+
+      const rect = scroller.getBoundingClientRect();
+      const needsFloating = scroller.scrollWidth > scroller.clientWidth + 4;
+      const isOffscreenBottom = rect.bottom > window.innerHeight - 24;
+
+      if (!needsFloating || !isOffscreenBottom) {
+        activeScroller = scroller;
+        applyNativeScrollSuppression(null, false);
+        floatingBar.style.display = 'none';
+        return;
+      }
+
+      activeScroller = scroller;
+      applyNativeScrollSuppression(scroller, true);
+
+      const leftOffset = Math.max(0, rect.left);
+      const widthPx = Math.max(120, Math.min(rect.width, window.innerWidth - leftOffset));
+
+      floatingBar.style.left = `${leftOffset}px`;
+      floatingBar.style.width = `${widthPx}px`;
+      floatingBar.style.right = 'auto';
+      floatingBar.style.display = 'block';
+
+      innerSpacer.style.width = `${scroller.scrollWidth}px`;
+
+      isSyncingFromScroller = true;
+      floatingBar.scrollLeft = scroller.scrollLeft;
+      isSyncingFromScroller = false;
+    }
+
+    function scheduleSync() {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(syncFloatingBar);
+    }
+
+    floatingBar.addEventListener('scroll', () => {
+      if (isSyncingFromScroller || !activeScroller) return;
+      isSyncingFromBar = true;
+      activeScroller.scrollLeft = floatingBar.scrollLeft;
+      isSyncingFromBar = false;
+    }, { passive: true });
+
+    document.addEventListener('scroll', (e) => {
+      if (e.target === floatingBar) return;
+      if (activeScroller && e.target === activeScroller && !isSyncingFromBar) {
+        isSyncingFromScroller = true;
+        floatingBar.scrollLeft = activeScroller.scrollLeft;
+        isSyncingFromScroller = false;
+      }
+      scheduleSync();
+    }, { passive: true, capture: true });
+
+    window.addEventListener('resize', scheduleSync, { passive: true });
+
+    window.__portalSyncHScroll = scheduleSync;
+    scheduleSync();
+  }
+const CASCADE_PHASES = [
+    { id: 'levantamento', label: 'Levantamento' },
+    { id: 'desenho', label: 'Desenho Técnico' },
+    { id: 'construcao', label: 'Construção / Dev' },
+    { id: 'homologacao', label: 'Homologação / QA' },
+    { id: 'implantacao', label: 'GMUD / Implantação' }
+  ];
+
+  let editingCascadeId = null;
+
+  function getCascadeItems() {
+    state.cascadeItems = Array.isArray(state.cascadeItems) ? state.cascadeItems : [];
+    return state.cascadeItems;
+  }
+
+  function getCascadePhaseLabel(phaseId) {
+    return CASCADE_PHASES.find(p => p.id === phaseId)?.label || phaseId || 'Levantamento';
+  }
+
+  function getCascadeSprintHoursForUser(userId, sprintId = state.activeSprintId) {
+    const items = getCascadeItems().filter(
+      it => it.sprintId === sprintId && it.assigneeId === userId && it.status !== 'cancelado'
+    );
+    const planned = +items.reduce((acc, it) => acc + (parseFloat(it.planned) || 0), 0).toFixed(1);
+    const executed = +items.reduce((acc, it) => acc + (parseFloat(it.executed) || 0), 0).toFixed(1);
+    const pending = +items
+      .filter(it => it.status !== 'concluido')
+      .reduce((acc, it) => acc + Math.max(0, (parseFloat(it.planned) || 0) - (parseFloat(it.executed) || 0)), 0)
+      .toFixed(1);
+    return { planned, executed, pending, items };
+  }
+
+  function getCascadeBoardCards(sprintId = state.activeSprintId) {
+    return getCascadeItems()
+      .filter(it => it.sprintId === sprintId && it.showOnBoard !== false && it.status !== 'cancelado')
+      .map(it => ({
+        id: it.id,
+        sprintId: it.sprintId,
+        dmd: it.code || it.dmd || 'CASC',
+        storyId: '',
+        title: it.title,
+        assigneeId: it.assigneeId || 'UNASSIGNED',
+        sp: parseFloat(it.sp) || 0,
+        planned: parseFloat(it.planned) || 0,
+        executed: parseFloat(it.executed) || 0,
+        sei: it.sei || '',
+        gmud: it.gmud || '',
+        status: it.status || 'afazer',
+        reqDoc: it.reqDoc || null,
+        blockType: it.blockType || '',
+        blockReason: it.blockReason || '',
+        isCascade: true,
+        cascadePhase: it.phase || 'levantamento',
+        cascadeStart: it.startDate || '',
+        cascadeEnd: it.endDate || ''
+      }));
+  }
+
+  function openCascadeModal(itemId = null) {
+    const isEdit = !!itemId;
+    const item = isEdit ? getCascadeItems().find(x => x.id === itemId) : null;
+    editingCascadeId = isEdit ? item.id : null;
+
+    const sp = getSprint();
+    const devUsers = getDevUsers();
+    const allItems = getCascadeItems().filter(x => x.id !== itemId);
+
+    if ($('#cascade-modal-title')) {
+      $('#cascade-modal-title').textContent = isEdit
+        ? `Editar Demanda em Cascata — ${item.code || item.dmd || ''}`
+        : 'Nova Demanda / Etapa em Cascata';
+    }
+
+    if ($('#cas-code')) $('#cas-code').value = isEdit ? (item.code || '') : `CASC-${String(getCascadeItems().length + 1).padStart(3, '0')}`;
+    if ($('#cas-dmd')) $('#cas-dmd').value = isEdit ? (item.dmd || '') : '';
+    if ($('#cas-title')) $('#cas-title').value = isEdit ? (item.title || '') : '';
+    if ($('#cas-sei')) $('#cas-sei').value = isEdit ? (item.sei || '') : '';
+    if ($('#cas-gmud')) $('#cas-gmud').value = isEdit ? (item.gmud || '') : '';
+
+    const phaseSel = $('#cas-phase');
+    if (phaseSel) {
+      phaseSel.innerHTML = CASCADE_PHASES.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+      phaseSel.value = isEdit ? (item.phase || 'levantamento') : 'levantamento';
+    }
+
+    const sprintSel = $('#cas-sprint');
+    if (sprintSel) {
+      sprintSel.innerHTML = `<option value="">Sem vínculo de Sprint</option>` +
+        state.sprints.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+      sprintSel.value = isEdit ? (item.sprintId || '') : (sp?.id || '');
+    }
+
+    const devSel = $('#cas-assignee');
+    if (devSel) {
+      devSel.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+        devUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      devSel.value = isEdit ? (item.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+    }
+
+    const depSel = $('#cas-depends-on');
+    if (depSel) {
+      depSel.innerHTML = `<option value="">Nenhuma dependência</option>` +
+        allItems.map(x => `<option value="${x.id}">${x.code || x.dmd || x.id} — ${x.title}</option>`).join('');
+      depSel.value = isEdit ? (item.dependsOn || '') : '';
+    }
+
+    if ($('#cas-start')) $('#cas-start').value = isEdit ? (item.startDate || '') : (sp?.startDate || '');
+    if ($('#cas-end')) $('#cas-end').value = isEdit ? (item.endDate || '') : (sp?.endDate || '');
+    if ($('#cas-planned')) $('#cas-planned').value = isEdit ? (item.planned ?? 12) : 12;
+    if ($('#cas-executed')) $('#cas-executed').value = isEdit ? (item.executed ?? 0) : 0;
+
+    const statusSel = $('#cas-status');
+    if (statusSel) {
+      statusSel.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+      statusSel.value = isEdit ? (item.status || 'afazer') : 'afazer';
+    }
+
+    const boardCb = $('#cas-show-board');
+    if (boardCb) {
+      boardCb.checked = isEdit ? (item.showOnBoard !== false) : true;
+    }
+
+    const docObj = isEdit ? getCardDoc(item) : null;
+    if ($('#cas-doc-url')) $('#cas-doc-url').value = docObj?.url || '';
+    if ($('#cas-doc-title')) $('#cas-doc-title').value = docObj?.title || '';
+
+    $('#btn-cas-delete')?.classList.toggle('hidden', !isEdit || !isPM());
+    $('#modal-cascade')?.classList.remove('hidden');
+  }
+
+  function handleCascadeSubmit(e) {
+    e.preventDefault();
+    const code = ($('#cas-code')?.value || '').trim() || `CASC-${Date.now().toString().slice(-4)}`;
+    const dmd = ($('#cas-dmd')?.value || '').trim();
+    const title = ($('#cas-title')?.value || '').trim();
+    const sei = ($('#cas-sei')?.value || '').trim();
+    const gmud = ($('#cas-gmud')?.value || '').trim();
+    const phase = $('#cas-phase')?.value || 'levantamento';
+    const sprintId = $('#cas-sprint')?.value || null;
+    const assigneeId = $('#cas-assignee')?.value || 'UNASSIGNED';
+    const dependsOn = $('#cas-depends-on')?.value || '';
+    const startDate = $('#cas-start')?.value || '';
+    const endDate = $('#cas-end')?.value || '';
+    const planned = Math.max(0, parseFloat($('#cas-planned')?.value) || 0);
+    const executed = Math.max(0, parseFloat($('#cas-executed')?.value) || 0);
+    const status = $('#cas-status')?.value || 'afazer';
+    const showOnBoard = !!$('#cas-show-board')?.checked;
+    const docUrl = ($('#cas-doc-url')?.value || '').trim();
+    const docTitle = ($('#cas-doc-title')?.value || '').trim();
+
+    if (!title) {
+      SoundFX.denied();
+      return toast('Informe o título da demanda/etapa em cascata.', 'error');
+    }
+    if (startDate && endDate && endDate < startDate) {
+      SoundFX.denied();
+      return toast('A data de término não pode ser anterior à data de início.', 'error');
+    }
+    if (docUrl && !isValidProdespLink(docUrl)) {
+      SoundFX.denied();
+      return toast('Informe um link válido (https://...) para o SharePoint/OneDrive.', 'error');
+    }
+
+    const items = getCascadeItems();
+    if (editingCascadeId) {
+      const target = items.find(x => x.id === editingCascadeId);
+      if (!target) return;
+      const prevExec = target.executed || 0;
+      Object.assign(target, {
+        code,
+        dmd: dmd || code,
+        title,
+        sei,
+        gmud,
+        phase,
+        sprintId,
+        assigneeId,
+        dependsOn,
+        startDate,
+        endDate,
+        planned,
+        executed,
+        status,
+        showOnBoard,
+        reqDoc: docUrl ? buildDocObject(docUrl, docTitle) : target.reqDoc
+      });
+      if (executed > prevExec && executed >= planned && planned > 0) {
+        notify(`✅ Etapa Cascata Concluída — ${code}`, `${title} atingiu ${executed}h/${planned}h.`, 'info');
+      }
+      saveState();
+      SoundFX.chime();
+      toast(`Demanda em cascata ${code} atualizada!`, 'success');
+    } else {
+      items.push({
+        id: 'cas_' + Date.now(),
+        code,
+        dmd: dmd || code,
+        title,
+        sei,
+        gmud,
+        phase,
+        sprintId,
+        assigneeId,
+        dependsOn,
+        startDate,
+        endDate,
+        planned,
+        executed,
+        status,
+        showOnBoard,
+        reqDoc: docUrl ? buildDocObject(docUrl, docTitle) : null,
+        createdAt: Date.now()
+      });
+      saveState();
+      SoundFX.chime();
+      toast(`Demanda em cascata ${code} criada!`, 'success');
+    }
+
+    editingCascadeId = null;
+    $('#modal-cascade')?.classList.add('hidden');
+    renderAll();
+  }
+
+  function handleDeleteCascadeItem() {
+    if (!editingCascadeId) return;
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem excluir itens da cascata.', 'error');
+    }
+    if (!confirm('Excluir este item da cascata?')) return;
+    state.cascadeItems = getCascadeItems().filter(x => x.id !== editingCascadeId);
+    editingCascadeId = null;
+    saveState();
+    $('#modal-cascade')?.classList.add('hidden');
+    SoundFX.drop();
+    toast('Item da cascata removido.', 'info');
+    renderAll();
+  }
+
+  function renderCascadeGantt(items) {
+    const container = $('#cascade-gantt-chart');
+    if (!container) return;
+
+    const dated = items.filter(it => it.startDate && it.endDate);
+    if (!dated.length) {
+      container.innerHTML = '<div class="hint" style="padding:16px;">Defina data de início e fim nas etapas da cascata para visualizar o gráfico de Gantt.</div>';
+      return;
+    }
+
+    const dayMs = 86400000;
+    const parseDay = (iso) => new Date(`${iso}T00:00:00`).getTime();
+    const minTs = Math.min(...dated.map(it => parseDay(it.startDate)));
+    const maxTs = Math.max(...dated.map(it => parseDay(it.endDate)));
+    const totalDays = Math.max(1, Math.round((maxTs - minTs) / dayMs) + 1);
+
+    const dayHeaders = [];
+    for (let i = 0; i < totalDays; i++) {
+      const d = new Date(minTs + i * dayMs);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      dayHeaders.push(`<div class="gantt-day-col">${dd}/${mm}</div>`);
+    }
+
+    const rowsHtml = dated.map(it => {
+      const startIdx = Math.max(0, Math.round((parseDay(it.startDate) - minTs) / dayMs));
+      const spanDays = Math.max(1, Math.round((parseDay(it.endDate) - parseDay(it.startDate)) / dayMs) + 1);
+      const leftPct = (startIdx / totalDays) * 100;
+      const widthPct = Math.min(100 - leftPct, (spanDays / totalDays) * 100);
+      const pctDone = it.planned > 0 ? Math.min(100, Math.round(((it.executed || 0) / it.planned) * 100)) : 0;
+      const dev = it.assigneeId && it.assigneeId !== 'UNASSIGNED' ? getUser(it.assigneeId) : null;
+      const depItem = it.dependsOn ? getCascadeItems().find(x => x.id === it.dependsOn) : null;
+      const depBlocked = depItem && depItem.status !== 'concluido';
+
+      return `
+        <div class="gantt-row">
+          <div class="gantt-task-info">
+            <div>
+              <strong>${it.code || it.dmd}</strong> • <span class="badge badge-cascade">${getCascadePhaseLabel(it.phase)}</span>
+            </div>
+            <div class="gantt-task-title">${it.title}</div>
+            <div class="hint">
+              👤 ${dev ? dev.name.split(' ')[0] : 'A definir'} • ${it.executed || 0}h / ${it.planned || 0}h (${pctDone}%)
+              ${depItem ? ` • 🔗 Dep: ${depItem.code || depItem.dmd}${depBlocked ? ' ⚠️' : ''}` : ''}
+            </div>
+          </div>
+          <div class="gantt-timeline-track" style="--gantt-cols:${totalDays};">
+            <div class="gantt-grid-bg">${dayHeaders.join('')}</div>
+            <div class="gantt-bar ${it.status === 'bloqueado' ? 'is-blocked' : ''}"
+                 style="left:${leftPct}%;width:${widthPct}%;"
+                 title="${it.title} (${formatDateBr(it.startDate)} → ${formatDateBr(it.endDate)})">
+              <div class="gantt-bar-fill" style="width:${pctDone}%;"></div>
+              <span class="gantt-bar-label">${pctDone}%</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="gantt-wrapper">
+        <div class="gantt-header">
+          <div class="gantt-task-col-head">Etapa / Demanda</div>
+          <div class="gantt-days-head" style="grid-template-columns:repeat(${totalDays}, minmax(54px, 1fr));">
+            ${dayHeaders.join('')}
+          </div>
+        </div>
+        <div class="gantt-body">${rowsHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderCascadeModule() {
+    const tbody = $('#cascade-table tbody');
+    if (!tbody) return;
+
+    const sp = getSprint();
+    const filterSprint = $('#cascade-filter-sprint')?.value || 'ALL';
+    const filterDev = $('#cascade-filter-dev')?.value || 'ALL';
+    const filterPhase = $('#cascade-filter-phase')?.value || 'ALL';
+
+    const devFilterSel = $('#cascade-filter-dev');
+    if (devFilterSel && devFilterSel.options.length <= 1) {
+      devFilterSel.innerHTML = `<option value="ALL">Todos os Devs</option>` +
+        getDevUsers().map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      devFilterSel.value = filterDev;
+    }
+
+    const sprintFilterSel = $('#cascade-filter-sprint');
+    if (sprintFilterSel && sprintFilterSel.options.length <= 1) {
+      sprintFilterSel.innerHTML = `<option value="ALL">Todas as Sprints</option><option value="ACTIVE">${sp?.name || 'Sprint Atual'}</option>` +
+        state.sprints.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+      sprintFilterSel.value = filterSprint;
+    }
+
+    const allItems = getCascadeItems();
+    const filtered = allItems.filter(it => {
+      if (filterSprint === 'ACTIVE' && it.sprintId !== sp?.id) return false;
+      if (filterSprint !== 'ALL' && filterSprint !== 'ACTIVE' && it.sprintId !== filterSprint) return false;
+      if (filterDev !== 'ALL' && it.assigneeId !== filterDev) return false;
+      if (filterPhase !== 'ALL' && it.phase !== filterPhase) return false;
+      return true;
+    });
+
+    const totalPlanned = filtered.reduce((a, x) => a + (parseFloat(x.planned) || 0), 0);
+    const totalExec = filtered.reduce((a, x) => a + (parseFloat(x.executed) || 0), 0);
+    const onBoardCount = filtered.filter(x => x.sprintId === sp?.id && x.showOnBoard !== false).length;
+
+    const kpiBox = $('#cascade-kpis');
+    if (kpiBox) {
+      kpiBox.innerHTML = `
+        <div class="kpi-card glass"><span>ETAPAS / ITENS</span><strong class="neon-cyan">${filtered.length}</strong><small>Total filtrado na cascata</small></div>
+        <div class="kpi-card glass"><span>HORAS PLANEJADAS</span><strong class="neon-purple">${totalPlanned}h</strong><small>Vinculadas aos recursos</small></div>
+        <div class="kpi-card glass"><span>HORAS EXECUTADAS</span><strong class="neon-emerald">${totalExec}h</strong><small>Progresso acumulado</small></div>
+        <div class="kpi-card glass"><span>NO BOARD (${sp?.name || 'Sprint'})</span><strong style="color:#34d399;">${onBoardCount}</strong><small>Destaque verde + CASCATA</small></div>
+      `;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="hint" style="text-align:center;padding:20px;">Nenhuma demanda em cascata cadastrada com este filtro.</td></tr>';
+    } else {
+      tbody.innerHTML = filtered.map(it => {
+        const spObj = state.sprints.find(s => s.id === it.sprintId);
+        const dev = it.assigneeId && it.assigneeId !== 'UNASSIGNED' ? getUser(it.assigneeId) : null;
+        const saldo = +((parseFloat(it.planned) || 0) - (parseFloat(it.executed) || 0)).toFixed(1);
+        return `
+          <tr>
+            <td><strong>${it.code || it.dmd}</strong><div class="hint">${it.dmd || ''}</div></td>
+            <td><strong>${it.title}</strong>${it.sei ? `<div class="hint">SEI: ${it.sei}</div>` : ''}</td>
+            <td><span class="badge badge-cascade">${getCascadePhaseLabel(it.phase)}</span></td>
+            <td>${spObj ? spObj.name : '<span class="hint">Sem sprint</span>'}</td>
+            <td>${dev ? dev.name : '<span class="hint">A definir</span>'}</td>
+            <td>${formatDateBr(it.startDate)} → ${formatDateBr(it.endDate)}</td>
+            <td><strong>${it.executed || 0}h</strong> / ${it.planned || 0}h <span class="hint">(rest: ${saldo}h)</span></td>
+            <td>${it.showOnBoard !== false ? '<span class="badge badge-cascade">Board ✓</span>' : '<span class="hint">Oculto</span>'}</td>
+            <td><button type="button" class="btn-secondary btn-edit-cascade" data-id="${it.id}" style="padding:4px 8px;font-size:11px;">Editar</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.btn-edit-cascade').forEach(btn => {
+        btn.addEventListener('click', () => openCascadeModal(btn.dataset.id));
+      });
+    }
+
+    renderCascadeGantt(filtered);
+  }
+
+  function exportCascadeItemsCsv() {
+    const items = getCascadeItems();
+    const headers = [
+      'Codigo', 'Demanda', 'Titulo', 'Fase', 'Sprint', 'Responsavel',
+      'Inicio', 'Termino', 'Horas Planejadas', 'Horas Executadas',
+      'Status', 'SEI', 'GMUD', 'Link Doc'
+    ];
+    const rows = items.map(it => {
+      const spName = state.sprints.find(s => s.id === it.sprintId)?.name || '';
+      const devName = it.assigneeId && it.assigneeId !== 'UNASSIGNED' ? (getUser(it.assigneeId)?.name || '') : '';
+      return [
+        it.code || '',
+        it.dmd || '',
+        it.title || '',
+        getCascadePhaseLabel(it.phase),
+        spName,
+        devName,
+        it.startDate || '',
+        it.endDate || '',
+        it.planned || 0,
+        it.executed || 0,
+        it.status || '',
+        it.sei || '',
+        it.gmud || '',
+        it.reqDoc?.url || ''
+      ];
+    });
+
+    const csv = [headers, ...rows]
+      .map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'demandas_cascata_projeto.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('CSV das demandas em cascata exportado!', 'success');
+  }
+
+  function exportCascadeGanttVisual() {
+    const ganttEl = $('#cascade-gantt-chart');
+    if (!ganttEl) return;
+
+    const svgData = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680">
+        <rect width="100%" height="100%" fill="#0b1120" />
+        <foreignObject x="16" y="16" width="1168" height="648">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="color:#f8fafc;font-family:sans-serif;">
+            ${ganttEl.innerHTML}
+          </div>
+        </foreignObject>
+      </svg>
+    `;
+    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gantt_demandas_cascata.svg';
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('Gráfico de Gantt exportado (.svg)!', 'success');
+  }
+  function initApp() {
+    applySavedTheme();
+    ensureFirstPasswordModal();
+    bindEvents();
+    initSingleFloatingHorizontalScrollbar();
+    initFirebaseSync();
+
+    if (currentUserId && getUsers().some(u => u.id === currentUserId && u.active !== false)) {
+      $('#login-overlay')?.classList.add('hidden');
+      $('.app-shell')?.classList.remove('hidden');
+      renderAll();
+      openForcePasswordIfNeeded();
+    } else {
+      currentUserId = null;
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      renderLoginScreen();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
+})();
