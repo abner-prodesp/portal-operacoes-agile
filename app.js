@@ -3050,7 +3050,460 @@
     window.__portalSyncHScroll = scheduleSync;
     scheduleSync();
   }
+const CASCADE_PHASES = [
+    { id: 'levantamento', label: 'Levantamento' },
+    { id: 'desenho', label: 'Desenho Técnico' },
+    { id: 'construcao', label: 'Construção / Dev' },
+    { id: 'homologacao', label: 'Homologação / QA' },
+    { id: 'implantacao', label: 'GMUD / Implantação' }
+  ];
 
+  let editingCascadeId = null;
+
+  function getCascadeItems() {
+    state.cascadeItems = Array.isArray(state.cascadeItems) ? state.cascadeItems : [];
+    return state.cascadeItems;
+  }
+
+  function getCascadePhaseLabel(phaseId) {
+    return CASCADE_PHASES.find(p => p.id === phaseId)?.label || phaseId || 'Levantamento';
+  }
+
+  function getCascadeSprintHoursForUser(userId, sprintId = state.activeSprintId) {
+    const items = getCascadeItems().filter(
+      it => it.sprintId === sprintId && it.assigneeId === userId && it.status !== 'cancelado'
+    );
+    const planned = +items.reduce((acc, it) => acc + (parseFloat(it.planned) || 0), 0).toFixed(1);
+    const executed = +items.reduce((acc, it) => acc + (parseFloat(it.executed) || 0), 0).toFixed(1);
+    const pending = +items
+      .filter(it => it.status !== 'concluido')
+      .reduce((acc, it) => acc + Math.max(0, (parseFloat(it.planned) || 0) - (parseFloat(it.executed) || 0)), 0)
+      .toFixed(1);
+    return { planned, executed, pending, items };
+  }
+
+  function getCascadeBoardCards(sprintId = state.activeSprintId) {
+    return getCascadeItems()
+      .filter(it => it.sprintId === sprintId && it.showOnBoard !== false && it.status !== 'cancelado')
+      .map(it => ({
+        id: it.id,
+        sprintId: it.sprintId,
+        dmd: it.code || it.dmd || 'CASC',
+        storyId: '',
+        title: it.title,
+        assigneeId: it.assigneeId || 'UNASSIGNED',
+        sp: parseFloat(it.sp) || 0,
+        planned: parseFloat(it.planned) || 0,
+        executed: parseFloat(it.executed) || 0,
+        sei: it.sei || '',
+        gmud: it.gmud || '',
+        status: it.status || 'afazer',
+        reqDoc: it.reqDoc || null,
+        blockType: it.blockType || '',
+        blockReason: it.blockReason || '',
+        isCascade: true,
+        cascadePhase: it.phase || 'levantamento',
+        cascadeStart: it.startDate || '',
+        cascadeEnd: it.endDate || ''
+      }));
+  }
+
+  function openCascadeModal(itemId = null) {
+    const isEdit = !!itemId;
+    const item = isEdit ? getCascadeItems().find(x => x.id === itemId) : null;
+    editingCascadeId = isEdit ? item.id : null;
+
+    const sp = getSprint();
+    const devUsers = getDevUsers();
+    const allItems = getCascadeItems().filter(x => x.id !== itemId);
+
+    if ($('#cascade-modal-title')) {
+      $('#cascade-modal-title').textContent = isEdit
+        ? `Editar Demanda em Cascata — ${item.code || item.dmd || ''}`
+        : 'Nova Demanda / Etapa em Cascata';
+    }
+
+    if ($('#cas-code')) $('#cas-code').value = isEdit ? (item.code || '') : `CASC-${String(getCascadeItems().length + 1).padStart(3, '0')}`;
+    if ($('#cas-dmd')) $('#cas-dmd').value = isEdit ? (item.dmd || '') : '';
+    if ($('#cas-title')) $('#cas-title').value = isEdit ? (item.title || '') : '';
+    if ($('#cas-sei')) $('#cas-sei').value = isEdit ? (item.sei || '') : '';
+    if ($('#cas-gmud')) $('#cas-gmud').value = isEdit ? (item.gmud || '') : '';
+
+    const phaseSel = $('#cas-phase');
+    if (phaseSel) {
+      phaseSel.innerHTML = CASCADE_PHASES.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+      phaseSel.value = isEdit ? (item.phase || 'levantamento') : 'levantamento';
+    }
+
+    const sprintSel = $('#cas-sprint');
+    if (sprintSel) {
+      sprintSel.innerHTML = `<option value="">Sem vínculo de Sprint</option>` +
+        state.sprints.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+      sprintSel.value = isEdit ? (item.sprintId || '') : (sp?.id || '');
+    }
+
+    const devSel = $('#cas-assignee');
+    if (devSel) {
+      devSel.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+        devUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      devSel.value = isEdit ? (item.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+    }
+
+    const depSel = $('#cas-depends-on');
+    if (depSel) {
+      depSel.innerHTML = `<option value="">Nenhuma dependência</option>` +
+        allItems.map(x => `<option value="${x.id}">${x.code || x.dmd || x.id} — ${x.title}</option>`).join('');
+      depSel.value = isEdit ? (item.dependsOn || '') : '';
+    }
+
+    if ($('#cas-start')) $('#cas-start').value = isEdit ? (item.startDate || '') : (sp?.startDate || '');
+    if ($('#cas-end')) $('#cas-end').value = isEdit ? (item.endDate || '') : (sp?.endDate || '');
+    if ($('#cas-planned')) $('#cas-planned').value = isEdit ? (item.planned ?? 12) : 12;
+    if ($('#cas-executed')) $('#cas-executed').value = isEdit ? (item.executed ?? 0) : 0;
+
+    const statusSel = $('#cas-status');
+    if (statusSel) {
+      statusSel.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+      statusSel.value = isEdit ? (item.status || 'afazer') : 'afazer';
+    }
+
+    const boardCb = $('#cas-show-board');
+    if (boardCb) {
+      boardCb.checked = isEdit ? (item.showOnBoard !== false) : true;
+    }
+
+    const docObj = isEdit ? getCardDoc(item) : null;
+    if ($('#cas-doc-url')) $('#cas-doc-url').value = docObj?.url || '';
+    if ($('#cas-doc-title')) $('#cas-doc-title').value = docObj?.title || '';
+
+    $('#btn-cas-delete')?.classList.toggle('hidden', !isEdit || !isPM());
+    $('#modal-cascade')?.classList.remove('hidden');
+  }
+
+  function handleCascadeSubmit(e) {
+    e.preventDefault();
+    const code = ($('#cas-code')?.value || '').trim() || `CASC-${Date.now().toString().slice(-4)}`;
+    const dmd = ($('#cas-dmd')?.value || '').trim();
+    const title = ($('#cas-title')?.value || '').trim();
+    const sei = ($('#cas-sei')?.value || '').trim();
+    const gmud = ($('#cas-gmud')?.value || '').trim();
+    const phase = $('#cas-phase')?.value || 'levantamento';
+    const sprintId = $('#cas-sprint')?.value || null;
+    const assigneeId = $('#cas-assignee')?.value || 'UNASSIGNED';
+    const dependsOn = $('#cas-depends-on')?.value || '';
+    const startDate = $('#cas-start')?.value || '';
+    const endDate = $('#cas-end')?.value || '';
+    const planned = Math.max(0, parseFloat($('#cas-planned')?.value) || 0);
+    const executed = Math.max(0, parseFloat($('#cas-executed')?.value) || 0);
+    const status = $('#cas-status')?.value || 'afazer';
+    const showOnBoard = !!$('#cas-show-board')?.checked;
+    const docUrl = ($('#cas-doc-url')?.value || '').trim();
+    const docTitle = ($('#cas-doc-title')?.value || '').trim();
+
+    if (!title) {
+      SoundFX.denied();
+      return toast('Informe o título da demanda/etapa em cascata.', 'error');
+    }
+    if (startDate && endDate && endDate < startDate) {
+      SoundFX.denied();
+      return toast('A data de término não pode ser anterior à data de início.', 'error');
+    }
+    if (docUrl && !isValidProdespLink(docUrl)) {
+      SoundFX.denied();
+      return toast('Informe um link válido (https://...) para o SharePoint/OneDrive.', 'error');
+    }
+
+    const items = getCascadeItems();
+    if (editingCascadeId) {
+      const target = items.find(x => x.id === editingCascadeId);
+      if (!target) return;
+      const prevExec = target.executed || 0;
+      Object.assign(target, {
+        code,
+        dmd: dmd || code,
+        title,
+        sei,
+        gmud,
+        phase,
+        sprintId,
+        assigneeId,
+        dependsOn,
+        startDate,
+        endDate,
+        planned,
+        executed,
+        status,
+        showOnBoard,
+        reqDoc: docUrl ? buildDocObject(docUrl, docTitle) : target.reqDoc
+      });
+      if (executed > prevExec && executed >= planned && planned > 0) {
+        notify(`✅ Etapa Cascata Concluída — ${code}`, `${title} atingiu ${executed}h/${planned}h.`, 'info');
+      }
+      saveState();
+      SoundFX.chime();
+      toast(`Demanda em cascata ${code} atualizada!`, 'success');
+    } else {
+      items.push({
+        id: 'cas_' + Date.now(),
+        code,
+        dmd: dmd || code,
+        title,
+        sei,
+        gmud,
+        phase,
+        sprintId,
+        assigneeId,
+        dependsOn,
+        startDate,
+        endDate,
+        planned,
+        executed,
+        status,
+        showOnBoard,
+        reqDoc: docUrl ? buildDocObject(docUrl, docTitle) : null,
+        createdAt: Date.now()
+      });
+      saveState();
+      SoundFX.chime();
+      toast(`Demanda em cascata ${code} criada!`, 'success');
+    }
+
+    editingCascadeId = null;
+    $('#modal-cascade')?.classList.add('hidden');
+    renderAll();
+  }
+
+  function handleDeleteCascadeItem() {
+    if (!editingCascadeId) return;
+    if (!isPM() && !hasAnyRole(['LT'])) {
+      SoundFX.denied();
+      return toast('Apenas PM ou LT podem excluir itens da cascata.', 'error');
+    }
+    if (!confirm('Excluir este item da cascata?')) return;
+    state.cascadeItems = getCascadeItems().filter(x => x.id !== editingCascadeId);
+    editingCascadeId = null;
+    saveState();
+    $('#modal-cascade')?.classList.add('hidden');
+    SoundFX.drop();
+    toast('Item da cascata removido.', 'info');
+    renderAll();
+  }
+
+  function renderCascadeGantt(items) {
+    const container = $('#cascade-gantt-chart');
+    if (!container) return;
+
+    const dated = items.filter(it => it.startDate && it.endDate);
+    if (!dated.length) {
+      container.innerHTML = '<div class="hint" style="padding:16px;">Defina data de início e fim nas etapas da cascata para visualizar o gráfico de Gantt.</div>';
+      return;
+    }
+
+    const dayMs = 86400000;
+    const parseDay = (iso) => new Date(`${iso}T00:00:00`).getTime();
+    const minTs = Math.min(...dated.map(it => parseDay(it.startDate)));
+    const maxTs = Math.max(...dated.map(it => parseDay(it.endDate)));
+    const totalDays = Math.max(1, Math.round((maxTs - minTs) / dayMs) + 1);
+
+    const dayHeaders = [];
+    for (let i = 0; i < totalDays; i++) {
+      const d = new Date(minTs + i * dayMs);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      dayHeaders.push(`<div class="gantt-day-col">${dd}/${mm}</div>`);
+    }
+
+    const rowsHtml = dated.map(it => {
+      const startIdx = Math.max(0, Math.round((parseDay(it.startDate) - minTs) / dayMs));
+      const spanDays = Math.max(1, Math.round((parseDay(it.endDate) - parseDay(it.startDate)) / dayMs) + 1);
+      const leftPct = (startIdx / totalDays) * 100;
+      const widthPct = Math.min(100 - leftPct, (spanDays / totalDays) * 100);
+      const pctDone = it.planned > 0 ? Math.min(100, Math.round(((it.executed || 0) / it.planned) * 100)) : 0;
+      const dev = it.assigneeId && it.assigneeId !== 'UNASSIGNED' ? getUser(it.assigneeId) : null;
+      const depItem = it.dependsOn ? getCascadeItems().find(x => x.id === it.dependsOn) : null;
+      const depBlocked = depItem && depItem.status !== 'concluido';
+
+      return `
+        <div class="gantt-row">
+          <div class="gantt-task-info">
+            <div>
+              <strong>${it.code || it.dmd}</strong> • <span class="badge badge-cascade">${getCascadePhaseLabel(it.phase)}</span>
+            </div>
+            <div class="gantt-task-title">${it.title}</div>
+            <div class="hint">
+              👤 ${dev ? dev.name.split(' ')[0] : 'A definir'} • ${it.executed || 0}h / ${it.planned || 0}h (${pctDone}%)
+              ${depItem ? ` • 🔗 Dep: ${depItem.code || depItem.dmd}${depBlocked ? ' ⚠️' : ''}` : ''}
+            </div>
+          </div>
+          <div class="gantt-timeline-track" style="--gantt-cols:${totalDays};">
+            <div class="gantt-grid-bg">${dayHeaders.join('')}</div>
+            <div class="gantt-bar ${it.status === 'bloqueado' ? 'is-blocked' : ''}"
+                 style="left:${leftPct}%;width:${widthPct}%;"
+                 title="${it.title} (${formatDateBr(it.startDate)} → ${formatDateBr(it.endDate)})">
+              <div class="gantt-bar-fill" style="width:${pctDone}%;"></div>
+              <span class="gantt-bar-label">${pctDone}%</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="gantt-wrapper">
+        <div class="gantt-header">
+          <div class="gantt-task-col-head">Etapa / Demanda</div>
+          <div class="gantt-days-head" style="grid-template-columns:repeat(${totalDays}, minmax(54px, 1fr));">
+            ${dayHeaders.join('')}
+          </div>
+        </div>
+        <div class="gantt-body">${rowsHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderCascadeModule() {
+    const tbody = $('#cascade-table tbody');
+    if (!tbody) return;
+
+    const sp = getSprint();
+    const filterSprint = $('#cascade-filter-sprint')?.value || 'ALL';
+    const filterDev = $('#cascade-filter-dev')?.value || 'ALL';
+    const filterPhase = $('#cascade-filter-phase')?.value || 'ALL';
+
+    const devFilterSel = $('#cascade-filter-dev');
+    if (devFilterSel && devFilterSel.options.length <= 1) {
+      devFilterSel.innerHTML = `<option value="ALL">Todos os Devs</option>` +
+        getDevUsers().map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      devFilterSel.value = filterDev;
+    }
+
+    const sprintFilterSel = $('#cascade-filter-sprint');
+    if (sprintFilterSel && sprintFilterSel.options.length <= 1) {
+      sprintFilterSel.innerHTML = `<option value="ALL">Todas as Sprints</option><option value="ACTIVE">${sp?.name || 'Sprint Atual'}</option>` +
+        state.sprints.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+      sprintFilterSel.value = filterSprint;
+    }
+
+    const allItems = getCascadeItems();
+    const filtered = allItems.filter(it => {
+      if (filterSprint === 'ACTIVE' && it.sprintId !== sp?.id) return false;
+      if (filterSprint !== 'ALL' && filterSprint !== 'ACTIVE' && it.sprintId !== filterSprint) return false;
+      if (filterDev !== 'ALL' && it.assigneeId !== filterDev) return false;
+      if (filterPhase !== 'ALL' && it.phase !== filterPhase) return false;
+      return true;
+    });
+
+    const totalPlanned = filtered.reduce((a, x) => a + (parseFloat(x.planned) || 0), 0);
+    const totalExec = filtered.reduce((a, x) => a + (parseFloat(x.executed) || 0), 0);
+    const onBoardCount = filtered.filter(x => x.sprintId === sp?.id && x.showOnBoard !== false).length;
+
+    const kpiBox = $('#cascade-kpis');
+    if (kpiBox) {
+      kpiBox.innerHTML = `
+        <div class="kpi-card glass"><span>ETAPAS / ITENS</span><strong class="neon-cyan">${filtered.length}</strong><small>Total filtrado na cascata</small></div>
+        <div class="kpi-card glass"><span>HORAS PLANEJADAS</span><strong class="neon-purple">${totalPlanned}h</strong><small>Vinculadas aos recursos</small></div>
+        <div class="kpi-card glass"><span>HORAS EXECUTADAS</span><strong class="neon-emerald">${totalExec}h</strong><small>Progresso acumulado</small></div>
+        <div class="kpi-card glass"><span>NO BOARD (${sp?.name || 'Sprint'})</span><strong style="color:#34d399;">${onBoardCount}</strong><small>Destaque verde + CASCATA</small></div>
+      `;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="hint" style="text-align:center;padding:20px;">Nenhuma demanda em cascata cadastrada com este filtro.</td></tr>';
+    } else {
+      tbody.innerHTML = filtered.map(it => {
+        const spObj = state.sprints.find(s => s.id === it.sprintId);
+        const dev = it.assigneeId && it.assigneeId !== 'UNASSIGNED' ? getUser(it.assigneeId) : null;
+        const saldo = +((parseFloat(it.planned) || 0) - (parseFloat(it.executed) || 0)).toFixed(1);
+        return `
+          <tr>
+            <td><strong>${it.code || it.dmd}</strong><div class="hint">${it.dmd || ''}</div></td>
+            <td><strong>${it.title}</strong>${it.sei ? `<div class="hint">SEI: ${it.sei}</div>` : ''}</td>
+            <td><span class="badge badge-cascade">${getCascadePhaseLabel(it.phase)}</span></td>
+            <td>${spObj ? spObj.name : '<span class="hint">Sem sprint</span>'}</td>
+            <td>${dev ? dev.name : '<span class="hint">A definir</span>'}</td>
+            <td>${formatDateBr(it.startDate)} → ${formatDateBr(it.endDate)}</td>
+            <td><strong>${it.executed || 0}h</strong> / ${it.planned || 0}h <span class="hint">(rest: ${saldo}h)</span></td>
+            <td>${it.showOnBoard !== false ? '<span class="badge badge-cascade">Board ✓</span>' : '<span class="hint">Oculto</span>'}</td>
+            <td><button type="button" class="btn-secondary btn-edit-cascade" data-id="${it.id}" style="padding:4px 8px;font-size:11px;">Editar</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.btn-edit-cascade').forEach(btn => {
+        btn.addEventListener('click', () => openCascadeModal(btn.dataset.id));
+      });
+    }
+
+    renderCascadeGantt(filtered);
+  }
+
+  function exportCascadeItemsCsv() {
+    const items = getCascadeItems();
+    const headers = [
+      'Codigo', 'Demanda', 'Titulo', 'Fase', 'Sprint', 'Responsavel',
+      'Inicio', 'Termino', 'Horas Planejadas', 'Horas Executadas',
+      'Status', 'SEI', 'GMUD', 'Link Doc'
+    ];
+    const rows = items.map(it => {
+      const spName = state.sprints.find(s => s.id === it.sprintId)?.name || '';
+      const devName = it.assigneeId && it.assigneeId !== 'UNASSIGNED' ? (getUser(it.assigneeId)?.name || '') : '';
+      return [
+        it.code || '',
+        it.dmd || '',
+        it.title || '',
+        getCascadePhaseLabel(it.phase),
+        spName,
+        devName,
+        it.startDate || '',
+        it.endDate || '',
+        it.planned || 0,
+        it.executed || 0,
+        it.status || '',
+        it.sei || '',
+        it.gmud || '',
+        it.reqDoc?.url || ''
+      ];
+    });
+
+    const csv = [headers, ...rows]
+      .map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'demandas_cascata_projeto.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('CSV das demandas em cascata exportado!', 'success');
+  }
+
+  function exportCascadeGanttVisual() {
+    const ganttEl = $('#cascade-gantt-chart');
+    if (!ganttEl) return;
+
+    const svgData = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680">
+        <rect width="100%" height="100%" fill="#0b1120" />
+        <foreignObject x="16" y="16" width="1168" height="648">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="color:#f8fafc;font-family:sans-serif;">
+            ${ganttEl.innerHTML}
+          </div>
+        </foreignObject>
+      </svg>
+    `;
+    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gantt_demandas_cascata.svg';
+    a.click();
+    URL.revokeObjectURL(url);
+    SoundFX.chime();
+    toast('Gráfico de Gantt exportado (.svg)!', 'success');
+  }
   function initApp() {
     applySavedTheme();
     ensureFirstPasswordModal();
