@@ -2736,34 +2736,32 @@
     }
   }
 
-  function renderLoginScreen() {
+ function renderLoginScreen() {
     const overlay = $('#login-overlay');
     if (!overlay) return;
-    const users = getUsers().filter(u => u.active !== false);
-    const sel = $('#login-user-select');
-    if (sel) {
-      sel.innerHTML = users
-        .map(u => `<option value="${u.id}">${u.name} — ${u.role}</option>`)
-        .join('');
-    }
+    if ($('#login-email')) $('#login-email').value = '';
+    if ($('#login-password')) $('#login-password').value = '';
     const errEl = $('#login-error');
     if (errEl) errEl.classList.add('hidden');
-    if ($('#login-password')) $('#login-password').value = '';
     overlay.classList.remove('hidden');
     $('.app-shell')?.classList.add('hidden');
+    setTimeout(() => $('#login-email')?.focus(), 50);
   }
 
   function handleLoginSubmit(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    const uid = $('#login-user-select')?.value;
+    const emailInput = ($('#login-email')?.value || '').trim().toLowerCase();
     const pass = $('#login-password')?.value || '';
     const errEl = $('#login-error');
 
-    const user = getUsers().find(u => u.id === uid && u.active !== false);
+    const user = getUsers().find(
+      u => u.active !== false && (u.email || '').trim().toLowerCase() === emailInput
+    );
+
     if (!user || user.pass !== pass) {
       SoundFX.denied();
       if (errEl) {
-        errEl.textContent = 'Usuário ou senha inválidos.';
+        errEl.textContent = 'E-mail corporativo ou senha inválidos.';
         errEl.classList.remove('hidden');
       }
       return;
