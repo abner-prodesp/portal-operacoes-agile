@@ -11,7 +11,7 @@
   <canvas id="confetti-canvas"></canvas>
   <div id="toast-container"></div>
 
-  <!-- TELA DE LOGIN -->
+ <!-- TELA DE LOGIN -->
   <div id="login-overlay" class="modal-backdrop">
     <div class="modal-card glass" style="max-width:420px;width:92%;">
       <div class="modal-header" style="border-bottom:none;padding-bottom:4px;">
@@ -24,13 +24,30 @@
 
       <form id="login-form" style="margin-top:12px;">
         <div class="form-group">
-          <label for="login-user-select">Colaborador *</label>
-          <select id="login-user-select" class="select-dark" required></select>
+          <label for="login-email">E-mail Corporativo *</label>
+          <input
+            type="email"
+            id="login-email"
+            class="input-dark"
+            placeholder="nome.sobrenome@prodesp.sp.gov.br"
+            autocomplete="username"
+            required
+          />
         </div>
 
         <div class="form-group">
           <label for="login-password">Senha *</label>
-          <input type="password" id="login-password" class="input-dark" placeholder="Digite sua senha (inicial: prodesp123)" required />
+          <input
+            type="password"
+            id="login-password"
+            class="input-dark"
+            placeholder="Digite sua senha"
+            autocomplete="current-password"
+            required
+          />
+          <p class="hint" style="margin-top:6px;font-size:12px;opacity:0.85;">
+            Primeiro acesso? Utilize a senha inicial <strong>prodesp123</strong> e altere-a após entrar.
+          </p>
         </div>
 
         <div id="login-error" class="alert-error hidden"></div>
@@ -43,7 +60,6 @@
       </form>
     </div>
   </div>
-
   <!-- APLICAÇÃO PRINCIPAL -->
   <div class="app-shell hidden">
     <!-- BARRA LATERAL -->
