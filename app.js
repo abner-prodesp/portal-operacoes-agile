@@ -7,7 +7,7 @@
   const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-prodesp-default-rtdb.firebaseio.com';
   const PRODUCTIVE_HOURS_PER_DAY = 6;
 
-  const ALL_MODULES = ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config'];
+  const ALL_MODULES = ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'cascade', 'config'];
 
   const MODULE_LABELS = {
     board: 'Board & Sprint',
@@ -16,18 +16,18 @@
     capacity: 'Gestão de Capacity',
     dashboard: 'Dashboard Executivo',
     billing: 'Faturamento & Medição',
+    cascade: 'Cascata & Gantt',
     config: 'Avisos & Configurações'
   };
 
   const ROLE_DEFAULT_MODULES = {
-    PM: ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config'],
-    LT: ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing'],
-    REQ: ['board', 'backlog', 'timesheet', 'dashboard'],
-    DEV: ['board', 'backlog', 'timesheet', 'dashboard'],
-    QA: ['board', 'backlog', 'timesheet', 'dashboard'],
-    STAKEHOLDER: ['board', 'dashboard', 'billing']
+    PM: ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'cascade', 'config'],
+    LT: ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'cascade'],
+    REQ: ['board', 'backlog', 'timesheet', 'dashboard', 'cascade'],
+    DEV: ['board', 'backlog', 'timesheet', 'dashboard', 'cascade'],
+    QA: ['board', 'backlog', 'timesheet', 'dashboard', 'cascade'],
+    STAKEHOLDER: ['board', 'dashboard', 'billing', 'cascade']
   };
-
   const DEFAULT_USERS = [
     { id: 'u_abner', name: 'Abner Maciel', role: 'PM', email: 'abner.junior@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.PM] },
     { id: 'u_susana', name: 'Susana Carvalho', role: 'LT', email: 'susana.carvalho@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.LT] },
@@ -1113,9 +1113,14 @@
 
     boardEl.querySelectorAll('.kanban-card').forEach(cardEl => {
       cardEl.addEventListener('click', (e) => {
-        if (e.target.closest('a')) return;
-        openCardModal(cardEl.dataset.id);
-      });
+      if (e.target.closest('a')) return;
+      const id = cardEl.dataset.id;
+      if (id && id.startsWith('cas_')) {
+        openCascadeModal(id);
+        return;
+      }
+      openCardModal(id);
+    });
 
       if (!isLocked) {
         cardEl.addEventListener('dragstart', (e) => {
@@ -1185,6 +1190,24 @@
   }
 
   function attemptMoveCard(cardId, targetStatus) {
+    if (cardId && cardId.startsWith('cas_')) {
+      const casItem = getCascadeItems().find(x => x.id === cardId);
+      if (!casItem) return;
+      const spCas = getSprint(casItem.sprintId);
+      if (spCas && spCas.status === 'encerrada') {
+        SoundFX.denied();
+        return toast('Sprint encerrada: movimentações bloqueadas.', 'error');
+      }
+      if (casItem.status === targetStatus) return;
+      const targetCol = getCol(targetStatus);
+      casItem.status = targetStatus;
+      saveState();
+      renderAll();
+      SoundFX.chime();
+      toast(`${casItem.code || casItem.dmd} (Cascata) → ${targetCol ? targetCol.label : targetStatus}`, 'success');
+      return;
+    }
+
     const card = state.cards.find(c => c.id === cardId);
     if (!card) return;
     const sp = getSprint(card.sprintId);
@@ -2743,30 +2766,24 @@
 
   function renderAll() {
     function applyRoleVisibility() {
-    const user = typeof getCurrentUser === 'function' ? getCurrentUser() : state.currentUser;
-    const allowedModules = Array.isArray(user?.modules) && user.modules.length
-      ? user.modules
-      : ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'config', 'cascade'];
-
     $$('.nav-item[data-tab]').forEach(btn => {
       const tab = btn.dataset.tab;
-      const canSee = tab === 'cascade' ? true : allowedModules.includes(tab);
-      btn.classList.toggle('hidden', !canSee);
+      btn.classList.toggle('hidden', !canAccessModule(tab));
     });
   }
 
   function renderAll() {
     applyRoleVisibility();
-    populateSprintSelectors();
-    renderHeaderMeta();
+    renderHeaderAndUser();
     renderDashboard();
     renderBoard();
+    renderBacklog();
     renderCapacity();
     renderTimesheet();
     renderBilling();
     renderCascadeModule();
-    renderAdmin();
-    renderNotifications();
+    renderWorkflowBuilder();
+    renderIntegrationsAndConfig();
     if (typeof window.__portalSyncHScroll === 'function') {
       requestAnimationFrame(window.__portalSyncHScroll);
     }
