@@ -936,11 +936,6 @@ body.light-mode .kanban-card.is-overflow {
   border: 1px solid rgba(251, 191, 36, 0.55);
 }
 
-body.light-mode .badge-overflow {
-  background: #fde68a;
-  color: #92400e;
-  border-color: #f59e0b;
-}
 .kanban-card.is-overflow {
   border-color: #eab308;
   background: rgba(234, 179, 8, 0.12);
@@ -950,4 +945,10 @@ body.light-mode .badge-overflow {
   background: rgba(234, 179, 8, 0.22);
   color: #fde047;
   border: 1px solid rgba(234, 179, 8, 0.45);
+}
+
+body.light-mode .badge-overflow {
+  background: #fde68a;
+  color: #92400e;
+  border-color: #f59e0b;
 }
