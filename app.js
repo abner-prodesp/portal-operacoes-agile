@@ -1555,29 +1555,44 @@
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
+    if (isEdit && !card) return;
+
     const sp = getSprint(card ? card.sprintId : state.activeSprintId);
     const isLocked = sp && sp.status === 'encerrada';
     const techUsers = getTechUsers();
 
-    $('#card-modal-title').textContent = isEdit ? `Demanda — ${card.dmd}` : 'Nova Demanda / Card';
-    $('#card-edit-id').value = isEdit ? card.id : '';
-    $('#card-dmd').value = isEdit ? card.dmd : '';
-    $('#card-title').value = isEdit ? card.title : '';
-    $('#card-sei').value = isEdit ? (card.sei || '') : '';
-    $('#card-gmud').value = isEdit ? (card.gmud || '') : '';
-    $('#card-sp').value = isEdit ? (card.sp || 0) : 5;
-    $('#card-planned').value = isEdit ? (card.planned || 0) : 10;
-    $('#card-executed').value = isEdit ? (card.executed || 0) : 0;
+    const setVal = (sel, val) => {
+      const el = $(sel);
+      if (el) el.value = val;
+    };
+    const setText = (sel, val) => {
+      const el = $(sel);
+      if (el) el.textContent = val;
+    };
+
+    setText('#card-modal-title', isEdit ? `Demanda — ${card.dmd}` : 'Nova Demanda / Card');
+    setVal('#card-edit-id', isEdit ? card.id : '');
+    setVal('#card-dmd', isEdit ? (card.dmd || '') : '');
+    setVal('#card-title', isEdit ? (card.title || '') : '');
+    setVal('#card-sei', isEdit ? (card.sei || '') : '');
+    setVal('#card-gmud', isEdit ? (card.gmud || '') : '');
+    setVal('#card-sp', isEdit ? (card.sp || 0) : 5);
+    setVal('#card-planned', isEdit ? (card.planned || 0) : 10);
+    setVal('#card-executed', isEdit ? (card.executed || 0) : 0);
 
     const selStatus = $('#card-status');
-    selStatus.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
     const targetStatus = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
-    selStatus.value = targetStatus;
+    if (selStatus) {
+      selStatus.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+      selStatus.value = targetStatus;
+    }
 
     const selAss = $('#card-assignee');
-    selAss.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
-      techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
-    selAss.value = isEdit ? (card.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+    if (selAss) {
+      selAss.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+        techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      selAss.value = isEdit ? (card.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+    }
 
     const startInp = $('#card-start-date');
     const endInp = $('#card-end-date');
@@ -1598,10 +1613,8 @@
     }
 
     const docObj = isEdit ? getCardDoc(card) : null;
-    const docUrlInput = $('#card-doc-url');
-    const docTitleInput = $('#card-doc-title');
-    if (docUrlInput) docUrlInput.value = docObj?.url || '';
-    if (docTitleInput) docTitleInput.value = docObj?.title || docObj?.name || '';
+    setVal('#card-doc-url', docObj?.url || '');
+    setVal('#card-doc-title', docObj?.title || docObj?.name || '');
 
     const docLinkArea = $('#card-doc-preview');
     if (docLinkArea) {
@@ -1626,12 +1639,11 @@
     }
 
     const canSave = !isLocked && (isPM() || hasAnyRole(['LT', 'REQ', 'DEV', 'QA']));
-    $('#btn-save-card').classList.toggle('hidden', !canSave);
-    $('#btn-delete-card').classList.toggle('hidden', !isEdit || !isPM());
+    $('#btn-save-card')?.classList.toggle('hidden', !canSave);
+    $('#btn-delete-card')?.classList.toggle('hidden', !isEdit || !isPM());
 
-    $('#modal-card').classList.remove('hidden');
+    $('#modal-card')?.classList.remove('hidden');
   }
-
   function handleCardSubmit(e) {
     e.preventDefault();
     const editId = $('#card-edit-id').value;
