@@ -2047,6 +2047,28 @@ function getTodayIsoLocal() {
     $('#modal-card')?.classList.add('hidden');
     renderAll();
   }
+  function handleDeleteCard() {
+    if (typeof isPM === 'function' && !isPM()) {
+      return toast('Apenas o PM pode excluir cards.', 'error');
+    }
+    const id = $('#card-edit-id')?.value;
+    if (!id) return;
+    if (!confirm('Excluir permanentemente esta demanda?')) return;
+    state.cards = state.cards.filter(c => c.id !== id);
+    if (state.billingByCard) delete state.billingByCard[id];
+    saveState();
+    $('#modal-card')?.classList.add('hidden');
+    if (typeof SoundFX?.drop === 'function') SoundFX.drop();
+    toast('Demanda removida.', 'info');
+    renderAll();
+  }
+
+  function renderBacklog() {
+    const container = $('#backlog-list');
+    if (!container) return;
+    const sp = getSprint();
+    const isLocked = sp && sp.status === 'encerrada';
+    const backlogCards = getBacklogCards();
   function renderBacklog() {
     const container = $('#backlog-list');
     if (!container) return;
