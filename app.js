@@ -1551,7 +1551,166 @@
       endInp.value = computeEndDateFromHours(startInp.value, plannedVal, executedVal);
     }
   }
+function getTodayIsoLocal() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
 
+  function addBusinessDaysIso(startIso, businessDays) {
+    if (!startIso) return getTodayIsoLocal();
+    const parts = String(startIso).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return startIso;
+
+    const dt = new Date(parts[0], parts[1] - 1, parts[2] || 1);
+    let remaining = Math.max(0, Math.ceil(businessDays));
+
+    while (remaining > 0) {
+      dt.setDate(dt.getDate() + 1);
+      const day = dt.getDay();
+      if (day !== 0 && day !== 6) {
+        remaining -= 1;
+      }
+    }
+
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function computeEndDateFromHours(startIso, plannedHours, executedHours = 0) {
+    const baseStart = startIso || getTodayIsoLocal();
+    const p = Math.max(0, parseFloat(plannedHours) || 0);
+    const ex = Math.max(0, parseFloat(executedHours) || 0);
+    const remainingHours = Math.max(0, p - ex);
+    const hoursPerDay = typeof PRODUCTIVE_HOURS_PER_DAY === 'number' && PRODUCTIVE_HOURS_PER_DAY > 0
+      ? PRODUCTIVE_HOURS_PER_DAY
+      : 6;
+    const neededDays = remainingHours > 0 ? Math.max(1, Math.ceil(remainingHours / hoursPerDay)) : 0;
+    return addBusinessDaysIso(baseStart, neededDays);
+  }
+
+  function getNextSprintFor(sprintId = state.activeSprintId) {
+    const sp = getSprint(sprintId);
+    const currentNumMatch = String(sp?.name || '').match(/(\d+)/);
+    const currentNum = currentNumMatch ? parseInt(currentNumMatch[1], 10) : null;
+
+    if (currentNum !== null) {
+      const exactNext = state.sprints.find(s => {
+        if (s.id === sprintId || s.status === 'encerrada') return false;
+        const m = String(s.name || '').match(/(\d+)/);
+        return m && parseInt(m[1], 10) === currentNum + 1;
+      });
+      if (exactNext) return exactNext;
+    }
+
+    const idx = state.sprints.findIndex(s => s.id === sprintId);
+    if (idx > 0 && state.sprints[idx - 1]?.status !== 'encerrada') {
+      return state.sprints[idx - 1];
+    }
+
+    const openOther = state.sprints.find(s => s.id !== sprintId && s.status !== 'encerrada');
+    if (openOther) return openOther;
+
+    const nextLabelNum = currentNum !== null ? currentNum + 1 : state.sprints.length + 1;
+    return {
+      id: `next_sp_${nextLabelNum}`,
+      name: `Sprint ${nextLabelNum}`,
+      startDate: sp?.endDate || getTodayIsoLocal(),
+      endDate: sp?.endDate || getTodayIsoLocal(),
+      workDays: sp?.workDays || 10,
+      baseHours: getSprintBaseHours(sp),
+      status: 'liberada',
+      bh: {}
+    };
+  }
+
+  function evaluateCardOverflowAndRisk({
+    sprintId = state.activeSprintId,
+    assigneeId = 'UNASSIGNED',
+    planned = 0,
+    executed = 0,
+    startDate = '',
+    endDate = '',
+    ignoreCardId = null
+  } = {}) {
+    const p = Math.max(0, parseFloat(planned) || 0);
+    const ex = Math.max(0, parseFloat(executed) || 0);
+    const remaining = Math.max(0, p - ex);
+    const pctDone = p > 0 ? Math.min(100, (ex / p) * 100) : 0;
+
+    const sp = getSprint(sprintId);
+    const nextSp = getNextSprintFor(sprintId);
+    const baseHours = getSprintBaseHours(sp);
+    const bh = assigneeId && assigneeId !== 'UNASSIGNED' ? (parseFloat(sp?.bh?.[assigneeId]) || 0) : 0;
+    const hoursPerDay = typeof PRODUCTIVE_HOURS_PER_DAY === 'number' && PRODUCTIVE_HOURS_PER_DAY > 0
+      ? PRODUCTIVE_HOURS_PER_DAY
+      : 6;
+    const capNet = Math.max(0, +(baseHours - bh * hoursPerDay).toFixed(1));
+
+    const otherCards = getSprintCards(sprintId).filter(c =>
+      c.id !== ignoreCardId &&
+      c.status !== 'cancelado' &&
+      c.status !== 'concluido' &&
+      (!assigneeId || assigneeId === 'UNASSIGNED' || c.assigneeId === assigneeId)
+    );
+    const otherPending = otherCards.reduce(
+      (acc, c) => acc + Math.max(0, (parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)),
+      0
+    );
+
+    const totalCommitted = +(otherPending + ex + remaining).toFixed(1);
+    const overflowHours = assigneeId && assigneeId !== 'UNASSIGNED'
+      ? Math.max(0, +(totalCommitted - capNet).toFixed(1))
+      : remaining;
+
+    const exceedsCapacity = assigneeId && assigneeId !== 'UNASSIGNED' && totalCommitted > capNet;
+    const lowProgressHeavyLoad = p > 0 && pctDone < 25 && remaining >= hoursPerDay * 2;
+    const isHighRisk = Boolean(exceedsCapacity || lowProgressHeavyLoad);
+    const hasOverflow = Boolean(exceedsCapacity || overflowHours > 0);
+
+    const reasons = [];
+    if (exceedsCapacity) {
+      reasons.push(`Carga comprometida (${totalCommitted}h) acima da capacidade líquida (${capNet}h) na ${sp?.name || 'Sprint atual'}`);
+    }
+    if (lowProgressHeavyLoad) {
+      reasons.push(`Progresso abaixo de 25% (${Math.round(pctDone)}%) com ${remaining}h pendentes`);
+    }
+
+    return {
+      hasOverflow,
+      isHighRisk,
+      overflowHours: overflowHours > 0 ? overflowHours : remaining,
+      remainingHours: remaining,
+      capNet,
+      totalCommitted,
+      pctDone: Math.round(pctDone),
+      startDate,
+      endDate,
+      currentSprintName: sp?.name || 'Sprint atual',
+      nextSprintId: nextSp?.id || null,
+      nextSprintName: nextSp?.name || 'Próxima Sprint',
+      reasons
+    };
+  }
+
+  function promptOverflowDecision(info, cardTitle = '') {
+    const labelTitle = cardTitle ? `"${cardTitle}"` : 'esta demanda';
+    const detalhes = [
+      `Alerta de risco / transbordo para ${labelTitle}:`,
+      ...(info.reasons || []).map(r => `• ${r}`),
+      `• Horas sugeridas para transbordo: ${info.overflowHours}h → ${info.nextSprintName}`,
+      '',
+      'Deseja marcar esta demanda para transbordo para a próxima sprint ao encerrar a sprint atual? (Salvará normalmente de qualquer forma)'
+    ].join('\n');
+
+    return typeof window !== 'undefined' && typeof window.confirm === 'function'
+      ? window.confirm(detalhes)
+      : false;
+  }
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
@@ -2827,14 +2986,16 @@
     sp.status = 'encerrada';
     const pendingCards = getSprintCards(sp.id).filter(c => c.status !== 'concluido' && c.status !== 'cancelado');
 
-    let targetSprint = state.sprints.find(s => s.id !== sp.id && s.status !== 'encerrada');
-    if (pendingCards.length > 0 && !targetSprint) {
+    let targetSprint = getNextSprintFor(sp.id);
+    const existsInState = targetSprint && state.sprints.some(s => s.id === targetSprint.id);
+
+    if (pendingCards.length > 0 && !existsInState) {
       const nextNum = state.sprints.length + 1;
       targetSprint = {
         id: 'sp_' + Date.now(),
-        name: `Sprint ${nextNum}`,
-        startDate: sp.endDate,
-        endDate: sp.endDate,
+        name: targetSprint?.name || `Sprint ${nextNum}`,
+        startDate: sp.endDate || getTodayIsoLocal(),
+        endDate: sp.endDate || getTodayIsoLocal(),
         workDays: sp.workDays || 10,
         baseHours: getSprintBaseHours(sp),
         status: 'liberada',
@@ -2845,16 +3006,38 @@
 
     const u = getUser();
     pendingCards.forEach(c => {
-      const rem = Math.max(0, +((parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)).toFixed(1));
+      const p = Math.max(0, parseFloat(c.planned) || 0);
+      const ex = Math.max(0, parseFloat(c.executed) || 0);
+      const rem = Math.max(0, +(p - ex).toFixed(1));
+      const isOverflow = Boolean(c.overflowToNextSprint);
+
       c.rolloverPlanned = +(c.rolloverPlanned || 0) + rem;
-      c.sprintId = targetSprint.id;
+      if (targetSprint) {
+        c.sprintId = targetSprint.id;
+      }
+
+      if (isOverflow) {
+        const carryHours = rem > 0 ? rem : p;
+        c.planned = +carryHours.toFixed(1);
+        c.executed = 0;
+        c.overflowToNextSprint = false;
+        c.overflowHours = 0;
+        c.overflowTargetSprint = '';
+        if (c.status === 'em_dev') {
+          c.startDate = targetSprint?.startDate || getTodayIsoLocal();
+          c.endDate = computeEndDateFromHours(c.startDate, c.planned, 0);
+        }
+      }
+
       c.statusHistory = c.statusHistory || [];
       c.statusHistory.push({
         date: formatNowBr(),
         from: `${sp.name} (${getCol(c.status)?.label || c.status})`,
-        to: `${targetSprint.name} (${getCol(c.status)?.label || c.status})`,
+        to: `${targetSprint ? targetSprint.name : 'Próxima Sprint'} (${getCol(c.status)?.label || c.status})`,
         by: `${u.name} (${u.role})`,
-        note: `Rollover automático de ${rem}h restantes`
+        note: isOverflow
+          ? `Transbordo aplicado no encerramento (${c.planned}h planejadas na nova sprint)`
+          : `Rollover automático de ${rem}h restantes`
       });
     });
 
@@ -2863,13 +3046,16 @@
     }
 
     saveState();
-    $('#modal-close-sprint').classList.add('hidden');
-    SoundFX.celebrate();
-    notify(`🔒 ${sp.name} Encerrada`, `${pendingCards.length} demanda(s) movida(s) para ${targetSprint ? targetSprint.name : 'próxima Sprint'}.`, 'info');
-    toast(`${sp.name} encerrada com sucesso!`, 'success');
+    $('#modal-close-sprint')?.classList.add('hidden');
+    if (typeof SoundFX?.celebrate === 'function') SoundFX.celebrate();
+    if (typeof notify === 'function') {
+      notify(`🔒 ${sp.name} Encerrada`, `${pendingCards.length} demanda(s) movida(s) para ${targetSprint ? targetSprint.name : 'próxima Sprint'}.`, 'info');
+    }
+    if (typeof toast === 'function') {
+      toast(`${sp.name} encerrada com sucesso!`, 'success');
+    }
     renderAll();
   }
-
   function openWhatIfModal() {
     const sp = getSprint();
     const devUsers = getDevUsers();
