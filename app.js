@@ -2069,12 +2069,6 @@ function getTodayIsoLocal() {
     const sp = getSprint();
     const isLocked = sp && sp.status === 'encerrada';
     const backlogCards = getBacklogCards();
-  function renderBacklog() {
-    const container = $('#backlog-list');
-    if (!container) return;
-    const sp = getSprint();
-    const isLocked = sp && sp.status === 'encerrada';
-    const backlogCards = getBacklogCards();
 
     const pill = $('#pill-backlog-count');
     if (pill) pill.textContent = backlogCards.length;
@@ -4033,32 +4027,10 @@ const CASCADE_PHASES = [
     a.download = 'gantt_demandas_cascata.svg';
     a.click();
     URL.revokeObjectURL(url);
-    SoundFX.chime();
+    if (typeof SoundFX?.chime === 'function') SoundFX.chime();
     toast('Gráfico de Gantt exportado (.svg)!', 'success');
   }
-  function initApp() {
-    applySavedTheme();
-    ensureFirstPasswordModal();
-    bindEvents();
-    initSingleFloatingHorizontalScrollbar();
-    initFirebaseSync();
 
-    if (currentUserId && getUsers().some(u => u.id === currentUserId && u.active !== false)) {
-      $('#login-overlay')?.classList.add('hidden');
-      $('.app-shell')?.classList.remove('hidden');
-      renderAll();
-      openForcePasswordIfNeeded();
-    } else {
-      currentUserId = null;
-      sessionStorage.removeItem(SESSION_USER_KEY);
-      renderLoginScreen();
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initApp);
-  } else {
-    JavaScript
   function getTodayIsoLocal() {
     const now = new Date();
     const y = now.getFullYear();
@@ -4235,6 +4207,25 @@ const CASCADE_PHASES = [
       saldo,
       overflowExcess: +overflowExcess.toFixed(1)
     };
+  }
+
+  function initApp() {
+    applySavedTheme();
+    ensureFirstPasswordModal();
+    bindEvents();
+    initSingleFloatingHorizontalScrollbar();
+    initFirebaseSync();
+
+    if (currentUserId && getUsers().some(u => u.id === currentUserId && u.active !== false)) {
+      $('#login-overlay')?.classList.add('hidden');
+      $('.app-shell')?.classList.remove('hidden');
+      renderAll();
+      openForcePasswordIfNeeded();
+    } else {
+      currentUserId = null;
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      renderLoginScreen();
+    }
   }
 
   if (document.readyState === 'loading') {
