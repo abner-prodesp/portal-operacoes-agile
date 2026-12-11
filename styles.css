@@ -918,3 +918,26 @@ body.light-theme .badge-cascade {
   font-weight: 700;
   white-space: nowrap;
 }
+/* === Card em Transbordo (Amarelo) === */
+.kanban-card.is-overflow {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
+}
+
+body.light-mode .kanban-card.is-overflow {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.badge-overflow {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+}
+
+body.light-mode .badge-overflow {
+  background: #fde68a;
+  color: #92400e;
+  border-color: #f59e0b;
+}

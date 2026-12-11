@@ -515,25 +515,59 @@
       .reduce((acc, l) => acc + (parseFloat(l.hours) || 0), 0);
   }
 
-  function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
+ function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
     const sp = getSprint(sprintId);
     const baseHours = getSprintBaseHours(sp);
     const bh = parseFloat(sp?.bh?.[userId]) || 0;
     const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
     const userCards = getSprintCards(sprintId).filter(c => c.assigneeId === userId && c.status !== 'cancelado');
     const cas = getCascadeSprintHoursForUser(userId, sprintId);
-    const plannedCards = +(userCards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0) + cas.planned).toFixed(1);
-    const execCards = +(userCards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0) + cas.executed).toFixed(1);
-    const pendCards = +(
-      userCards
-        .filter(c => c.status !== 'concluido')
-        .reduce((a, c) => a + Math.max(0, (parseFloat(c.planned) || 0) - (parseFloat(c.executed) || 0)), 0)
-      + cas.pending
-    ).toFixed(1);
     const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
+
+    let plannedCards = cas.planned;
+    let execCards = cas.executed;
+    let pendCards = cas.pending;
+    let runningLoad = execCards + pendCards + execRoutine;
+    let overflowExcess = 0;
+
+    userCards.forEach(c => {
+      const p = Math.max(0, parseFloat(c.planned) || 0);
+      const ex = Math.max(0, parseFloat(c.executed) || 0);
+      const rem = c.status === 'concluido' ? 0 : Math.max(0, p - ex);
+
+      if (c.overflowToNextSprint) {
+        const currentTotal = runningLoad + ex + rem;
+        if (currentTotal > capNet) {
+          const excess = +(currentTotal - capNet).toFixed(1);
+          overflowExcess += excess;
+          plannedCards += Math.max(0, p - excess);
+          pendCards += Math.max(0, rem - excess);
+          execCards += ex;
+          runningLoad = capNet;
+          return;
+        }
+      }
+
+      plannedCards += p;
+      execCards += ex;
+      pendCards += rem;
+      runningLoad += ex + rem;
+    });
+
     const execTotal = +(execCards + execRoutine).toFixed(1);
     const saldo = +(capNet - execTotal - pendCards).toFixed(1);
-    return { baseHours, bh, capNet, plannedCards, execCards, pendCards, execRoutine, execTotal, saldo };
+    return {
+      baseHours,
+      bh,
+      capNet,
+      plannedCards: +plannedCards.toFixed(1),
+      execCards: +execCards.toFixed(1),
+      pendCards: +pendCards.toFixed(1),
+      execRoutine,
+      execTotal,
+      saldo,
+      overflowExcess: +overflowExcess.toFixed(1)
+    };
   }
 
   function formatDateBr(iso) {
@@ -1071,6 +1105,7 @@
       if (tagFilter === 'BLOCKED' && c.status !== 'bloqueado') return false;
       if (tagFilter === 'NO_SEI' && !!c.sei) return false;
       if (tagFilter === 'CASCADE' && !c.isCascade) return false;
+      if (tagFilter === 'TRANSBORDO' && !c.overflowToNextSprint) return false;
       if (tagFilter === 'RISK_75') {
         const pct = c.planned > 0 ? (c.executed / c.planned) * 100 : 0;
         if (pct < 75) return false;
@@ -1113,14 +1148,14 @@
 
     boardEl.querySelectorAll('.kanban-card').forEach(cardEl => {
       cardEl.addEventListener('click', (e) => {
-      if (e.target.closest('a')) return;
-      const id = cardEl.dataset.id;
-      if (id && id.startsWith('cas_')) {
-        openCascadeModal(id);
-        return;
-      }
-      openCardModal(id);
-    });
+        if (e.target.closest('a')) return;
+        const id = cardEl.dataset.id;
+        if (id && id.startsWith('cas_')) {
+          openCascadeModal(id);
+          return;
+        }
+        openCardModal(id);
+      });
 
       if (!isLocked) {
         cardEl.addEventListener('dragstart', (e) => {
@@ -1164,13 +1199,14 @@
     const doc = getCardDoc(c);
 
     return `
-      <div class="kanban-card ${c.status === 'bloqueado' ? 'is-blocked' : ''} ${c.isCascade ? 'is-cascade' : ''}" data-id="${c.id}" draggable="${!isLocked}">
+      <div class="kanban-card ${c.status === 'bloqueado' ? 'is-blocked' : ''} ${c.isCascade ? 'is-cascade' : ''} ${c.overflowToNextSprint ? 'is-overflow' : ''}" data-id="${c.id}" draggable="${!isLocked}">
         <div class="card-top">
           <span class="card-id">${c.dmd}</span>
           <span class="card-sp">${c.sp || 0} SP</span>
         </div>
         <div class="card-title">${c.title}</div>
         <div class="card-badges">
+          ${c.overflowToNextSprint ? `<span class="badge badge-overflow">⚡ Transbordo → ${c.overflowTargetSprint || 'Próx. Sprint'}</span>` : ''}
           ${c.isCascade ? `<span class="badge badge-cascade">🌊 CASCATA • ${getCascadePhaseLabel(c.cascadePhase)}</span>` : ''}
           ${!c.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : `<span class="badge badge-gmud">SEI</span>`}
           ${c.gmud ? `<span class="badge badge-gmud">${c.gmud}</span>` : ''}
@@ -1296,9 +1332,37 @@
       card.sprintId = state.activeSprintId;
     }
 
-    if (!card.startedAt && targetStatus === 'em_dev') {
+   if (!card.startedAt && targetStatus === 'em_dev') {
       card.startedAt = formatNowBr();
     }
+
+    if (targetStatus === 'em_dev') {
+      if (!card.startDate) {
+        card.startDate = getTodayIsoLocal();
+      }
+      if (!card.endDate) {
+        card.endDate = computeEndDateFromHours(card.startDate, card.planned || 0, card.executed || 0);
+      }
+      const sprintRef = card.sprintId || state.activeSprintId;
+      if (sprintRef) {
+        const info = evaluateCardOverflowAndRisk({
+          sprintId: sprintRef,
+          assigneeId: card.assigneeId,
+          planned: card.planned || 0,
+          executed: card.executed || 0,
+          startDate: card.startDate,
+          endDate: card.endDate,
+          ignoreCardId: card.id
+        });
+        if (info.isHighRisk) {
+          const accepted = promptOverflowDecision(info, card.title);
+          card.overflowToNextSprint = accepted;
+          card.overflowHours = accepted ? info.overflowHours : 0;
+          card.overflowTargetSprint = accepted ? info.nextSprintName : '';
+        }
+      }
+    }
+
     if (targetStatus === 'concluido' && !card.completedAt) {
       card.completedAt = formatNowBr();
     }
@@ -1472,6 +1536,22 @@
     }
   }
 
+  function syncCardEndDateAuto() {
+    const startInp = $('#card-start-date');
+    const endInp = $('#card-end-date');
+    const plannedVal = parseFloat($('#card-planned')?.value) || 0;
+    const executedVal = parseFloat($('#card-executed')?.value) || 0;
+    if (!startInp || !endInp) return;
+
+    const baseStart = startInp.value || getTodayIsoLocal();
+    if (!startInp.value && $('#card-status')?.value === 'em_dev') {
+      startInp.value = baseStart;
+    }
+    if (!endInp.dataset.manualEdited && startInp.value) {
+      endInp.value = computeEndDateFromHours(startInp.value, plannedVal, executedVal);
+    }
+  }
+
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
@@ -1491,12 +1571,31 @@
 
     const selStatus = $('#card-status');
     selStatus.innerHTML = getWorkflow().map(c => `<option value="${c.id}">${c.label}</option>`).join('');
-    selStatus.value = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
+    const targetStatus = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
+    selStatus.value = targetStatus;
 
     const selAss = $('#card-assignee');
     selAss.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
       techUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
     selAss.value = isEdit ? (card.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+
+    const startInp = $('#card-start-date');
+    const endInp = $('#card-end-date');
+    const initialStart = isEdit
+      ? (card.startDate || (targetStatus === 'em_dev' ? getTodayIsoLocal() : ''))
+      : (targetStatus === 'em_dev' ? getTodayIsoLocal() : '');
+    const initialEnd = isEdit && card.endDate
+      ? card.endDate
+      : computeEndDateFromHours(initialStart || getTodayIsoLocal(), isEdit ? (card.planned || 0) : 10, isEdit ? (card.executed || 0) : 0);
+
+    if (startInp) {
+      startInp.value = initialStart;
+      startInp.dataset.manualEdited = isEdit && card.startDate ? '1' : '';
+    }
+    if (endInp) {
+      endInp.value = initialEnd;
+      endInp.dataset.manualEdited = isEdit && card.endDate ? '1' : '';
+    }
 
     const docObj = isEdit ? getCardDoc(card) : null;
     const docUrlInput = $('#card-doc-url');
@@ -1548,6 +1647,9 @@
     const docUrl = ($('#card-doc-url')?.value || '').trim();
     const docTitle = ($('#card-doc-title')?.value || '').trim();
 
+    let startDate = ($('#card-start-date')?.value || '').trim();
+    let endDate = ($('#card-end-date')?.value || '').trim();
+
     if (!dmd || !title) {
       SoundFX.denied();
       return toast('Preencha o ID da Demanda/Story e o Título.', 'error');
@@ -1557,38 +1659,82 @@
       return toast('Informe uma URL válida começando com https:// ou http:// para o SharePoint/OneDrive.', 'error');
     }
 
+    if (status === 'em_dev' && !startDate) {
+      startDate = getTodayIsoLocal();
+    }
+    if (!endDate && (startDate || status === 'em_dev')) {
+      endDate = computeEndDateFromHours(startDate || getTodayIsoLocal(), planned, executed);
+    }
+
+    const existingCard = editId ? state.cards.find(c => c.id === editId) : null;
+    const targetSprintId = status === 'backlog'
+      ? null
+      : (existingCard?.sprintId || state.activeSprintId);
+
+    const overflowInfo = targetSprintId
+      ? evaluateCardOverflowAndRisk({
+          sprintId: targetSprintId,
+          assigneeId,
+          planned,
+          executed,
+          startDate,
+          endDate,
+          ignoreCardId: editId || null
+        })
+      : { hasOverflow: false, isHighRisk: false, overflowHours: 0, nextSprintName: '' };
+
+    let overflowToNextSprint = existingCard ? !!existingCard.overflowToNextSprint : false;
+    let overflowHours = existingCard ? (parseFloat(existingCard.overflowHours) || 0) : 0;
+    let overflowTargetSprint = existingCard ? (existingCard.overflowTargetSprint || '') : '';
+
+    if (overflowInfo.isHighRisk) {
+      const accepted = promptOverflowDecision(overflowInfo, title);
+      overflowToNextSprint = accepted;
+      overflowHours = accepted ? overflowInfo.overflowHours : 0;
+      overflowTargetSprint = accepted ? overflowInfo.nextSprintName : '';
+    } else if (!overflowInfo.hasOverflow) {
+      overflowToNextSprint = false;
+      overflowHours = 0;
+      overflowTargetSprint = '';
+    }
+
     const u = getUser();
-    if (editId) {
-      const card = state.cards.find(c => c.id === editId);
-      if (!card) return;
-      const prevExec = card.executed || 0;
-      const prevStatus = card.status;
-      card.dmd = dmd;
-      card.title = title;
-      card.sei = sei;
-      card.gmud = gmud;
-      card.sp = sp;
-      card.planned = planned;
-      card.executed = executed;
-      card.assigneeId = assigneeId;
+    if (existingCard) {
+      const prevExec = existingCard.executed || 0;
+      const prevStatus = existingCard.status;
+      existingCard.dmd = dmd;
+      existingCard.title = title;
+      existingCard.sei = sei;
+      existingCard.gmud = gmud;
+      existingCard.sp = sp;
+      existingCard.planned = planned;
+      existingCard.executed = executed;
+      existingCard.startDate = startDate;
+      existingCard.endDate = endDate;
+      existingCard.overflowToNextSprint = overflowToNextSprint;
+      existingCard.overflowHours = overflowHours;
+      existingCard.overflowTargetSprint = overflowTargetSprint;
+      existingCard.assigneeId = assigneeId;
       if (docUrl) {
-        card.reqDoc = buildDocObject(docUrl, docTitle);
+        existingCard.reqDoc = buildDocObject(docUrl, docTitle);
       }
       if (prevStatus !== status) {
-        card.status = status;
-        card.sprintId = status === 'backlog' ? null : (card.sprintId || state.activeSprintId);
-        card.statusHistory = card.statusHistory || [];
-        card.statusHistory.push({
+        existingCard.status = status;
+        existingCard.sprintId = status === 'backlog' ? null : (existingCard.sprintId || state.activeSprintId);
+        if (status === 'em_dev' && !existingCard.startedAt) existingCard.startedAt = formatNowBr();
+        if (status === 'concluido' && !existingCard.completedAt) existingCard.completedAt = formatNowBr();
+        existingCard.statusHistory = existingCard.statusHistory || [];
+        existingCard.statusHistory.push({
           date: formatNowBr(),
           from: getCol(prevStatus)?.label || prevStatus,
           to: getCol(status)?.label || status,
           by: `${u.name} (${u.role})`
         });
       }
-      checkHourAlerts(card, prevExec);
+      checkHourAlerts(existingCard, prevExec);
       saveState();
       SoundFX.chime();
-      toast(`Card ${card.dmd} atualizado!`, 'success');
+      toast(`Card ${existingCard.dmd} atualizado!`, 'success');
     } else {
       const newCard = {
         id: 'c_' + Date.now(),
@@ -1602,6 +1748,11 @@
         originalPlanned: planned,
         executed,
         rolloverPlanned: 0,
+        startDate,
+        endDate,
+        overflowToNextSprint,
+        overflowHours,
+        overflowTargetSprint,
         sei,
         gmud,
         status,
@@ -2849,6 +3000,18 @@
       toast(on ? 'Efeitos sonoros ativados.' : 'Efeitos sonoros silenciados.', 'info');
     });
 
+    $('#card-status')?.addEventListener('change', syncCardEndDateAuto);
+    $('#card-start-date')?.addEventListener('change', () => {
+      if ($('#card-start-date')) $('#card-start-date').dataset.manualEdited = '1';
+      if ($('#card-end-date')) $('#card-end-date').dataset.manualEdited = '';
+      syncCardEndDateAuto();
+    });
+    $('#card-end-date')?.addEventListener('change', () => {
+      if ($('#card-end-date')) $('#card-end-date').dataset.manualEdited = '1';
+    });
+    $('#card-planned')?.addEventListener('input', syncCardEndDateAuto);
+    $('#card-executed')?.addEventListener('input', syncCardEndDateAuto);
+
     $$('.nav-item[data-tab]').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
@@ -3581,6 +3744,184 @@ const CASCADE_PHASES = [
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
   } else {
+    JavaScript
+  function getTodayIsoLocal() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function addBusinessDaysIso(startIso, businessDays) {
+    if (!startIso || !startIso.includes('-')) return '';
+    const [y, m, d] = startIso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (Number.isNaN(dt.getTime())) return '';
+    let remaining = Math.max(0, Math.ceil(businessDays) - 1);
+    while (remaining > 0) {
+      dt.setDate(dt.getDate() + 1);
+      const day = dt.getDay();
+      if (day !== 0 && day !== 6) remaining--;
+    }
+    const ry = dt.getFullYear();
+    const rm = String(dt.getMonth() + 1).padStart(2, '0');
+    const rd = String(dt.getDate()).padStart(2, '0');
+    return `${ry}-${rm}-${rd}`;
+  }
+
+  function computeEndDateFromHours(startIso, planned, executed, hoursPerDay = PRODUCTIVE_HOURS_PER_DAY) {
+    if (!startIso) return '';
+    const remHours = Math.max(0, (parseFloat(planned) || 0) - (parseFloat(executed) || 0));
+    const effHours = remHours > 0 ? remHours : (parseFloat(planned) || 0);
+    const daysNeeded = Math.max(1, Math.ceil(effHours / Math.max(1, hoursPerDay)));
+    return addBusinessDaysIso(startIso, daysNeeded);
+  }
+
+  function getNextSprintFor(sprintId = state.activeSprintId) {
+    const sp = getSprint(sprintId);
+    const currentNumMatch = String(sp?.name || '').match(/(\d+)/);
+    const currentNum = currentNumMatch ? parseInt(currentNumMatch[1], 10) : null;
+
+    if (currentNum !== null) {
+      const exactNext = state.sprints.find(s => {
+        if (s.id === sprintId || s.status === 'encerrada') return false;
+        const m = String(s.name || '').match(/(\d+)/);
+        return m && parseInt(m[1], 10) === currentNum + 1;
+      });
+      if (exactNext) return exactNext;
+    }
+
+    const idx = state.sprints.findIndex(s => s.id === sprintId);
+    if (idx > 0 && state.sprints[idx - 1]?.status !== 'encerrada') {
+      return state.sprints[idx - 1];
+    }
+
+    const openOther = state.sprints.find(s => s.id !== sprintId && s.status !== 'encerrada');
+    if (openOther) return openOther;
+
+    const nextLabelNum = currentNum !== null ? currentNum + 1 : state.sprints.length + 1;
+    return {
+      id: `next_sp_${nextLabelNum}`,
+      name: `Sprint ${nextLabelNum}`,
+      startDate: sp?.endDate || getTodayIsoLocal(),
+      endDate: sp?.endDate || getTodayIsoLocal(),
+      workDays: sp?.workDays || 10,
+      baseHours: getSprintBaseHours(sp),
+      status: 'liberada',
+      bh: {}
+    };
+  }
+
+  function evaluateCardOverflowAndRisk({ sprintId, assigneeId, planned, executed, startDate, endDate, ignoreCardId = null }) {
+    const sp = getSprint(sprintId);
+    const planVal = Math.max(0, parseFloat(planned) || 0);
+    const execVal = Math.max(0, parseFloat(executed) || 0);
+    const remHours = Math.max(0, +(planVal - execVal).toFixed(1));
+
+    if (!sp || !assigneeId || assigneeId === 'UNASSIGNED' || remHours <= 0) {
+      return { hasOverflow: false, isHighRisk: false, overflowHours: 0, fitsInSprintHours: remHours, nextSprintName: '' };
+    }
+
+    const baseHours = getSprintBaseHours(sp);
+    const bh = parseFloat(sp?.bh?.[assigneeId]) || 0;
+    const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
+
+    const otherCards = getSprintCards(sp.id).filter(c => c.id !== ignoreCardId && c.status !== 'cancelado' && c.assigneeId === assigneeId);
+    const cas = getCascadeSprintHoursForUser(assigneeId, sp.id);
+    const routine = getUserRoutineHours(assigneeId, sp.id);
+
+    const usedByOthers = otherCards.reduce((acc, c) => {
+      const cPlan = Math.max(0, parseFloat(c.planned) || 0);
+      const cExec = Math.max(0, parseFloat(c.executed) || 0);
+      const cRem = c.status === 'concluido' ? 0 : Math.max(0, cPlan - cExec);
+      const cShare = c.overflowToNextSprint ? Math.max(0, cPlan - (c.overflowHours || 0)) : cPlan;
+      return acc + Math.max(cExec + cRem, cShare * 0 + cExec + Math.min(cRem, cShare));
+    }, 0) + cas.executed + cas.pending + routine;
+
+    const availableInSprint = Math.max(0, +(capNet - usedByOthers).toFixed(1));
+    const overflowHours = Math.max(0, +(remHours - availableInSprint).toFixed(1));
+    const fitsInSprintHours = +(remHours - overflowHours).toFixed(1);
+
+    const calcEnd = endDate || computeEndDateFromHours(startDate || getTodayIsoLocal(), planVal, execVal);
+    const exceedsSprintEnd = !!(calcEnd && sp.endDate && calcEnd > sp.endDate);
+    const hasOverflow = overflowHours > 0 || exceedsSprintEnd;
+    const isHighRisk = hasOverflow || (planVal > 0 && (execVal / planVal) < 0.25 && remHours > PRODUCTIVE_HOURS_PER_DAY * 3);
+
+    const nextSp = getNextSprintFor(sp.id);
+    return {
+      hasOverflow,
+      isHighRisk,
+      overflowHours: overflowHours > 0 ? overflowHours : remHours,
+      fitsInSprintHours,
+      availableInSprint,
+      nextSprintName: nextSp?.name || 'Próxima Sprint'
+    };
+  }
+
+  function promptOverflowDecision(info, cardTitle) {
+    const msg = [
+      `⚠️ Risco alto de entrega na Sprint atual para "${cardTitle}".`,
+      `Horas restantes/planejadas (${info.overflowHours}h) excedem a folga/janela disponível (${info.availableInSprint ?? 0}h) para este recurso.`,
+      `Deseja marcar/enviar o excedente para transbordo na ${info.nextSprintName}?`
+    ].join('\n\n');
+    return window.confirm(msg);
+  }
+
+  function getAdjustedUserCapacityStats(userId, sprintId = state.activeSprintId) {
+    const sp = getSprint(sprintId);
+    const baseHours = getSprintBaseHours(sp);
+    const bh = parseFloat(sp?.bh?.[userId]) || 0;
+    const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
+    const userCards = getSprintCards(sprintId).filter(c => c.assigneeId === userId && c.status !== 'cancelado');
+    const cas = getCascadeSprintHoursForUser(userId, sprintId);
+    const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
+
+    let plannedCards = cas.planned;
+    let execCards = cas.executed;
+    let pendCards = cas.pending;
+    let runningLoad = execCards + pendCards + execRoutine;
+    let overflowExcess = 0;
+
+    userCards.forEach(c => {
+      const p = Math.max(0, parseFloat(c.planned) || 0);
+      const ex = Math.max(0, parseFloat(c.executed) || 0);
+      const rem = c.status === 'concluido' ? 0 : Math.max(0, p - ex);
+
+      if (c.overflowToNextSprint) {
+        const currentTotal = runningLoad + ex + rem;
+        if (currentTotal > capNet) {
+          const excess = +(currentTotal - capNet).toFixed(1);
+          overflowExcess += excess;
+          plannedCards += Math.max(0, p - excess);
+          pendCards += Math.max(0, rem - excess);
+          execCards += ex;
+          runningLoad = capNet;
+          return;
+        }
+      }
+
+      plannedCards += p;
+      execCards += ex;
+      pendCards += rem;
+      runningLoad += ex + rem;
+    });
+
+    const execTotal = +(execCards + execRoutine).toFixed(1);
+    const saldo = +(capNet - execTotal - pendCards).toFixed(1);
+    return {
+      baseHours,
+      bh,
+      capNet,
+      plannedCards: +plannedCards.toFixed(1),
+      execCards: +execCards.toFixed(1),
+      pendCards: +pendCards.toFixed(1),
+      execRoutine,
+      execTotal,
+      saldo,
+      overflowExcess: +overflowExcess.toFixed(1)
+    };
+  }
     initApp();
   }
 })();
