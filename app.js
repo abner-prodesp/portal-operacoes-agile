@@ -1768,6 +1768,39 @@ function getTodayIsoLocal() {
     `;
   }
 
+ function renderCardCarryOverNote(card) {
+    const el = $('#card-carryover-note');
+    if (!el) return;
+
+    const isLate = Boolean(card?.carriedOverLate) && card?.status !== 'concluido' && card?.status !== 'cancelado';
+    const sprintRef = card?.delayedFromSprintName || card?.sprintId || 'Sprint anterior';
+    const noteText = card?.carryOverNote || (
+      isLate
+        ? `Demanda não concluída na ${sprintRef}; movida automaticamente e marcada como atrasada na sprint anterior.`
+        : ''
+    );
+
+    if (!isLate && !noteText) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    const originText = card?.originSprintName ? ` • Origem: ${card.originSprintName}` : '';
+    const delayedText = card?.delayedFromSprintName ? ` • Atrasou na: ${card.delayedFromSprintName}` : '';
+    const safeNote = String(noteText).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeMeta = `${originText}${delayedText}`.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    el.classList.remove('hidden');
+    el.innerHTML = `
+      <label>Observação de Transbordo / Atraso</label>
+      <div class="badge badge-carried-late" style="display:block;white-space:normal;text-align:left;padding:10px 12px;border-radius:8px;line-height:1.45;">
+        <div>${safeNote}</div>
+        ${safeMeta ? `<div style="margin-top:4px;font-size:12px;opacity:0.9;">${safeMeta.replace(/^ • /, '')}</div>` : ''}
+      </div>
+    `;
+  }
+
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
@@ -1862,6 +1895,73 @@ function getTodayIsoLocal() {
 
     $('#modal-card')?.classList.remove('hidden');
   }
+
+  function handleCardSubmit(e) {
+    e.preventDefault();
+    const editId = $('#card-edit-id')?.value || '';
+    const dmd = ($('#card-dmd')?.value || '').trim();
+    const title = ($('#card-title')?.value || '').trim();
+    const sei = ($('#card-sei')?.value || '').trim();
+    const gmud = ($('#card-gmud')?.value || '').trim();
+    const sp = Math.max(0, parseFloat($('#card-sp')?.value) || 0);
+    const planned = Math.max(0, parseFloat($('#card-planned')?.value) || 0);
+    const executed = Math.max(0, parseFloat($('#card-executed')?.value) || 0);
+    const existingCard = editId ? state.cards.find(c => c.id === editId) : null;
+    const status = $('#card-status')?.value || existingCard?.status || 'a_fazer';
+    const assigneeId = $('#card-assignee')?.value || existingCard?.assigneeId || 'UNASSIGNED';
+    const docUrl = ($('#card-doc-url')?.value || '').trim();
+    const docTitle = ($('#card-doc-title')?.value || '').trim();
+
+    let startDate = ($('#card-start-date')?.value || '').trim();
+    let endDate = ($('#card-end-date')?.value || '').trim();
+
+    if (!dmd || !title) {
+      if (typeof SoundFX?.denied === 'function') SoundFX.denied();
+      return toast('Preencha o ID da Demanda/Story e o Título.', 'error');
+    }
+    if (docUrl && typeof isValidProdespLink === 'function' && !isValidProdespLink(docUrl)) {
+      if (typeof SoundFX?.denied === 'function') SoundFX.denied();
+      return toast('Informe uma URL válida começando com https:// ou http:// para o SharePoint/OneDrive.', 'error');
+    }
+
+    if (status === 'em_dev' && !startDate) {
+      startDate = getTodayIsoLocal();
+    }
+    if (!endDate && (startDate || status === 'em_dev')) {
+      endDate = computeEndDateFromHours(startDate || getTodayIsoLocal(), planned, executed);
+    }
+
+    const targetSprintId = status === 'backlog'
+      ? null
+      : (existingCard?.sprintId || state.activeSprintId);
+
+    const overflowInfo = targetSprintId && typeof evaluateCardOverflowAndRisk === 'function'
+      ? evaluateCardOverflowAndRisk({
+          sprintId: targetSprintId,
+          assigneeId,
+          planned,
+          executed,
+          startDate,
+          endDate,
+          ignoreCardId: editId || null
+        })
+      : { hasOverflow: false, isHighRisk: false, overflowHours: 0, nextSprintName: '' };
+
+    let overflowToNextSprint = existingCard ? !!existingCard.overflowToNextSprint : false;
+    let overflowHours = existingCard ? (parseFloat(existingCard.overflowHours) || 0) : 0;
+    let overflowTargetSprint = existingCard ? (existingCard.overflowTargetSprint || '') : '';
+
+    if ((overflowInfo.hasOverflow || overflowInfo.isHighRisk) && typeof promptOverflowDecision === 'function') {
+      const accepted = promptOverflowDecision(overflowInfo, title);
+      overflowToNextSprint = Boolean(accepted);
+      overflowHours = accepted ? (parseFloat(overflowInfo.overflowHours) || 0) : 0;
+      overflowTargetSprint = accepted ? (overflowInfo.nextSprintName || '') : '';
+    } else if (!overflowInfo.hasOverflow && !overflowInfo.isHighRisk) {
+      overflowToNextSprint = false;
+      overflowHours = 0;
+      overflowTargetSprint = '';
+    }
+
     const u = getUser();
     if (existingCard) {
       const prevExec = existingCard.executed || 0;
@@ -1947,21 +2047,6 @@ function getTodayIsoLocal() {
     $('#modal-card')?.classList.add('hidden');
     renderAll();
   }
-
-  function handleDeleteCard() {
-    if (!isPM()) return toast('Apenas o PM pode excluir cards.', 'error');
-    const id = $('#card-edit-id').value;
-    if (!id) return;
-    if (!confirm('Excluir permanentemente esta demanda?')) return;
-    state.cards = state.cards.filter(c => c.id !== id);
-    delete state.billingByCard[id];
-    saveState();
-    $('#modal-card').classList.add('hidden');
-    SoundFX.drop();
-    toast('Demanda removida.', 'info');
-    renderAll();
-  }
-
   function renderBacklog() {
     const container = $('#backlog-list');
     if (!container) return;
