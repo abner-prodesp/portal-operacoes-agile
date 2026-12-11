@@ -1191,21 +1191,45 @@
     }
   }
 
+  function getCarriedLateMeta(card) {
+    const isLate = Boolean(card?.carriedOverLate) && card?.status !== 'concluido' && card?.status !== 'cancelado';
+    if (!isLate) {
+      return { active: false, cardClass: '', badgeHtml: '', label: '' };
+    }
+
+    const delayedSprint = card.delayedFromSprintName || 'Sprint anterior';
+    const originSprint = card.originSprintName || delayedSprint;
+    const sprintTag = originSprint && originSprint !== delayedSprint
+      ? `${delayedSprint} (Origem: ${originSprint})`
+      : delayedSprint;
+    const label = `Atrasada • ${sprintTag}`;
+    const safeTitle = String(card.carryOverNote || label).replace(/"/g, '&quot;');
+
+    return {
+      active: true,
+      cardClass: 'is-carried-late',
+      label,
+      badgeHtml: `<span class="badge badge-carried-late" title="${safeTitle}">⏱️ ${label}</span>`
+    };
+  }
+
   function renderCardHtml(c, isLocked) {
     const dev = c.assigneeId && c.assigneeId !== 'UNASSIGNED' ? getUser(c.assigneeId) : null;
     const pct = c.planned > 0 ? Math.min(100, Math.round((c.executed / c.planned) * 100)) : 0;
     const isDanger = pct >= 100;
     const isWarn = pct >= 75 && pct < 100;
     const doc = getCardDoc(c);
+    const lateMeta = getCarriedLateMeta(c);
 
     return `
-      <div class="kanban-card ${c.status === 'bloqueado' ? 'is-blocked' : ''} ${c.isCascade ? 'is-cascade' : ''} ${c.overflowToNextSprint ? 'is-overflow' : ''}" data-id="${c.id}" draggable="${!isLocked}">
+      <div class="kanban-card ${c.status === 'bloqueado' ? 'is-blocked' : ''} ${c.isCascade ? 'is-cascade' : ''} ${c.overflowToNextSprint ? 'is-overflow' : ''} ${lateMeta.cardClass}" data-id="${c.id}" draggable="${!isLocked}">
         <div class="card-top">
           <span class="card-id">${c.dmd}</span>
           <span class="card-sp">${c.sp || 0} SP</span>
         </div>
         <div class="card-title">${c.title}</div>
         <div class="card-badges">
+          ${lateMeta.badgeHtml}
           ${c.overflowToNextSprint ? `<span class="badge badge-overflow">⚡ Transbordo → ${c.overflowTargetSprint || 'Próx. Sprint'}</span>` : ''}
           ${c.isCascade ? `<span class="badge badge-cascade">🌊 CASCATA • ${getCascadePhaseLabel(c.cascadePhase)}</span>` : ''}
           ${!c.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : `<span class="badge badge-gmud">SEI</span>`}
@@ -1711,6 +1735,39 @@ function getTodayIsoLocal() {
       ? window.confirm(detalhes)
       : false;
   }
+ function renderCardCarryOverNote(card) {
+    const el = $('#card-carryover-note');
+    if (!el) return;
+
+    const isLate = Boolean(card?.carriedOverLate) && card?.status !== 'concluido' && card?.status !== 'cancelado';
+    const sprintRef = card?.delayedFromSprintName || card?.sprintId || 'Sprint anterior';
+    const noteText = card?.carryOverNote || (
+      isLate
+        ? `Demanda não concluída na ${sprintRef}; movida automaticamente e marcada como atrasada na sprint anterior.`
+        : ''
+    );
+
+    if (!isLate && !noteText) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    const originText = card?.originSprintName ? ` • Origem: ${card.originSprintName}` : '';
+    const delayedText = card?.delayedFromSprintName ? ` • Atrasou na: ${card.delayedFromSprintName}` : '';
+    const safeNote = String(noteText).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeMeta = `${originText}${delayedText}`.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    el.classList.remove('hidden');
+    el.innerHTML = `
+      <label>Observação de Transbordo / Atraso</label>
+      <div class="badge badge-carried-late" style="display:block;white-space:normal;text-align:left;padding:10px 12px;border-radius:8px;line-height:1.45;">
+        <div>${safeNote}</div>
+        ${safeMeta ? `<div style="margin-top:4px;font-size:12px;opacity:0.9;">${safeMeta.replace(/^ • /, '')}</div>` : ''}
+      </div>
+    `;
+  }
+
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
@@ -1789,6 +1846,8 @@ function getTodayIsoLocal() {
       }
     }
 
+    renderCardCarryOverNote(card);
+
     const histEl = $('#card-history-list');
     if (histEl) {
       const hist = (card && card.statusHistory) || [];
@@ -1803,72 +1862,6 @@ function getTodayIsoLocal() {
 
     $('#modal-card')?.classList.remove('hidden');
   }
-  function handleCardSubmit(e) {
-    e.preventDefault();
-    const editId = $('#card-edit-id')?.value || '';
-    const dmd = ($('#card-dmd')?.value || '').trim();
-    const title = ($('#card-title')?.value || '').trim();
-    const sei = ($('#card-sei')?.value || '').trim();
-    const gmud = ($('#card-gmud')?.value || '').trim();
-    const sp = Math.max(0, parseFloat($('#card-sp')?.value) || 0);
-    const planned = Math.max(0, parseFloat($('#card-planned')?.value) || 0);
-    const executed = Math.max(0, parseFloat($('#card-executed')?.value) || 0);
-    const existingCard = editId ? state.cards.find(c => c.id === editId) : null;
-    const status = $('#card-status')?.value || existingCard?.status || 'a_fazer';
-    const assigneeId = $('#card-assignee')?.value || existingCard?.assigneeId || 'UNASSIGNED';
-    const docUrl = ($('#card-doc-url')?.value || '').trim();
-    const docTitle = ($('#card-doc-title')?.value || '').trim();
-
-    let startDate = ($('#card-start-date')?.value || '').trim();
-    let endDate = ($('#card-end-date')?.value || '').trim();
-
-    if (!dmd || !title) {
-      if (typeof SoundFX?.denied === 'function') SoundFX.denied();
-      return toast('Preencha o ID da Demanda/Story e o Título.', 'error');
-    }
-    if (docUrl && typeof isValidProdespLink === 'function' && !isValidProdespLink(docUrl)) {
-      if (typeof SoundFX?.denied === 'function') SoundFX.denied();
-      return toast('Informe uma URL válida começando com https:// ou http:// para o SharePoint/OneDrive.', 'error');
-    }
-
-    if (status === 'em_dev' && !startDate) {
-      startDate = getTodayIsoLocal();
-    }
-    if (!endDate && (startDate || status === 'em_dev')) {
-      endDate = computeEndDateFromHours(startDate || getTodayIsoLocal(), planned, executed);
-    }
-
-    const targetSprintId = status === 'backlog'
-      ? null
-      : (existingCard?.sprintId || state.activeSprintId);
-
-    const overflowInfo = targetSprintId && typeof evaluateCardOverflowAndRisk === 'function'
-      ? evaluateCardOverflowAndRisk({
-          sprintId: targetSprintId,
-          assigneeId,
-          planned,
-          executed,
-          startDate,
-          endDate,
-          ignoreCardId: editId || null
-        })
-      : { hasOverflow: false, isHighRisk: false, overflowHours: 0, nextSprintName: '' };
-
-    let overflowToNextSprint = existingCard ? !!existingCard.overflowToNextSprint : false;
-    let overflowHours = existingCard ? (parseFloat(existingCard.overflowHours) || 0) : 0;
-    let overflowTargetSprint = existingCard ? (existingCard.overflowTargetSprint || '') : '';
-
-    if ((overflowInfo.hasOverflow || overflowInfo.isHighRisk) && typeof promptOverflowDecision === 'function') {
-      const accepted = promptOverflowDecision(overflowInfo, title);
-      overflowToNextSprint = Boolean(accepted);
-      overflowHours = accepted ? (parseFloat(overflowInfo.overflowHours) || 0) : 0;
-      overflowTargetSprint = accepted ? (overflowInfo.nextSprintName || '') : '';
-    } else if (!overflowInfo.hasOverflow && !overflowInfo.isHighRisk) {
-      overflowToNextSprint = false;
-      overflowHours = 0;
-      overflowTargetSprint = '';
-    }
-
     const u = getUser();
     if (existingCard) {
       const prevExec = existingCard.executed || 0;
@@ -2984,9 +2977,11 @@ function getTodayIsoLocal() {
     if (!sp || sp.status === 'encerrada') return;
 
     sp.status = 'encerrada';
-    const pendingCards = getSprintCards(sp.id).filter(c => c.status !== 'concluido' && c.status !== 'cancelado');
+    const pendingCards = getSprintCards(sp.id).filter(
+      c => c.status !== 'concluido' && c.status !== 'cancelado'
+    );
 
-    let targetSprint = getNextSprintFor(sp.id);
+    let targetSprint = typeof getNextSprintFor === 'function' ? getNextSprintFor(sp.id) : null;
     const existsInState = targetSprint && state.sprints.some(s => s.id === targetSprint.id);
 
     if (pendingCards.length > 0 && !existsInState) {
@@ -2997,7 +2992,7 @@ function getTodayIsoLocal() {
         startDate: sp.endDate || getTodayIsoLocal(),
         endDate: sp.endDate || getTodayIsoLocal(),
         workDays: sp.workDays || 10,
-        baseHours: getSprintBaseHours(sp),
+        baseHours: typeof getSprintBaseHours === 'function' ? getSprintBaseHours(sp) : 0,
         status: 'liberada',
         bh: {}
       };
@@ -3005,11 +3000,23 @@ function getTodayIsoLocal() {
     }
 
     const u = getUser();
+    const delayNote = `Demanda não concluída na ${sp.name}; movida automaticamente e marcada como atrasada na sprint anterior.`;
+
     pendingCards.forEach(c => {
       const p = Math.max(0, parseFloat(c.planned) || 0);
       const ex = Math.max(0, parseFloat(c.executed) || 0);
       const rem = Math.max(0, +(p - ex).toFixed(1));
       const isOverflow = Boolean(c.overflowToNextSprint);
+
+      if (!c.originSprintId) {
+        c.originSprintId = c.sprintId || sp.id;
+        c.originSprintName = c.originSprintName || sp.name;
+      }
+
+      c.delayedFromSprintId = sp.id;
+      c.delayedFromSprintName = sp.name;
+      c.carriedOverLate = true;
+      c.carryOverNote = delayNote;
 
       c.rolloverPlanned = +(c.rolloverPlanned || 0) + rem;
       if (targetSprint) {
@@ -3023,7 +3030,7 @@ function getTodayIsoLocal() {
         c.overflowToNextSprint = false;
         c.overflowHours = 0;
         c.overflowTargetSprint = '';
-        if (c.status === 'em_dev') {
+        if (c.status === 'em_dev' && typeof computeEndDateFromHours === 'function') {
           c.startDate = targetSprint?.startDate || getTodayIsoLocal();
           c.endDate = computeEndDateFromHours(c.startDate, c.planned, 0);
         }
@@ -3035,9 +3042,7 @@ function getTodayIsoLocal() {
         from: `${sp.name} (${getCol(c.status)?.label || c.status})`,
         to: `${targetSprint ? targetSprint.name : 'Próxima Sprint'} (${getCol(c.status)?.label || c.status})`,
         by: `${u.name} (${u.role})`,
-        note: isOverflow
-          ? `Transbordo aplicado no encerramento (${c.planned}h planejadas na nova sprint)`
-          : `Rollover automático de ${rem}h restantes`
+        note: delayNote
       });
     });
 
@@ -3049,7 +3054,11 @@ function getTodayIsoLocal() {
     $('#modal-close-sprint')?.classList.add('hidden');
     if (typeof SoundFX?.celebrate === 'function') SoundFX.celebrate();
     if (typeof notify === 'function') {
-      notify(`🔒 ${sp.name} Encerrada`, `${pendingCards.length} demanda(s) movida(s) para ${targetSprint ? targetSprint.name : 'próxima Sprint'}.`, 'info');
+      notify(
+        `🔒 ${sp.name} Encerrada`,
+        `${pendingCards.length} demanda(s) movida(s) para ${targetSprint ? targetSprint.name : 'próxima Sprint'}.`,
+        'info'
+      );
     }
     if (typeof toast === 'function') {
       toast(`${sp.name} encerrada com sucesso!`, 'success');

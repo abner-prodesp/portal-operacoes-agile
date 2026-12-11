@@ -952,3 +952,24 @@ body.light-mode .badge-overflow {
   color: #92400e;
   border-color: #f59e0b;
 }
+.kanban-card.is-carried-late {
+  border-color: #64748b;
+  background: rgba(100, 116, 139, 0.14);
+}
+
+.badge-carried-late {
+  background: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+}
+
+body.light-mode .kanban-card.is-carried-late {
+  border-color: #94a3b8;
+  background: rgba(203, 213, 225, 0.35);
+}
+
+body.light-mode .badge-carried-late {
+  background: #e2e8f0;
+  color: #334155;
+  border-color: #94a3b8;
+}
