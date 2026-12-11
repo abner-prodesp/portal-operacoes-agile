@@ -4236,6 +4236,10 @@ const CASCADE_PHASES = [
       overflowExcess: +overflowExcess.toFixed(1)
     };
   }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
     initApp();
   }
 })();
