@@ -1805,16 +1805,17 @@ function getTodayIsoLocal() {
   }
   function handleCardSubmit(e) {
     e.preventDefault();
-    const editId = $('#card-edit-id').value;
-    const dmd = $('#card-dmd').value.trim();
-    const title = $('#card-title').value.trim();
-    const sei = $('#card-sei').value.trim();
-    const gmud = $('#card-gmud').value.trim();
-    const sp = Math.max(0, parseFloat($('#card-sp').value) || 0);
-    const planned = Math.max(0, parseFloat($('#card-planned').value) || 0);
-    const executed = Math.max(0, parseFloat($('#card-executed').value) || 0);
-    const status = $('#card-status').value;
-    const assigneeId = $('#card-assignee').value;
+    const editId = $('#card-edit-id')?.value || '';
+    const dmd = ($('#card-dmd')?.value || '').trim();
+    const title = ($('#card-title')?.value || '').trim();
+    const sei = ($('#card-sei')?.value || '').trim();
+    const gmud = ($('#card-gmud')?.value || '').trim();
+    const sp = Math.max(0, parseFloat($('#card-sp')?.value) || 0);
+    const planned = Math.max(0, parseFloat($('#card-planned')?.value) || 0);
+    const executed = Math.max(0, parseFloat($('#card-executed')?.value) || 0);
+    const existingCard = editId ? state.cards.find(c => c.id === editId) : null;
+    const status = $('#card-status')?.value || existingCard?.status || 'a_fazer';
+    const assigneeId = $('#card-assignee')?.value || existingCard?.assigneeId || 'UNASSIGNED';
     const docUrl = ($('#card-doc-url')?.value || '').trim();
     const docTitle = ($('#card-doc-title')?.value || '').trim();
 
@@ -1822,11 +1823,11 @@ function getTodayIsoLocal() {
     let endDate = ($('#card-end-date')?.value || '').trim();
 
     if (!dmd || !title) {
-      SoundFX.denied();
+      if (typeof SoundFX?.denied === 'function') SoundFX.denied();
       return toast('Preencha o ID da Demanda/Story e o Título.', 'error');
     }
-    if (docUrl && !isValidProdespLink(docUrl)) {
-      SoundFX.denied();
+    if (docUrl && typeof isValidProdespLink === 'function' && !isValidProdespLink(docUrl)) {
+      if (typeof SoundFX?.denied === 'function') SoundFX.denied();
       return toast('Informe uma URL válida começando com https:// ou http:// para o SharePoint/OneDrive.', 'error');
     }
 
@@ -1837,12 +1838,11 @@ function getTodayIsoLocal() {
       endDate = computeEndDateFromHours(startDate || getTodayIsoLocal(), planned, executed);
     }
 
-    const existingCard = editId ? state.cards.find(c => c.id === editId) : null;
     const targetSprintId = status === 'backlog'
       ? null
       : (existingCard?.sprintId || state.activeSprintId);
 
-    const overflowInfo = targetSprintId
+    const overflowInfo = targetSprintId && typeof evaluateCardOverflowAndRisk === 'function'
       ? evaluateCardOverflowAndRisk({
           sprintId: targetSprintId,
           assigneeId,
@@ -1858,12 +1858,12 @@ function getTodayIsoLocal() {
     let overflowHours = existingCard ? (parseFloat(existingCard.overflowHours) || 0) : 0;
     let overflowTargetSprint = existingCard ? (existingCard.overflowTargetSprint || '') : '';
 
-    if (overflowInfo.isHighRisk) {
+    if ((overflowInfo.hasOverflow || overflowInfo.isHighRisk) && typeof promptOverflowDecision === 'function') {
       const accepted = promptOverflowDecision(overflowInfo, title);
-      overflowToNextSprint = accepted;
-      overflowHours = accepted ? overflowInfo.overflowHours : 0;
-      overflowTargetSprint = accepted ? overflowInfo.nextSprintName : '';
-    } else if (!overflowInfo.hasOverflow) {
+      overflowToNextSprint = Boolean(accepted);
+      overflowHours = accepted ? (parseFloat(overflowInfo.overflowHours) || 0) : 0;
+      overflowTargetSprint = accepted ? (overflowInfo.nextSprintName || '') : '';
+    } else if (!overflowInfo.hasOverflow && !overflowInfo.isHighRisk) {
       overflowToNextSprint = false;
       overflowHours = 0;
       overflowTargetSprint = '';
@@ -1902,9 +1902,9 @@ function getTodayIsoLocal() {
           by: `${u.name} (${u.role})`
         });
       }
-      checkHourAlerts(existingCard, prevExec);
+      if (typeof checkHourAlerts === 'function') checkHourAlerts(existingCard, prevExec);
       saveState();
-      SoundFX.chime();
+      if (typeof SoundFX?.chime === 'function') SoundFX.chime();
       toast(`Card ${existingCard.dmd} atualizado!`, 'success');
     } else {
       const newCard = {
@@ -1947,11 +1947,11 @@ function getTodayIsoLocal() {
       };
       state.cards.push(newCard);
       saveState();
-      SoundFX.chime();
+      if (typeof SoundFX?.chime === 'function') SoundFX.chime();
       toast(`Demanda ${newCard.dmd} criada!`, 'success');
     }
 
-    $('#modal-card').classList.add('hidden');
+    $('#modal-card')?.classList.add('hidden');
     renderAll();
   }
 
