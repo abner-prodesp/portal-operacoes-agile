@@ -520,8 +520,18 @@
     const baseHours = getSprintBaseHours(sp);
     const bh = parseFloat(sp?.bh?.[userId]) || 0;
     const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
-    const userCards = getSprintCards(sprintId).filter(c => c.assigneeId === userId && c.status !== 'cancelado');
-    const cas = getCascadeSprintHoursForUser(userId, sprintId);
+    const initialExcludedStatuses = new Set(['backlog', 'afazer', 'pronto_para_dev']);
+    const userCards = getSprintCards(sprintId).filter(c => {
+      if (c.assigneeId !== userId) return false;
+      if (initialExcludedStatuses.has(c.status)) return false;
+
+      const hasExecuted = (parseFloat(c.executed) || 0) > 0 || (parseFloat(c.initialExecuted) || 0) > 0;
+      if (c.status === 'cancelado') {
+        return hasExecuted;
+      }
+      return true;
+    });
+   const cas = getCascadeSprintHoursForUser(userId, sprintId);
     const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
 
     let plannedCards = cas.planned;
@@ -533,9 +543,11 @@
     userCards.forEach(c => {
       const p = Math.max(0, parseFloat(c.planned) || 0);
       const ex = Math.max(0, parseFloat(c.executed) || 0);
-      const rem = c.status === 'concluido' ? 0 : Math.max(0, p - ex);
+      const isCancelled = c.status === 'cancelado';
+      const isCompleted = c.status === 'concluido';
+      const rem = (isCompleted || isCancelled) ? 0 : Math.max(0, p - ex);
 
-      if (c.overflowToNextSprint) {
+      if (c.overflowToNextSprint && !isCancelled) {
         const currentTotal = runningLoad + ex + rem;
         if (currentTotal > capNet) {
           const excess = +(currentTotal - capNet).toFixed(1);
