@@ -1808,7 +1808,24 @@ function getTodayIsoLocal() {
       </div>
     `;
   }
+function recalculateCardExecutedHours(card) {
+    if (!card) return 0;
+    const initialExec = Math.max(0, parseFloat(card.initialExecuted) || 0);
+    let loggedHours = 0;
 
+    Object.keys(state.detailedLogs || {}).forEach(spId => {
+      const logs = Array.isArray(state.detailedLogs[spId]) ? state.detailedLogs[spId] : [];
+      logs.forEach(l => {
+        if (l.type === 'DEMANDA' && l.cardId === card.id) {
+          loggedHours += Math.max(0, parseFloat(l.hours) || 0);
+        }
+      });
+    });
+
+    const total = +(initialExec + loggedHours).toFixed(1);
+    card.executed = total;
+    return total;
+  }
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
@@ -1837,6 +1854,21 @@ function getTodayIsoLocal() {
     setVal('#card-planned', isEdit ? (card.planned || 0) : 10);
     setVal('#card-executed', isEdit ? (card.executed || 0) : 0);
 
+
+    // --- ITEM 2 AQUI ---
+    const execInp = $('#card-executed');
+    if (execInp) {
+      const currentExec = isEdit ? recalculateCardExecutedHours(card) : 0;
+      execInp.value = currentExec;
+      execInp.disabled = true;
+      execInp.readOnly = true;
+      execInp.style.backgroundColor = 'rgba(148, 163, 184, 0.16)';
+      execInp.style.color = '#94a3b8';
+      execInp.style.cursor = 'not-allowed';
+      execInp.style.opacity = '0.85';
+      execInp.title = 'Calculado automaticamente pelos lançamentos no Apontamento de Horas';
+    }
+    // --------------------
     const selStatus = $('#card-status');
     const targetStatus = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
     if (selStatus) {
@@ -1980,7 +2012,10 @@ function getTodayIsoLocal() {
       existingCard.gmud = gmud;
       existingCard.sp = sp;
       existingCard.planned = planned;
-      existingCard.executed = executed;
+      existingCard.initialExecuted = Math.max(
+        0,
+        parseFloat(existingCard.initialExecuted) || (prevStatus === 'backlog' || prevStatus === 'afazer' ? 0 : prevExec)
+      );
       existingCard.startDate = startDate;
       existingCard.endDate = endDate;
       existingCard.overflowToNextSprint = overflowToNextSprint;
@@ -2003,6 +2038,7 @@ function getTodayIsoLocal() {
           by: `${u.name} (${u.role})`
         });
       }
+      recalculateCardExecutedHours(existingCard);
       if (typeof checkHourAlerts === 'function') checkHourAlerts(existingCard, prevExec);
       saveState();
       if (typeof SoundFX?.chime === 'function') SoundFX.chime();
@@ -2276,7 +2312,6 @@ function getTodayIsoLocal() {
     }
 
     const prevExec = card.executed || 0;
-    card.executed = +(prevExec + hours).toFixed(1);
     card.workLogs = card.workLogs || [];
     card.workLogs.push({
       date: dateVal,
@@ -2300,6 +2335,7 @@ function getTodayIsoLocal() {
       hours: +hours.toFixed(1)
     });
 
+    recalculateCardExecutedHours(card);
     checkHourAlerts(card, prevExec);
     saveState();
     SoundFX.chime();
@@ -2323,11 +2359,11 @@ function getTodayIsoLocal() {
     if (removed.type === 'DEMANDA' && removed.cardId) {
       const card = state.cards.find(c => c.id === removed.cardId);
       if (card) {
-        card.executed = Math.max(0, +((card.executed || 0) - (parseFloat(removed.hours) || 0)).toFixed(1));
         if (Array.isArray(card.workLogs)) {
           const wIdx = card.workLogs.findIndex(w => w.date === removed.date && w.userId === removed.userId && parseFloat(w.hours) === parseFloat(removed.hours));
           if (wIdx !== -1) card.workLogs.splice(wIdx, 1);
         }
+        recalculateCardExecutedHours(card);
       }
     }
 
