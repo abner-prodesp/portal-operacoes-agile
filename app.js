@@ -1098,7 +1098,28 @@
     }
 
     const tagFilter = $('#filter-tag')?.value || 'ALL';
-    const allSprintCards = [...getSprintCards(sp.id), ...getCascadeBoardCards(sp.id)];
+    const hasBoardBacklogCol = getWorkflow().some(col => col.id === 'backlog');
+    const boardBacklogCards = hasBoardBacklogCol
+      ? getBacklogCards().filter(c => !c.sprintId || c.sprintId === sp.id)
+      : [];
+    const allSprintCards = [
+      ...getSprintCards(sp.id),
+      ...boardBacklogCards,
+      ...getCascadeBoardCards(sp.id)
+    ].filter((card, index, arr) => arr.findIndex(item => item.id === card.id) === index);
+
+    const filteredCards = allSprintCards.filter(c => {
+      if (selectedDev !== 'ALL' && c.assigneeId !== selectedDev) return false;
+      if (tagFilter === 'BLOCKED' && c.status !== 'bloqueado') return false;
+      if (tagFilter === 'NO_SEI' && !!c.sei) return false;
+      if (tagFilter === 'CASCADE' && !c.isCascade) return false;
+      if (tagFilter === 'TRANSBORDO' && !c.overflowToNextSprint) return false;
+      if (tagFilter === 'RISK_75') {
+        const pct = c.planned > 0 ? (c.executed / c.planned) * 100 : 0;
+        if (pct < 75) return false;
+      }
+      return true;
+    });
 
     const filteredCards = allSprintCards.filter(c => {
       if (selectedDev !== 'ALL' && c.assigneeId !== selectedDev) return false;
