@@ -1386,13 +1386,17 @@
           endDate: card.endDate,
           ignoreCardId: card.id
         });
-        if (info.isHighRisk) {
+       if (targetStatus === 'em_dev' && info.isHighRisk) {
           const accepted = promptOverflowDecision(info, card.title);
           card.overflowToNextSprint = accepted;
           card.overflowHours = accepted ? info.overflowHours : 0;
           card.overflowTargetSprint = accepted ? info.nextSprintName : '';
         }
       }
+    }
+
+    if (targetStatus !== 'em_dev') {
+      clearCardOverflow(card);
     }
 
     if (targetStatus === 'concluido' && !card.completedAt) {
@@ -1583,7 +1587,8 @@
       endInp.value = computeEndDateFromHours(startInp.value, plannedVal, executedVal);
     }
   }
-function getTodayIsoLocal() {
+
+  function getTodayIsoLocal() {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -1743,7 +1748,8 @@ function getTodayIsoLocal() {
       ? window.confirm(detalhes)
       : false;
   }
- function renderCardCarryOverNote(card) {
+
+  function renderCardCarryOverNote(card) {
     const el = $('#card-carryover-note');
     if (!el) return;
 
@@ -1776,39 +1782,7 @@ function getTodayIsoLocal() {
     `;
   }
 
- function renderCardCarryOverNote(card) {
-    const el = $('#card-carryover-note');
-    if (!el) return;
-
-    const isLate = Boolean(card?.carriedOverLate) && card?.status !== 'concluido' && card?.status !== 'cancelado';
-    const sprintRef = card?.delayedFromSprintName || card?.sprintId || 'Sprint anterior';
-    const noteText = card?.carryOverNote || (
-      isLate
-        ? `Demanda não concluída na ${sprintRef}; movida automaticamente e marcada como atrasada na sprint anterior.`
-        : ''
-    );
-
-    if (!isLate && !noteText) {
-      el.classList.add('hidden');
-      el.innerHTML = '';
-      return;
-    }
-
-    const originText = card?.originSprintName ? ` • Origem: ${card.originSprintName}` : '';
-    const delayedText = card?.delayedFromSprintName ? ` • Atrasou na: ${card.delayedFromSprintName}` : '';
-    const safeNote = String(noteText).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const safeMeta = `${originText}${delayedText}`.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-    el.classList.remove('hidden');
-    el.innerHTML = `
-      <label>Observação de Transbordo / Atraso</label>
-      <div class="badge badge-carried-late" style="display:block;white-space:normal;text-align:left;padding:10px 12px;border-radius:8px;line-height:1.45;">
-        <div>${safeNote}</div>
-        ${safeMeta ? `<div style="margin-top:4px;font-size:12px;opacity:0.9;">${safeMeta.replace(/^ • /, '')}</div>` : ''}
-      </div>
-    `;
-  }
-function recalculateCardExecutedHours(card) {
+  function recalculateCardExecutedHours(card) {
     if (!card) return 0;
     const initialExec = Math.max(0, parseFloat(card.initialExecuted) || 0);
     let loggedHours = 0;
@@ -1826,6 +1800,15 @@ function recalculateCardExecutedHours(card) {
     card.executed = total;
     return total;
   }
+
+  function clearCardOverflow(card) {
+    if (!card) return;
+    card.overflowToNextSprint = false;
+    card.overflowHours = 0;
+    card.overflowTargetSprint = '';
+    card.rolloverPlanned = 0;
+  }
+
   function openCardModal(cardId = null, forcedStatus = null) {
     const isEdit = !!cardId;
     const card = isEdit ? state.cards.find(c => c.id === cardId) : null;
@@ -1854,8 +1837,6 @@ function recalculateCardExecutedHours(card) {
     setVal('#card-planned', isEdit ? (card.planned || 0) : 10);
     setVal('#card-executed', isEdit ? (card.executed || 0) : 0);
 
-
-    // --- ITEM 2 AQUI ---
     const execInp = $('#card-executed');
     if (execInp) {
       const currentExec = isEdit ? recalculateCardExecutedHours(card) : 0;
@@ -1868,7 +1849,7 @@ function recalculateCardExecutedHours(card) {
       execInp.style.opacity = '0.85';
       execInp.title = 'Calculado automaticamente pelos lançamentos no Apontamento de Horas';
     }
-    // --------------------
+
     const selStatus = $('#card-status');
     const targetStatus = isEdit ? card.status : (forcedStatus || createTargetStatus || 'backlog');
     if (selStatus) {
@@ -1975,7 +1956,9 @@ function recalculateCardExecutedHours(card) {
       ? null
       : (existingCard?.sprintId || state.activeSprintId);
 
-    const overflowInfo = targetSprintId && typeof evaluateCardOverflowAndRisk === 'function'
+    const isDevStatus = status === 'em_dev';
+
+    const overflowInfo = isDevStatus && targetSprintId && typeof evaluateCardOverflowAndRisk === 'function'
       ? evaluateCardOverflowAndRisk({
           sprintId: targetSprintId,
           assigneeId,
@@ -1987,16 +1970,16 @@ function recalculateCardExecutedHours(card) {
         })
       : { hasOverflow: false, isHighRisk: false, overflowHours: 0, nextSprintName: '' };
 
-    let overflowToNextSprint = existingCard ? !!existingCard.overflowToNextSprint : false;
-    let overflowHours = existingCard ? (parseFloat(existingCard.overflowHours) || 0) : 0;
-    let overflowTargetSprint = existingCard ? (existingCard.overflowTargetSprint || '') : '';
+    let overflowToNextSprint = isDevStatus && existingCard ? !!existingCard.overflowToNextSprint : false;
+    let overflowHours = isDevStatus && existingCard ? (parseFloat(existingCard.overflowHours) || 0) : 0;
+    let overflowTargetSprint = isDevStatus && existingCard ? (existingCard.overflowTargetSprint || '') : '';
 
-    if ((overflowInfo.hasOverflow || overflowInfo.isHighRisk) && typeof promptOverflowDecision === 'function') {
+    if (isDevStatus && (overflowInfo.hasOverflow || overflowInfo.isHighRisk) && typeof promptOverflowDecision === 'function') {
       const accepted = promptOverflowDecision(overflowInfo, title);
       overflowToNextSprint = Boolean(accepted);
       overflowHours = accepted ? (parseFloat(overflowInfo.overflowHours) || 0) : 0;
       overflowTargetSprint = accepted ? (overflowInfo.nextSprintName || '') : '';
-    } else if (!overflowInfo.hasOverflow && !overflowInfo.isHighRisk) {
+    } else {
       overflowToNextSprint = false;
       overflowHours = 0;
       overflowTargetSprint = '';
@@ -2038,6 +2021,9 @@ function recalculateCardExecutedHours(card) {
           by: `${u.name} (${u.role})`
         });
       }
+      if (existingCard.status !== 'em_dev') {
+        clearCardOverflow(existingCard);
+      }
       recalculateCardExecutedHours(existingCard);
       if (typeof checkHourAlerts === 'function') checkHourAlerts(existingCard, prevExec);
       saveState();
@@ -2058,9 +2044,9 @@ function recalculateCardExecutedHours(card) {
         rolloverPlanned: 0,
         startDate,
         endDate,
-        overflowToNextSprint,
-        overflowHours,
-        overflowTargetSprint,
+        overflowToNextSprint: isDevStatus ? overflowToNextSprint : false,
+        overflowHours: isDevStatus ? overflowHours : 0,
+        overflowTargetSprint: isDevStatus ? overflowTargetSprint : '',
         sei,
         gmud,
         status,
@@ -2091,6 +2077,7 @@ function recalculateCardExecutedHours(card) {
     $('#modal-card')?.classList.add('hidden');
     renderAll();
   }
+
   function handleDeleteCard() {
     if (typeof isPM === 'function' && !isPM()) {
       return toast('Apenas o PM pode excluir cards.', 'error');
@@ -2159,6 +2146,7 @@ function recalculateCardExecutedHours(card) {
         const u = getUser();
         card.sprintId = sp.id;
         card.status = 'afazer';
+        clearCardOverflow(card);
         card.statusHistory = card.statusHistory || [];
         card.statusHistory.push({
           date: formatNowBr(),
@@ -3151,7 +3139,11 @@ function recalculateCardExecutedHours(card) {
       const p = Math.max(0, parseFloat(c.planned) || 0);
       const ex = Math.max(0, parseFloat(c.executed) || 0);
       const rem = Math.max(0, +(p - ex).toFixed(1));
-      const isOverflow = Boolean(c.overflowToNextSprint);
+      const isOverflow = c.status === 'em_dev' && Boolean(c.overflowToNextSprint);
+
+      if (c.status !== 'em_dev') {
+        clearCardOverflow(c);
+      }
 
       if (!c.originSprintId) {
         c.originSprintId = c.sprintId || sp.id;
