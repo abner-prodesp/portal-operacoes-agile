@@ -2957,6 +2957,70 @@ window.calculateDemandEstimate = calculateDemandEstimate;
         renderBilling();
       });
 
+      tr.querySelector('.bm-calc-preest-btn')?.addEventListener('click', () => {
+        if (typeof calculateDemandEstimate !== 'function') {
+          return toast('Função calculateDemandEstimate não encontrada.', 'error');
+        }
+        const comp = tr.querySelector('.bm-complexity-sel')?.value || row.complexity || 'Média';
+        const baseDev = row.sourceType === 'BOARD' && row.cardId
+          ? (parseFloat(state.cards.find(x => x.id === row.cardId)?.planned) || 28)
+          : (parseFloat(row.estimatedHours) || 28);
+
+        const estCalc = calculateDemandEstimate({
+          complexity: comp,
+          devHours: baseDev
+        });
+
+        const reestDev = parseFloat(tr.querySelector('.bm-reest-dev-inp')?.value ?? row.reestimatedDevHours) || 0;
+        const totalWithReest = +(estCalc.totalHours + reestDev).toFixed(2);
+        const pct = totalWithReest > 0 ? Math.min(100, Math.round((row.completedHours / totalWithReest) * 100)) : 0;
+
+        updateBillingItemField(row, {
+          complexity: estCalc.complexity,
+          initialEstimatedHours: estCalc.totalHours,
+          estimatedHours: totalWithReest,
+          estimatedCost: estCalc.totalCost,
+          estimateBreakdown: estCalc.breakdown,
+          progressPct: pct
+        });
+        SoundFX.chime();
+        toast(`Pré-estimativa (${estCalc.complexity}) preenchida: ${totalWithReest}h!`, 'success');
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-complexity-sel')?.addEventListener('change', (e) => {
+        updateBillingItemField(row, { complexity: e.target.value });
+        SoundFX.drop();
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-stage-sel')?.addEventListener('change', (e) => {
+        updateBillingItemField(row, { workflowStage: e.target.value });
+        SoundFX.drop();
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-sheyla-prio-inp')?.addEventListener('change', (e) => {
+        updateBillingItemField(row, { sheylaPriority: e.target.value.trim() });
+        SoundFX.drop();
+        renderBilling();
+      });
+
+      tr.querySelector('.bm-reest-dev-inp')?.addEventListener('change', (e) => {
+        const reestDev = parseFloat(e.target.value) || 0;
+        const baseInitial = parseFloat(row.initialEstimatedHours ?? row.estimatedHours) || 0;
+        const newEst = Math.max(0, +(baseInitial + reestDev).toFixed(2));
+        const pct = newEst > 0 ? Math.min(100, Math.round((row.completedHours / newEst) * 100)) : 0;
+
+        updateBillingItemField(row, {
+          reestimatedDevHours: reestDev,
+          estimatedHours: newEst,
+          progressPct: pct
+        });
+        SoundFX.drop();
+        renderBilling();
+      });
+
       tr.querySelector('.bm-save-link-btn')?.addEventListener('click', () => {
         const urlVal = (tr.querySelector('.bm-ev-url')?.value || '').trim();
         if (urlVal && !isValidProdespLink(urlVal)) {
@@ -2968,7 +3032,6 @@ window.calculateDemandEstimate = calculateDemandEstimate;
         toast('Link de evidência salvo!', 'success');
         renderBilling();
       });
-
       tr.querySelector('.bm-ok-cb')?.addEventListener('change', (e) => {
         const checked = e.target.checked;
         const currentApprover = tr.querySelector('.bm-approver-sel')?.value || row.approvedBy || getUser().name;
