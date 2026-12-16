@@ -2640,48 +2640,29 @@
     pm: 189.92
   };
 
-  function calculateDemandEstimate({
-    complexity = 'Média',
-    reqHours = 16,
-    devHours = 28,
-    qaHours = 8,
-    packageGmudHours = 4,
-    rates = DEFAULT_ROLE_HOURLY_RATES
-  } = {}) {
-    const comp = EFFORT_COMPLEXITY_RATES[complexity] ? complexity : 'Média';
-    const { lt: ltPct, gp: gpPct } = EFFORT_COMPLEXITY_RATES[comp];
+  function calculateDemandEstimate({ complexity = 'Média', devHours = 28 } = {}) {
+  const rates = {
+    'Baixa': { mult: 1.0, roleRate: 120 },
+    'Média': { mult: 1.25, roleRate: 140 },
+    'Alta': { mult: 1.5, roleRate: 165 },
+    'Crítica': { mult: 1.85, roleRate: 190 }
+  };
+  const cfg = rates[complexity] || rates['Média'];
+  const totalHours = +(Math.max(0, Number(devHours) || 0) * cfg.mult).toFixed(2);
+  const totalCost = +(totalHours * cfg.roleRate).toFixed(2);
 
-    const req = Math.max(0, parseFloat(reqHours) || 0);
-    const dev = Math.max(0, parseFloat(devHours) || 0);
-    const qa = Math.max(0, parseFloat(qaHours) || 0);
-    const pkg = Math.max(0, parseFloat(packageGmudHours) || 0);
-
-    const subtotalExecHours = +(req + dev + qa + pkg).toFixed(2);
-    const ltHours = +(subtotalExecHours * ltPct).toFixed(2);
-    const gpHours = +(subtotalExecHours * gpPct).toFixed(2);
-    const totalHours = +(subtotalExecHours + ltHours + gpHours).toFixed(2);
-
-    const subtotalExecCost = +(
-      req * (rates.requirements ?? DEFAULT_ROLE_HOURLY_RATES.requirements) +
-      (dev + pkg) * (rates.dev ?? DEFAULT_ROLE_HOURLY_RATES.dev) +
-      qa * (rates.qa ?? DEFAULT_ROLE_HOURLY_RATES.qa)
-    ).toFixed(2);
-
-    const ltCost = +(ltHours * (rates.lt ?? DEFAULT_ROLE_HOURLY_RATES.lt)).toFixed(2);
-    const gpCost = +(gpHours * (rates.pm ?? DEFAULT_ROLE_HOURLY_RATES.pm)).toFixed(2);
-    const totalCost = +(subtotalExecCost + ltCost + gpCost).toFixed(2);
-
-    return {
-      complexity: comp,
-      breakdown: { req, dev, qa, pkg, ltHours, gpHours },
-      subtotalExecHours,
-      totalHours,
-      subtotalExecCost,
-      ltCost,
-      gpCost,
-      totalCost
-    };
-  }
+  return {
+    complexity: rates[complexity] ? complexity : 'Média',
+    totalHours,
+    totalCost,
+    breakdown: {
+      baseDevHours: Number(devHours) || 0,
+      multiplier: cfg.mult,
+      roleRate: cfg.roleRate
+    }
+  };
+}
+window.calculateDemandEstimate = calculateDemandEstimate;
 
   function getBillingCombinedRows() {
     const manualRows = Array.isArray(state.billingManualRows) ? state.billingManualRows : [];
