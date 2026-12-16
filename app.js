@@ -442,19 +442,24 @@
   }
 
   function canAccessModule(mod, uid = currentUserId) {
-    const u = getUser(uid);
-    if (!u || u.active === false) return false;
-    if (u.role === 'PM') return true;
-    const mods = Array.isArray(u.modules) ? u.modules : (ROLE_DEFAULT_MODULES[u.role] || []);
-    return mods.includes(mod);
+  const u = getUser(uid);
+  if (!u || u.active === false) return false;
+  if (u.role === 'PM' || u.role === 'LT') return true;
+  if (mod === 'billing') {
+    const ops = state.billingPermissions?.operators || [];
+    const crs = state.billingPermissions?.manualCreators || [];
+    if (ops.includes(u.id) || crs.includes(u.id)) return true;
   }
+  const mods = Array.isArray(u.modules) ? u.modules : (ROLE_DEFAULT_MODULES[u.role] || []);
+  return mods.includes(mod);
+}
 
   function canOperateBilling(uid = currentUserId) {
-    const u = getUser(uid);
-    if (!u || u.active === false) return false;
-    if (u.role === 'PM') return true;
-    return (state.billingPermissions?.operators || []).includes(u.id);
-  }
+  const u = getUser(uid);
+  if (!u || u.active === false) return false;
+  if (u.role === 'PM' || u.role === 'LT') return true;
+  return (state.billingPermissions?.operators || []).includes(u.id);
+}
 
   function canCreateManualBilling(uid = currentUserId) {
     const u = getUser(uid);
@@ -2620,6 +2625,64 @@
     }
   }
 
+  const EFFORT_COMPLEXITY_RATES = {
+    'Baixa':   { lt: 0.10, gp: 0.10 },
+    'Média':   { lt: 0.15, gp: 0.10 },
+    'Alta':    { lt: 0.20, gp: 0.15 },
+    'Crítica': { lt: 0.25, gp: 0.20 }
+  };
+
+  const DEFAULT_ROLE_HOURLY_RATES = {
+    requirements: 156.01,
+    dev: 201.52,
+    qa: 201.52,
+    lt: 189.92,
+    pm: 189.92
+  };
+
+  function calculateDemandEstimate({
+    complexity = 'Média',
+    reqHours = 16,
+    devHours = 28,
+    qaHours = 8,
+    packageGmudHours = 4,
+    rates = DEFAULT_ROLE_HOURLY_RATES
+  } = {}) {
+    const comp = EFFORT_COMPLEXITY_RATES[complexity] ? complexity : 'Média';
+    const { lt: ltPct, gp: gpPct } = EFFORT_COMPLEXITY_RATES[comp];
+
+    const req = Math.max(0, parseFloat(reqHours) || 0);
+    const dev = Math.max(0, parseFloat(devHours) || 0);
+    const qa = Math.max(0, parseFloat(qaHours) || 0);
+    const pkg = Math.max(0, parseFloat(packageGmudHours) || 0);
+
+    const subtotalExecHours = +(req + dev + qa + pkg).toFixed(2);
+    const ltHours = +(subtotalExecHours * ltPct).toFixed(2);
+    const gpHours = +(subtotalExecHours * gpPct).toFixed(2);
+    const totalHours = +(subtotalExecHours + ltHours + gpHours).toFixed(2);
+
+    const subtotalExecCost = +(
+      req * (rates.requirements ?? DEFAULT_ROLE_HOURLY_RATES.requirements) +
+      (dev + pkg) * (rates.dev ?? DEFAULT_ROLE_HOURLY_RATES.dev) +
+      qa * (rates.qa ?? DEFAULT_ROLE_HOURLY_RATES.qa)
+    ).toFixed(2);
+
+    const ltCost = +(ltHours * (rates.lt ?? DEFAULT_ROLE_HOURLY_RATES.lt)).toFixed(2);
+    const gpCost = +(gpHours * (rates.pm ?? DEFAULT_ROLE_HOURLY_RATES.pm)).toFixed(2);
+    const totalCost = +(subtotalExecCost + ltCost + gpCost).toFixed(2);
+
+    return {
+      complexity: comp,
+      breakdown: { req, dev, qa, pkg, ltHours, gpHours },
+      subtotalExecHours,
+      totalHours,
+      subtotalExecCost,
+      ltCost,
+      gpCost,
+      totalCost
+    };
+  }
+
   function getBillingCombinedRows() {
     const manualRows = Array.isArray(state.billingManualRows) ? state.billingManualRows : [];
     const boardEligibleCards = state.cards.filter(c => {
@@ -2639,6 +2702,14 @@
       const devObj = c.assigneeId && c.assigneeId !== 'UNASSIGNED' ? getUser(c.assigneeId) : null;
       const docObj = getCardDoc(c);
 
+      const initialEst = b.initialEstimatedHours !== undefined && b.initialEstimatedHours !== ''
+        ? parseFloat(b.initialEstimatedHours) || 0
+        : estHours;
+      const reestDev = parseFloat(b.reestimatedDevHours) || 0;
+      const effectiveEst = b.estimatedHours !== undefined && b.estimatedHours !== ''
+        ? parseFloat(b.estimatedHours) || 0
+        : +(initialEst + reestDev).toFixed(2);
+
       return {
         id: `board_${c.id}`,
         sourceType: 'BOARD',
@@ -2657,7 +2728,15 @@
         evidenceUrl: b.evidenceUrl || (docObj ? docObj.url : ''),
         approved: !!b.approved,
         approvedBy: b.approvedBy || '',
-        approvedAt: b.approvedAt || ''
+        approvedAt: b.approvedAt || '',
+        complexity: b.complexity || 'Média',
+        initialEstimatedHours: initialEst,
+        reestimatedDevHours: reestDev,
+        effectiveEstimatedHours: effectiveEst,
+        estimatedCost: b.estimatedCost ?? '',
+        workflowStage: b.workflowStage || 'Pre-estimado',
+        sheylaPriority: b.sheylaPriority || '',
+        estimateBreakdown: b.estimateBreakdown || null
       };
     });
 
@@ -2673,7 +2752,15 @@
       evidenceUrl: m.evidenceUrl || '',
       approved: !!m.approved,
       approvedBy: m.approvedBy || '',
-      approvedAt: m.approvedAt || ''
+      approvedAt: m.approvedAt || '',
+      complexity: m.complexity || 'Média',
+      initialEstimatedHours: parseFloat(m.initialEstimatedHours) || (parseFloat(m.estimatedHours) || 0),
+      reestimatedDevHours: parseFloat(m.reestimatedDevHours) || 0,
+      effectiveEstimatedHours: parseFloat(m.effectiveEstimatedHours) || (parseFloat(m.estimatedHours) || 0),
+      estimatedCost: m.estimatedCost ?? '',
+      workflowStage: m.workflowStage || 'Pre-estimado',
+      sheylaPriority: m.sheylaPriority || '',
+      estimateBreakdown: m.estimateBreakdown || null
     }));
 
     return [...formattedManual, ...boardRows];
