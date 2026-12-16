@@ -2900,7 +2900,7 @@
       const hasLink = !!r.evidenceUrl;
 
       return `
-        <tr data-row-id="${r.id}">
+       <tr data-row-id="${r.id}">
           <td style="min-width:240px;">
             ${badgeSrc}
             <div style="font-weight:700;margin-top:4px;">${r.title}</div>
@@ -2921,6 +2921,22 @@
           <td style="min-width:170px;">${r.statusText || '—'}</td>
           <td style="min-width:110px;">${r.dueDate || '—'}</td>
           <td style="min-width:95px;"><strong style="color:${healthColor}">${r.health}</strong></td>
+          <td style="min-width:215px;">
+            <div style="display:flex;gap:4px;margin-bottom:4px;">
+              <select class="select-dark bm-complexity-sel" style="font-size:11px;padding:3px 6px;" ${!canOp ? 'disabled' : ''}>
+                ${['Baixa', 'Média', 'Alta', 'Crítica'].map(c => `<option value="${c}" ${r.complexity === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+              <select class="select-dark bm-stage-sel" style="font-size:11px;padding:3px 6px;" ${!canOp ? 'disabled' : ''}>
+                ${['Pre-estimado', 'Enviado Roseli', 'Priorizado Sheyla', 'Reestimado Dev', 'Pronto Medicao'].map(st => `<option value="${st}" ${r.workflowStage === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </div>
+            <div style="display:flex;gap:4px;align-items:center;margin-bottom:4px;">
+              <input type="text" class="input-dark bm-sheyla-prio-inp" value="${r.sheylaPriority || ''}" placeholder="Prioridade Sheyla..." style="width:105px;font-size:11px;padding:3px 6px;" ${!canOp ? 'disabled' : ''} />
+              <input type="number" step="0.5" class="input-dark bm-reest-dev-inp" value="${r.reestimatedDevHours ?? 0}" title="Reestimativa Dev (+/- h)" style="width:68px;font-size:11px;padding:3px 6px;text-align:center;" ${!canOp ? 'disabled' : ''} />
+            </div>
+            <button type="button" class="btn-secondary bm-calc-preest-btn" style="padding:3px 8px;font-size:11px;width:100%;" ${!canOp ? 'disabled' : ''}>⚡ Pré-preencher Estimativa</button>
+            ${r.estimatedCost !== '' && r.estimatedCost !== undefined ? `<div class="hint" style="margin-top:3px;">Prev. R$: <strong>${r.estimatedCost}</strong></div>` : ''}
+          </td>
           <td style="min-width:220px;">
             <input type="url" class="input-dark bm-ev-url" value="${r.evidenceUrl || ''}" placeholder="https://...sharepoint.com/..." style="width:100%;font-size:11px;margin-bottom:4px;" ${!canOp ? 'disabled' : ''} />
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
