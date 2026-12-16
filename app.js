@@ -253,7 +253,7 @@
       ? base.activeSprintId
       : sprints[0].id;
 
-   return {
+    return {
       activeSprintId,
       sprints,
       cards: Array.isArray(base.cards) ? base.cards : structuredClone(INITIAL_CARDS),
@@ -361,7 +361,7 @@
         await pushFirebaseState();
         return;
       }
-       const remoteComparable = {
+      const remoteComparable = {
         activeSprintId: remote.activeSprintId,
         sprints: remote.sprints,
         cards: remote.cards,
@@ -442,24 +442,24 @@
   }
 
   function canAccessModule(mod, uid = currentUserId) {
-  const u = getUser(uid);
-  if (!u || u.active === false) return false;
-  if (u.role === 'PM' || u.role === 'LT') return true;
-  if (mod === 'billing') {
-    const ops = state.billingPermissions?.operators || [];
-    const crs = state.billingPermissions?.manualCreators || [];
-    if (ops.includes(u.id) || crs.includes(u.id)) return true;
+    const u = getUser(uid);
+    if (!u || u.active === false) return false;
+    if (u.role === 'PM' || u.role === 'LT') return true;
+    if (mod === 'billing') {
+      const ops = state.billingPermissions?.operators || [];
+      const crs = state.billingPermissions?.manualCreators || [];
+      if (ops.includes(u.id) || crs.includes(u.id)) return true;
+    }
+    const mods = Array.isArray(u.modules) ? u.modules : (ROLE_DEFAULT_MODULES[u.role] || []);
+    return mods.includes(mod);
   }
-  const mods = Array.isArray(u.modules) ? u.modules : (ROLE_DEFAULT_MODULES[u.role] || []);
-  return mods.includes(mod);
-}
 
   function canOperateBilling(uid = currentUserId) {
-  const u = getUser(uid);
-  if (!u || u.active === false) return false;
-  if (u.role === 'PM' || u.role === 'LT') return true;
-  return (state.billingPermissions?.operators || []).includes(u.id);
-}
+    const u = getUser(uid);
+    if (!u || u.active === false) return false;
+    if (u.role === 'PM' || u.role === 'LT') return true;
+    return (state.billingPermissions?.operators || []).includes(u.id);
+  }
 
   function canCreateManualBilling(uid = currentUserId) {
     const u = getUser(uid);
@@ -520,7 +520,7 @@
       .reduce((acc, l) => acc + (parseFloat(l.hours) || 0), 0);
   }
 
- function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
+  function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
     const sp = getSprint(sprintId);
     const baseHours = getSprintBaseHours(sp);
     const bh = parseFloat(sp?.bh?.[userId]) || 0;
@@ -536,7 +536,7 @@
       }
       return true;
     });
-   const cas = getCascadeSprintHoursForUser(userId, sprintId);
+    const cas = getCascadeSprintHoursForUser(userId, sprintId);
     const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
 
     let plannedCards = cas.planned;
@@ -1381,7 +1381,7 @@
       card.sprintId = state.activeSprintId;
     }
 
-   if (!card.startedAt && targetStatus === 'em_dev') {
+    if (!card.startedAt && targetStatus === 'em_dev') {
       card.startedAt = formatNowBr();
     }
 
@@ -1403,7 +1403,7 @@
           endDate: card.endDate,
           ignoreCardId: card.id
         });
-       if (targetStatus === 'em_dev' && info.isHighRisk) {
+        if (targetStatus === 'em_dev' && info.isHighRisk) {
           const accepted = promptOverflowDecision(info, card.title);
           card.overflowToNextSprint = accepted;
           card.overflowHours = accepted ? info.overflowHours : 0;
@@ -2641,28 +2641,28 @@
   };
 
   function calculateDemandEstimate({ complexity = 'Média', devHours = 28 } = {}) {
-  const rates = {
-    'Baixa': { mult: 1.0, roleRate: 120 },
-    'Média': { mult: 1.25, roleRate: 140 },
-    'Alta': { mult: 1.5, roleRate: 165 },
-    'Crítica': { mult: 1.85, roleRate: 190 }
-  };
-  const cfg = rates[complexity] || rates['Média'];
-  const totalHours = +(Math.max(0, Number(devHours) || 0) * cfg.mult).toFixed(2);
-  const totalCost = +(totalHours * cfg.roleRate).toFixed(2);
+    const rates = {
+      'Baixa': { mult: 1.0, roleRate: 120 },
+      'Média': { mult: 1.25, roleRate: 140 },
+      'Alta': { mult: 1.5, roleRate: 165 },
+      'Crítica': { mult: 1.85, roleRate: 190 }
+    };
+    const cfg = rates[complexity] || rates['Média'];
+    const totalHours = +(Math.max(0, Number(devHours) || 0) * cfg.mult).toFixed(2);
+    const totalCost = +(totalHours * cfg.roleRate).toFixed(2);
 
-  return {
-    complexity: rates[complexity] ? complexity : 'Média',
-    totalHours,
-    totalCost,
-    breakdown: {
-      baseDevHours: Number(devHours) || 0,
-      multiplier: cfg.mult,
-      roleRate: cfg.roleRate
-    }
-  };
-}
-window.calculateDemandEstimate = calculateDemandEstimate;
+    return {
+      complexity: rates[complexity] ? complexity : 'Média',
+      totalHours,
+      totalCost,
+      breakdown: {
+        baseDevHours: Number(devHours) || 0,
+        multiplier: cfg.mult,
+        roleRate: cfg.roleRate
+      }
+    };
+  }
+  window.calculateDemandEstimate = calculateDemandEstimate;
 
   function getBillingCombinedRows() {
     const manualRows = Array.isArray(state.billingManualRows) ? state.billingManualRows : [];
@@ -2881,7 +2881,7 @@ window.calculateDemandEstimate = calculateDemandEstimate;
       const hasLink = !!r.evidenceUrl;
 
       return `
-       <tr data-row-id="${r.id}">
+        <tr data-row-id="${r.id}">
           <td style="min-width:240px;">
             ${badgeSrc}
             <div style="font-weight:700;margin-top:4px;">${r.title}</div>
@@ -2916,6 +2916,7 @@ window.calculateDemandEstimate = calculateDemandEstimate;
               <input type="number" step="0.5" class="input-dark bm-reest-dev-inp" value="${r.reestimatedDevHours ?? 0}" title="Reestimativa Dev (+/- h)" style="width:68px;font-size:11px;padding:3px 6px;text-align:center;" ${!canOp ? 'disabled' : ''} />
             </div>
             <button type="button" class="btn-secondary bm-calc-preest-btn" style="padding:3px 8px;font-size:11px;width:100%;" ${!canOp ? 'disabled' : ''}>⚡ Pré-preencher Estimativa</button>
+            <button type="button" class="btn-secondary bm-memo-btn" style="padding:3px 8px;font-size:11px;width:100%;margin-top:4px;">🧾 Memória de Cálculo</button>
             ${r.estimatedCost !== '' && r.estimatedCost !== undefined ? `<div class="hint" style="margin-top:3px;">Prev. R$: <strong>${r.estimatedCost}</strong></div>` : ''}
           </td>
           <td style="min-width:220px;">
@@ -3019,6 +3020,10 @@ window.calculateDemandEstimate = calculateDemandEstimate;
         });
         SoundFX.drop();
         renderBilling();
+      });
+
+      tr.querySelector('.bm-memo-btn')?.addEventListener('click', () => {
+        openBillingMemoModal(row);
       });
 
       tr.querySelector('.bm-save-link-btn')?.addEventListener('click', () => {
@@ -3159,6 +3164,179 @@ window.calculateDemandEstimate = calculateDemandEstimate;
     URL.revokeObjectURL(url);
     SoundFX.chime();
     toast('CSV de faturamento exportado!', 'success');
+  }
+
+  function formatBrl(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return 'R$ 0,00';
+    return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function openBillingMemoModal(row) {
+    if (!row) return;
+
+    const comp = row.complexity || 'Média';
+    const stage = row.workflowStage || 'Pre-estimado';
+    const prioSheyla = row.sheylaPriority ? row.sheylaPriority : 'Não informada';
+    const breakdown = row.estimateBreakdown || {};
+
+    const baseDevHours = Number(breakdown.baseDevHours ?? row.initialEstimatedHours ?? row.estimatedHours ?? 0) || 0;
+    const multiplier = Number(breakdown.multiplier ?? 1) || 1;
+    const roleRate = Number(breakdown.roleRate ?? 0) || 0;
+
+    const initialHours = Number(row.initialEstimatedHours ?? +(baseDevHours * multiplier).toFixed(2)) || 0;
+    const reestDev = Number(row.reestimatedDevHours ?? 0) || 0;
+    const finalHours = Number(row.effectiveEstimatedHours ?? row.estimatedHours ?? +(initialHours + reestDev).toFixed(2)) || 0;
+    const completedHours = Number(row.completedHours ?? 0) || 0;
+    const progressPct = finalHours > 0 ? Math.min(100, Math.round((completedHours / finalHours) * 100)) : (Number(row.progressPct) || 0);
+    const estimatedCost = row.estimatedCost !== '' && row.estimatedCost !== undefined
+      ? Number(row.estimatedCost) || 0
+      : +(finalHours * roleRate).toFixed(2);
+
+    let modal = document.getElementById('bm-memo-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'bm-memo-modal';
+      modal.style.cssText = `
+        position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
+        background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);padding:16px;
+      `;
+      modal.innerHTML = `
+        <div id="bm-memo-card" style="
+          width:100%;max-width:720px;max-height:90vh;overflow:auto;
+          background:#0f172a;color:#e2e8f0;border:1px solid rgba(34,211,238,0.28);
+          border-radius:14px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,0.6);
+          font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+        "></div>
+      `;
+      document.body.appendChild(modal);
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal || e.target.closest('#bm-memo-close')) {
+          modal.style.display = 'none';
+        }
+        if (e.target.closest('#bm-memo-print')) {
+          printBillingMemo();
+        }
+      });
+    }
+
+    const card = modal.querySelector('#bm-memo-card');
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:14px;">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#22d3ee;font-weight:700;">
+            Memória de Cálculo • Estimativa e Medição
+          </div>
+          <h2 style="margin:4px 0 0;font-size:18px;color:#f8fafc;">${row.dmd || 'Demanda'} — ${row.title || 'Sem título'}</h2>
+          <div class="meta" style="font-size:12px;color:#94a3b8;margin-top:4px;">
+            SEI: <strong>${row.sei || '—'}</strong> • Dev: <strong>${row.devName || '—'}</strong> • Etapa: <strong>${stage}</strong> • Prioridade Sheyla: <strong>${prioSheyla}</strong>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0;">
+          <button type="button" id="bm-memo-print" style="background:#0891b2;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;">
+            🖨️ Salvar / Imprimir PDF
+          </button>
+          <button type="button" id="bm-memo-close" style="background:rgba(148,163,184,0.16);color:#e2e8f0;border:none;border-radius:8px;padding:7px 10px;font-size:12px;cursor:pointer;">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
+          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Horas Estimadas Finais</div>
+          <div class="box-val" style="font-size:20px;font-weight:700;color:#22d3ee;margin-top:2px;">${finalHours}h</div>
+        </div>
+        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
+          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Valor Previsto</div>
+          <div class="box-val" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px;">${formatBrl(estimatedCost)}</div>
+        </div>
+        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
+          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Horas Executadas</div>
+          <div class="box-val" style="font-size:20px;font-weight:700;color:#f8fafc;margin-top:2px;">${completedHours}h <span style="font-size:12px;color:#94a3b8;">(${progressPct}%)</span></div>
+        </div>
+        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
+          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Complexidade</div>
+          <div class="box-val" style="font-size:20px;font-weight:700;color:#fbbf24;margin-top:2px;">${comp}</div>
+        </div>
+      </div>
+
+      <div style="margin-top:18px;">
+        <h3 style="margin:0 0 10px;font-size:14px;color:#f8fafc;">Como chegamos a esse resultado (explicação passo a passo)</h3>
+
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.5;">
+          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #22d3ee;padding:10px 12px;border-radius:6px;">
+            <strong>1. Ponto de partida (horas base):</strong>
+            Consideramos <strong>${baseDevHours}h</strong> como referência inicial da demanda (o esforço base antes dos ajustes de complexidade e reestimativa).
+          </div>
+
+          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #fbbf24;padding:10px 12px;border-radius:6px;">
+            <strong>2. Ajuste pela complexidade (${comp}):</strong>
+            Demandas mais complexas exigem mais análise, testes e cuidado técnico. Aplicamos o fator <strong>${multiplier}x</strong> sobre a base (${baseDevHours}h × ${multiplier}), chegando à pré-estimativa de <strong>${initialHours}h</strong>.
+          </div>
+
+          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #a78bfa;padding:10px 12px;border-radius:6px;">
+            <strong>3. Reestimativa do desenvolvedor:</strong>
+            Após alinhamento técnico, o ajuste registrado foi de <strong>${reestDev >= 0 ? `+${reestDev}` : reestDev}h</strong>. Somando à pré-estimativa (${initialHours}h ${reestDev >= 0 ? '+' : '-'} ${Math.abs(reestDev)}h), o total estimado da demanda fica em <strong>${finalHours}h</strong>.
+          </div>
+
+          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #34d399;padding:10px 12px;border-radius:6px;">
+            <strong>4. Como o valor em reais é calculado:</strong>
+            ${roleRate > 0
+              ? `Cada hora prevista na faixa considerada vale <strong>${formatBrl(roleRate)}</strong>. Multiplicando as <strong>${finalHours}h</strong> estimadas por <strong>${formatBrl(roleRate)}</strong>, chegamos ao valor previsto de <strong>${formatBrl(estimatedCost)}</strong>.`
+              : `O valor previsto registrado para esta estimativa é de <strong>${formatBrl(estimatedCost)}</strong> com base nas <strong>${finalHours}h</strong> estimadas.`
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top:16px;padding:12px;border-radius:10px;background:rgba(30,41,59,0.5);font-size:12px;color:#cbd5e1;">
+        <strong>Resumo para alinhamento (Roseli / gestão):</strong> Esta memória detalha a <em>estimativa prevista</em> (${finalHours}h / ${formatBrl(estimatedCost)}). Já foram apontadas <strong>${completedHours}h</strong> (${progressPct}% em relação às horas estimadas).
+      </div>
+    `;
+
+    modal.style.display = 'flex';
+  }
+  window.openBillingMemoModal = openBillingMemoModal;
+
+  function printBillingMemo() {
+    const card = document.getElementById('bm-memo-card');
+    if (!card) return;
+    const printWin = window.open('', '_blank', 'width=820,height=700');
+    if (!printWin) {
+      window.print();
+      return;
+    }
+    printWin.document.write(`
+      <!doctype html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="utf-8" />
+        <title>Memória de Cálculo</title>
+        <style>
+          body { font-family: Arial, Helvetica, sans-serif; color: #111827; padding: 24px; line-height: 1.5; }
+          h2 { margin: 0 0 6px; font-size: 20px; color: #0f172a; }
+          h3 { margin: 18px 0 8px; font-size: 15px; color: #0f172a; }
+          .meta { font-size: 12px; color: #4b5563; margin-bottom: 16px; border-bottom: 1px solid #d1d5db; padding-bottom: 10px; }
+          .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+          .box { border: 1px solid #d1d5db; border-radius: 8px; padding: 10px; background: #f9fafb; }
+          .box-lbl { font-size: 11px; color: #6b7280; }
+          .box-val { font-size: 16px; font-weight: bold; color: #111827; margin-top: 2px; }
+          .step { border-left: 3px solid #0284c7; padding: 8px 12px; margin-bottom: 10px; background: #f8fafc; font-size: 13px; }
+          .note { margin-top: 14px; padding: 10px 12px; background: #fef3c7; border-radius: 8px; font-size: 12px; color: #1f2937; }
+          button { display: none; }
+        </style>
+      </head>
+      <body>
+        ${card.innerHTML}
+        <script>
+          window.onload = function() { window.print(); };
+        <\/script>
+      </body>
+      </html>
+    `);
+    printWin.document.close();
   }
 
   function renderIntegrationsAndConfig() {
@@ -3418,7 +3596,7 @@ window.calculateDemandEstimate = calculateDemandEstimate;
     });
   }
 
- function applyRoleVisibility() {
+  function applyRoleVisibility() {
     $$('.nav-item[data-tab]').forEach(btn => {
       const tab = btn.dataset.tab;
       btn.classList.toggle('hidden', !canAccessModule(tab));
@@ -3771,7 +3949,7 @@ window.calculateDemandEstimate = calculateDemandEstimate;
     window.__portalSyncHScroll = scheduleSync;
     scheduleSync();
   }
-const CASCADE_PHASES = [
+  const CASCADE_PHASES = [
     { id: 'levantamento', label: 'Levantamento' },
     { id: 'desenho', label: 'Desenho Técnico' },
     { id: 'construcao', label: 'Construção / Dev' },
