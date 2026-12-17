@@ -28,6 +28,7 @@
     QA: ['board', 'backlog', 'timesheet', 'dashboard', 'cascade'],
     STAKEHOLDER: ['board', 'dashboard', 'billing', 'cascade']
   };
+
   const DEFAULT_USERS = [
     { id: 'u_abner', name: 'Abner Maciel', role: 'PM', email: 'abner.junior@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.PM] },
     { id: 'u_susana', name: 'Susana Carvalho', role: 'LT', email: 'susana.carvalho@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.LT] },
@@ -228,6 +229,53 @@
   let firebaseSyncTimer = null;
   let lastRemoteSignature = '';
 
+  const EFFORT_COMPLEXITY_RATES = {
+    'Baixa':   { mult: 1.00, lt: 0.10, gp: 0.10 },
+    'Média':   { mult: 1.25, lt: 0.15, gp: 0.10 },
+    'Alta':    { mult: 1.50, lt: 0.20, gp: 0.15 },
+    'Crítica': { mult: 1.85, lt: 0.25, gp: 0.20 }
+  };
+
+  const DEFAULT_ROLE_HOURLY_RATES = {
+    requirements: 156.01,
+    dev: 201.52,
+    qa: 201.52,
+    lt: 189.92,
+    pm: 189.92
+  };
+
+  function getDefaultBillingRates() {
+    return {
+      complexity: {
+        'Baixa':   { mult: 1.00, ltPct: 10, gpPct: 10 },
+        'Média':   { mult: 1.25, ltPct: 15, gpPct: 10 },
+        'Alta':    { mult: 1.50, ltPct: 20, gpPct: 15 },
+        'Crítica': { mult: 1.85, ltPct: 25, gpPct: 20 }
+      },
+      hourlyRates: { ...DEFAULT_ROLE_HOURLY_RATES },
+      ltCalcMode: 'dev_hours',
+      billingRoleRate: 'dev',
+      includeLtGpInHours: true
+    };
+  }
+
+  function getActiveBillingRates() {
+    const def = getDefaultBillingRates();
+    const saved = state.config?.billingRates || {};
+    return {
+      complexity: {
+        'Baixa':   { ...def.complexity['Baixa'], ...(saved.complexity?.['Baixa'] || {}) },
+        'Média':   { ...def.complexity['Média'], ...(saved.complexity?.['Média'] || {}) },
+        'Alta':    { ...def.complexity['Alta'], ...(saved.complexity?.['Alta'] || {}) },
+        'Crítica': { ...def.complexity['Crítica'], ...(saved.complexity?.['Crítica'] || {}) }
+      },
+      hourlyRates: { ...def.hourlyRates, ...(saved.hourlyRates || {}) },
+      ltCalcMode: saved.ltCalcMode || def.ltCalcMode,
+      billingRoleRate: saved.billingRoleRate || def.billingRoleRate,
+      includeLtGpInHours: saved.includeLtGpInHours !== false
+    };
+  }
+
   function normalizeStateSchema(raw) {
     const base = raw && typeof raw === 'object' ? raw : {};
     const users = Array.isArray(base.users) && base.users.length
@@ -277,7 +325,10 @@
         emailEnabled: !!base.config?.emailEnabled,
         firebaseJson: base.config?.firebaseJson || DEFAULT_FIREBASE_URL,
         wipLimit: Math.max(1, parseInt(base.config?.wipLimit, 10) || 2),
-        pmBypassSequence: base.config?.pmBypassSequence !== false
+        pmBypassSequence: base.config?.pmBypassSequence !== false,
+        billingRates: base.config?.billingRates && typeof base.config.billingRates === 'object'
+          ? base.config.billingRates
+          : getDefaultBillingRates()
       }
     };
   }
@@ -2625,40 +2676,39 @@
     }
   }
 
-  const EFFORT_COMPLEXITY_RATES = {
-    'Baixa':   { lt: 0.10, gp: 0.10 },
-    'Média':   { lt: 0.15, gp: 0.10 },
-    'Alta':    { lt: 0.20, gp: 0.15 },
-    'Crítica': { lt: 0.25, gp: 0.20 }
-  };
-
-  const DEFAULT_ROLE_HOURLY_RATES = {
-    requirements: 156.01,
-    dev: 201.52,
-    qa: 201.52,
-    lt: 189.92,
-    pm: 189.92
-  };
-
   function calculateDemandEstimate({ complexity = 'Média', devHours = 28 } = {}) {
-    const rates = {
-      'Baixa': { mult: 1.0, roleRate: 120 },
-      'Média': { mult: 1.25, roleRate: 140 },
-      'Alta': { mult: 1.5, roleRate: 165 },
-      'Crítica': { mult: 1.85, roleRate: 190 }
-    };
-    const cfg = rates[complexity] || rates['Média'];
-    const totalHours = +(Math.max(0, Number(devHours) || 0) * cfg.mult).toFixed(2);
-    const totalCost = +(totalHours * cfg.roleRate).toFixed(2);
+    const active = getActiveBillingRates();
+    const validComp = active.complexity[complexity] ? complexity : 'Média';
+    const cCfg = active.complexity[validComp];
+    const mult = Number(cCfg.mult) || 1;
+    const ltFactor = (Number(cCfg.ltPct) || 0) / 100;
+    const gpFactor = (Number(cCfg.gpPct) || 0) / 100;
+    const roleKey = active.billingRoleRate || 'dev';
+    const roleRate = Number(active.hourlyRates[roleKey] ?? active.hourlyRates.dev) || 201.52;
+
+    const baseDevHours = Math.max(0, Number(devHours) || 0);
+    const devAdjusted = +(baseDevHours * mult).toFixed(2);
+    const govBase = active.ltCalcMode === 'total_dev_hours' ? devAdjusted : baseDevHours;
+    const ltHours = +(govBase * ltFactor).toFixed(2);
+    const gpHours = +(govBase * gpFactor).toFixed(2);
+
+    const totalHours = active.includeLtGpInHours
+      ? +(devAdjusted + ltHours + gpHours).toFixed(2)
+      : devAdjusted;
+    const totalCost = +(totalHours * roleRate).toFixed(2);
 
     return {
-      complexity: rates[complexity] ? complexity : 'Média',
+      complexity: validComp,
       totalHours,
       totalCost,
       breakdown: {
-        baseDevHours: Number(devHours) || 0,
-        multiplier: cfg.mult,
-        roleRate: cfg.roleRate
+        baseDevHours,
+        multiplier: mult,
+        ltFactor,
+        gpFactor,
+        ltHours,
+        gpHours,
+        roleRate
       }
     };
   }
@@ -2859,7 +2909,7 @@
     if (countEl) countEl.textContent = `Exibindo ${filtered.length} de ${allRows.length} itens`;
 
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="12" class="hint" style="text-align:center;padding:24px;">Nenhum item encontrado com os filtros atuais.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="13" class="hint" style="text-align:center;padding:24px;">Nenhum item encontrado com os filtros atuais.</td></tr>';
       return;
     }
 
@@ -3037,6 +3087,7 @@
         toast('Link de evidência salvo!', 'success');
         renderBilling();
       });
+
       tr.querySelector('.bm-ok-cb')?.addEventListener('change', (e) => {
         const checked = e.target.checked;
         const currentApprover = tr.querySelector('.bm-approver-sel')?.value || row.approvedBy || getUser().name;
@@ -3172,26 +3223,106 @@
     return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
 
+  function formatNum2(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return '0.00';
+    return num.toFixed(2);
+  }
+
+  function buildDemandEffortSheet(row) {
+    const active = getActiveBillingRates();
+    const comp = active.complexity[row.complexity] ? row.complexity : 'Média';
+    const cCfg = active.complexity[comp];
+    const hourlyRates = active.hourlyRates;
+    const ltFactor = (Number(cCfg.ltPct) || 0) / 100;
+    const gpFactor = (Number(cCfg.gpPct) || 0) / 100;
+
+    const breakdown = row.estimateBreakdown || {};
+    const reestDev = Number(row.reestimatedDevHours ?? 0) || 0;
+    const totalHoursRow = Number(row.effectiveEstimatedHours ?? row.estimatedHours ?? 0) || 0;
+    const baseHoursTotal = Number(breakdown.baseDevHours ?? row.initialEstimatedHours ?? totalHoursRow) || 0;
+
+    const execBase = Math.max(0, +(baseHoursTotal / (1 + ltFactor + gpFactor)).toFixed(2)) || Math.max(0, +(baseHoursTotal * 0.72).toFixed(2));
+    const reqPrev = +(execBase * 0.2857).toFixed(2);
+    const devBuildPrev = +(execBase * 0.5).toFixed(2);
+    const qaPrev = +(execBase * 0.1429).toFixed(2);
+    const gmudPrev = +Math.max(0, +(execBase - reqPrev - devBuildPrev - qaPrev)).toFixed(2);
+
+    const devBuildReal = +(devBuildPrev + reestDev).toFixed(2);
+    const reqReal = reqPrev;
+    const qaReal = qaPrev;
+    const gmudReal = gmudPrev;
+
+    const subPrevHours = +(reqPrev + devBuildPrev + qaPrev + gmudPrev).toFixed(2);
+    const reqCostPrev = +(reqPrev * hourlyRates.requirements).toFixed(2);
+    const devBuildCostPrev = +(devBuildPrev * hourlyRates.dev).toFixed(2);
+    const qaCostPrev = +(qaPrev * hourlyRates.qa).toFixed(2);
+    const gmudCostPrev = +(gmudPrev * hourlyRates.dev).toFixed(2);
+    const subCostPrev = +(reqCostPrev + devBuildCostPrev + qaCostPrev + gmudCostPrev).toFixed(2);
+    const subRateSum = +(hourlyRates.requirements + hourlyRates.dev + hourlyRates.qa + hourlyRates.dev).toFixed(2);
+
+    const subRealHours = +(reqReal + devBuildReal + qaReal + gmudReal).toFixed(2);
+    const subDesvioHours = +(subRealHours - subPrevHours).toFixed(2);
+
+    const ltPrevHours = +(subPrevHours * ltFactor).toFixed(2);
+    const gpPrevHours = +(subPrevHours * gpFactor).toFixed(2);
+    const ltCostPrev = +(ltPrevHours * hourlyRates.lt).toFixed(2);
+    const gpCostPrev = +(gpPrevHours * hourlyRates.pm).toFixed(2);
+
+    const ltRealHours = ltPrevHours;
+    const gpRealHours = gpPrevHours;
+
+    const totalPrevHours = +(subPrevHours + ltPrevHours + gpPrevHours).toFixed(2);
+    const totalCostPrev = +(subCostPrev + ltCostPrev + gpCostPrev).toFixed(2);
+    const totalRateSum = +(subRateSum + hourlyRates.lt + hourlyRates.pm).toFixed(2);
+
+    const completedSaved = Number(row.completedHours ?? 0);
+    const totalRealHours = completedSaved > 0 && Math.abs(completedSaved - totalPrevHours) > 0.01
+      ? +completedSaved.toFixed(2)
+      : +(subRealHours + ltRealHours + gpRealHours).toFixed(2);
+    const totalDesvioHours = +(totalRealHours - totalPrevHours).toFixed(2);
+    const desvioPct = totalPrevHours > 0 ? +((totalDesvioHours / totalPrevHours) * 100).toFixed(2) : 0;
+
+    return {
+      comp,
+      ltFactor,
+      gpFactor,
+      hourlyRates,
+      lines: [
+        { role: 'Requisitos', activity: 'Levantamento, Documentação e critérios de aceite', prevH: reqPrev, rate: hourlyRates.requirements, costPrev: reqCostPrev, realH: reqReal, devH: +(reqReal - reqPrev).toFixed(2) },
+        { role: 'Desenvolvimento', activity: 'Back-end e ou Front-end', prevH: devBuildPrev, rate: hourlyRates.dev, costPrev: devBuildCostPrev, realH: devBuildReal, devH: +(devBuildReal - devBuildPrev).toFixed(2) },
+        { role: 'Testes', activity: 'Planejamento e execução dos testes', prevH: qaPrev, rate: hourlyRates.qa, costPrev: qaCostPrev, realH: qaReal, devH: +(qaReal - qaPrev).toFixed(2) },
+        { role: 'Desenvolvimento', activity: 'Preparação de pacote e Geração de GMUD p/Implantação', prevH: gmudPrev, rate: hourlyRates.dev, costPrev: gmudCostPrev, realH: gmudReal, devH: +(gmudReal - gmudPrev).toFixed(2) }
+      ],
+      subtotal: { prevH: subPrevHours, rate: subRateSum, costPrev: subCostPrev, realH: subRealHours, devH: subDesvioHours },
+      governance: [
+        { role: 'Líder Técnico', activity: 'Liderança e direcionamento', prevH: ltPrevHours, rate: hourlyRates.lt, costPrev: ltCostPrev, realH: ltRealHours, devH: 0 },
+        { role: 'Gerente de Projetos', activity: 'Gestão e acompanhamento', prevH: gpPrevHours, rate: hourlyRates.pm, costPrev: gpCostPrev, realH: gpRealHours, devH: 0 }
+      ],
+      total: { prevH: totalPrevHours, rate: totalRateSum, costPrev: totalCostPrev, realH: totalRealHours, devH: totalDesvioHours, desvioPct }
+    };
+  }
+
   function openBillingMemoModal(row) {
     if (!row) return;
 
-    const comp = row.complexity || 'Média';
+    const sheet = buildDemandEffortSheet(row);
     const stage = row.workflowStage || 'Pre-estimado';
     const prioSheyla = row.sheylaPriority ? row.sheylaPriority : 'Não informada';
-    const breakdown = row.estimateBreakdown || {};
+    const seiText = row.sei ? `vinculada ao SEI nº ${row.sei}` : 'SEI não informado';
+    const demandHeaderLabel = `${row.dmd || 'DEMANDA'} - "${row.title || 'Sem título'}", ${seiText}`;
 
-    const baseDevHours = Number(breakdown.baseDevHours ?? row.initialEstimatedHours ?? row.estimatedHours ?? 0) || 0;
-    const multiplier = Number(breakdown.multiplier ?? 1) || 1;
-    const roleRate = Number(breakdown.roleRate ?? 0) || 0;
-
-    const initialHours = Number(row.initialEstimatedHours ?? +(baseDevHours * multiplier).toFixed(2)) || 0;
-    const reestDev = Number(row.reestimatedDevHours ?? 0) || 0;
-    const finalHours = Number(row.effectiveEstimatedHours ?? row.estimatedHours ?? +(initialHours + reestDev).toFixed(2)) || 0;
-    const completedHours = Number(row.completedHours ?? 0) || 0;
-    const progressPct = finalHours > 0 ? Math.min(100, Math.round((completedHours / finalHours) * 100)) : (Number(row.progressPct) || 0);
-    const estimatedCost = row.estimatedCost !== '' && row.estimatedCost !== undefined
-      ? Number(row.estimatedCost) || 0
-      : +(finalHours * roleRate).toFixed(2);
+    const renderRowHtml = (item, isGov = false) => `
+      <tr style="background:${isGov ? 'rgba(15,23,42,0.55)' : 'rgba(15,23,42,0.35)'};border-bottom:1px solid rgba(148,163,184,0.14);">
+        <td style="padding:7px 8px;font-weight:600;color:#f8fafc;">${item.role}</td>
+        <td style="padding:7px 8px;color:#cbd5e1;">${item.activity}</td>
+        <td style="padding:7px 8px;text-align:right;background:rgba(56,189,248,0.12);color:#e0f2fe;font-weight:600;">${formatNum2(item.prevH)}</td>
+        <td style="padding:7px 8px;text-align:right;color:#e2e8f0;">${formatBrl(item.rate)}</td>
+        <td style="padding:7px 8px;text-align:right;background:rgba(56,189,248,0.12);color:#e0f2fe;font-weight:600;">${formatBrl(item.costPrev)}</td>
+        <td style="padding:7px 8px;text-align:right;background:rgba(56,189,248,0.12);color:#e0f2fe;">${formatNum2(item.realH)}</td>
+        <td style="padding:7px 8px;text-align:right;color:${item.devH > 0 ? '#fbbf24' : '#cbd5e1'};">${formatNum2(item.devH)}</td>
+      </tr>
+    `;
 
     let modal = document.getElementById('bm-memo-modal');
     if (!modal) {
@@ -3203,7 +3334,7 @@
       `;
       modal.innerHTML = `
         <div id="bm-memo-card" style="
-          width:100%;max-width:720px;max-height:90vh;overflow:auto;
+          width:100%;max-width:920px;max-height:92vh;overflow:auto;
           background:#0f172a;color:#e2e8f0;border:1px solid rgba(34,211,238,0.28);
           border-radius:14px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,0.6);
           font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
@@ -3215,9 +3346,6 @@
         if (e.target === modal || e.target.closest('#bm-memo-close')) {
           modal.style.display = 'none';
         }
-        if (e.target.closest('#bm-memo-print')) {
-          printBillingMemo();
-        }
       });
     }
 
@@ -3226,16 +3354,16 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:14px;">
         <div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#22d3ee;font-weight:700;">
-            Memória de Cálculo • Estimativa e Medição
+            Estimativa de Esforços | Por Demanda • Memória de Cálculo
           </div>
-          <h2 style="margin:4px 0 0;font-size:18px;color:#f8fafc;">${row.dmd || 'Demanda'} — ${row.title || 'Sem título'}</h2>
+          <h2 style="margin:4px 0 0;font-size:17px;color:#f8fafc;">${demandHeaderLabel}</h2>
           <div class="meta" style="font-size:12px;color:#94a3b8;margin-top:4px;">
-            SEI: <strong>${row.sei || '—'}</strong> • Dev: <strong>${row.devName || '—'}</strong> • Etapa: <strong>${stage}</strong> • Prioridade Sheyla: <strong>${prioSheyla}</strong>
+            Complexidade: <strong>${sheet.comp}</strong> • Etapa: <strong>${stage}</strong> • Prioridade Sheyla: <strong>${prioSheyla}</strong>
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-shrink:0;">
           <button type="button" id="bm-memo-print" style="background:#0891b2;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;">
-            🖨️ Salvar / Imprimir PDF
+            🖨️ Gerar / Imprimir PDF da Demanda
           </button>
           <button type="button" id="bm-memo-close" style="background:rgba(148,163,184,0.16);color:#e2e8f0;border:none;border-radius:8px;padding:7px 10px;font-size:12px;cursor:pointer;">
             ✕
@@ -3243,93 +3371,106 @@
         </div>
       </div>
 
-      <div class="grid" style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
-        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
-          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Horas Estimadas Finais</div>
-          <div class="box-val" style="font-size:20px;font-weight:700;color:#22d3ee;margin-top:2px;">${finalHours}h</div>
-        </div>
-        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
-          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Valor Previsto</div>
-          <div class="box-val" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px;">${formatBrl(estimatedCost)}</div>
-        </div>
-        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
-          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Horas Executadas</div>
-          <div class="box-val" style="font-size:20px;font-weight:700;color:#f8fafc;margin-top:2px;">${completedHours}h <span style="font-size:12px;color:#94a3b8;">(${progressPct}%)</span></div>
-        </div>
-        <div class="box" style="background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:12px;">
-          <div class="box-lbl" style="font-size:11px;color:#94a3b8;">Complexidade</div>
-          <div class="box-val" style="font-size:20px;font-weight:700;color:#fbbf24;margin-top:2px;">${comp}</div>
-        </div>
+      <div class="table-responsive" style="margin-top:16px;">
+        <table class="sheet-table" style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:#0f294a;color:#ffffff;text-align:left;">
+              <th style="padding:8px;">Papel</th>
+              <th style="padding:8px;">Atividade</th>
+              <th style="padding:8px;text-align:right;">Previsto (h)</th>
+              <th style="padding:8px;text-align:right;">Valor/h (R$)</th>
+              <th style="padding:8px;text-align:right;">Custo previsto (R$)</th>
+              <th style="padding:8px;text-align:right;">Realizado (h)</th>
+              <th style="padding:8px;text-align:right;">Desvio (h)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sheet.lines.map(item => renderRowHtml(item, false)).join('')}
+            <tr class="subtotal-row" style="background:rgba(30,58,95,0.65);font-weight:700;border-top:1px solid rgba(148,163,184,0.25);border-bottom:1px solid rgba(148,163,184,0.25);">
+              <td style="padding:8px;color:#f8fafc;">Subtotal</td>
+              <td style="padding:8px;color:#e2e8f0;">Execução</td>
+              <td style="padding:8px;text-align:right;color:#22d3ee;">${formatNum2(sheet.subtotal.prevH)}</td>
+              <td style="padding:8px;text-align:right;color:#e2e8f0;">${formatBrl(sheet.subtotal.rate)}</td>
+              <td style="padding:8px;text-align:right;color:#34d399;">${formatBrl(sheet.subtotal.costPrev)}</td>
+              <td style="padding:8px;text-align:right;color:#f8fafc;">${formatNum2(sheet.subtotal.realH)}</td>
+              <td style="padding:8px;text-align:right;color:#fbbf24;">${formatNum2(sheet.subtotal.devH)}</td>
+            </tr>
+            ${sheet.governance.map(item => renderRowHtml(item, true)).join('')}
+            <tr class="total-row" style="background:#0f294a;color:#ffffff;font-weight:700;border-top:2px solid #22d3ee;">
+              <td style="padding:9px 8px;">TOTAL</td>
+              <td style="padding:9px 8px;">Esforço consolidado</td>
+              <td style="padding:9px 8px;text-align:right;color:#22d3ee;">${formatNum2(sheet.total.prevH)}</td>
+              <td style="padding:9px 8px;text-align:right;">${formatBrl(sheet.total.rate)}</td>
+              <td style="padding:9px 8px;text-align:right;color:#34d399;">${formatBrl(sheet.total.costPrev)}</td>
+              <td style="padding:9px 8px;text-align:right;">${formatNum2(sheet.total.realH)}</td>
+              <td style="padding:9px 8px;text-align:right;color:#fbbf24;">${formatNum2(sheet.total.devH)}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
-      <div style="margin-top:18px;">
-        <h3 style="margin:0 0 10px;font-size:14px;color:#f8fafc;">Como chegamos a esse resultado (explicação passo a passo)</h3>
-
-        <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.5;">
-          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #22d3ee;padding:10px 12px;border-radius:6px;">
-            <strong>1. Ponto de partida (horas base):</strong>
-            Consideramos <strong>${baseDevHours}h</strong> como referência inicial da demanda (o esforço base antes dos ajustes de complexidade e reestimativa).
-          </div>
-
-          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #fbbf24;padding:10px 12px;border-radius:6px;">
-            <strong>2. Ajuste pela complexidade (${comp}):</strong>
-            Demandas mais complexas exigem mais análise, testes e cuidado técnico. Aplicamos o fator <strong>${multiplier}x</strong> sobre a base (${baseDevHours}h × ${multiplier}), chegando à pré-estimativa de <strong>${initialHours}h</strong>.
-          </div>
-
-          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #a78bfa;padding:10px 12px;border-radius:6px;">
-            <strong>3. Reestimativa do desenvolvedor:</strong>
-            Após alinhamento técnico, o ajuste registrado foi de <strong>${reestDev >= 0 ? `+${reestDev}` : reestDev}h</strong>. Somando à pré-estimativa (${initialHours}h ${reestDev >= 0 ? '+' : '-'} ${Math.abs(reestDev)}h), o total estimado da demanda fica em <strong>${finalHours}h</strong>.
-          </div>
-
-          <div class="step" style="background:rgba(15,23,42,0.65);border-left:3px solid #34d399;padding:10px 12px;border-radius:6px;">
-            <strong>4. Como o valor em reais é calculado:</strong>
-            ${roleRate > 0
-              ? `Cada hora prevista na faixa considerada vale <strong>${formatBrl(roleRate)}</strong>. Multiplicando as <strong>${finalHours}h</strong> estimadas por <strong>${formatBrl(roleRate)}</strong>, chegamos ao valor previsto de <strong>${formatBrl(estimatedCost)}</strong>.`
-              : `O valor previsto registrado para esta estimativa é de <strong>${formatBrl(estimatedCost)}</strong> com base nas <strong>${finalHours}h</strong> estimadas.`
-            }
-          </div>
-        </div>
+      <div class="deviation-bar" style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;background:rgba(30,41,59,0.7);font-size:12px;">
+        <strong>Desvio total (%)</strong>
+        <strong style="color:#fbbf24;">${formatNum2(sheet.total.desvioPct)}%</strong>
       </div>
 
-      <div class="note" style="margin-top:16px;padding:12px;border-radius:10px;background:rgba(30,41,59,0.5);font-size:12px;color:#cbd5e1;">
-        <strong>Resumo para alinhamento (Roseli / gestão):</strong> Esta memória detalha a <em>estimativa prevista</em> (${finalHours}h / ${formatBrl(estimatedCost)}). Já foram apontadas <strong>${completedHours}h</strong> (${progressPct}% em relação às horas estimadas).
+      <div class="plain-guide" style="margin-top:16px;padding:12px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border-left:3px solid #22d3ee;font-size:12px;line-height:1.55;color:#cbd5e1;">
+        <div style="font-weight:700;color:#f8fafc;margin-bottom:4px;">Como entender este cálculo (explicação simples):</div>
+        <div>
+          • <strong>Execução (Subtotal):</strong> soma as horas previstas de Requisitos, Desenvolvimento, Testes e preparação de GMUD (${formatNum2(sheet.subtotal.prevH)}h previstas, custo de ${formatBrl(sheet.subtotal.costPrev)}).
+        </div>
+        <div>
+          • <strong>Líder Técnico e Gerente de Projetos:</strong> calculados sobre a execução conforme a complexidade <strong>${sheet.comp}</strong> (${Math.round(sheet.ltFactor * 100)}% LT = ${formatNum2(sheet.governance[0].prevH)}h e ${Math.round(sheet.gpFactor * 100)}% GP = ${formatNum2(sheet.governance[1].prevH)}h).
+        </div>
+        <div>
+          • <strong>Consolidado e Desvio:</strong> o esforço total previsto é de <strong>${formatNum2(sheet.total.prevH)}h</strong> (${formatBrl(sheet.total.costPrev)}), contra <strong>${formatNum2(sheet.total.realH)}h</strong> realizadas, gerando desvio de <strong>${formatNum2(sheet.total.devH)}h</strong> (<strong>${formatNum2(sheet.total.desvioPct)}%</strong>).
+        </div>
       </div>
     `;
 
+    card.querySelector('#bm-memo-print')?.addEventListener('click', () => printBillingMemo(row));
     modal.style.display = 'flex';
   }
   window.openBillingMemoModal = openBillingMemoModal;
 
-  function printBillingMemo() {
+  function printBillingMemo(row = null) {
     const card = document.getElementById('bm-memo-card');
     if (!card) return;
-    const printWin = window.open('', '_blank', 'width=820,height=700');
+
+    const titleSuffix = row?.dmd ? ` — ${row.dmd}` : '';
+    const clone = card.cloneNode(true);
+    clone.querySelectorAll('button').forEach(btn => btn.remove());
+
+    const printWin = window.open('', '_blank', 'width=940,height=740');
     if (!printWin) {
       window.print();
       return;
     }
+
     printWin.document.write(`
       <!doctype html>
       <html lang="pt-BR">
       <head>
         <meta charset="utf-8" />
-        <title>Memória de Cálculo</title>
+        <title>Estimativa de Esforços${titleSuffix}</title>
         <style>
-          body { font-family: Arial, Helvetica, sans-serif; color: #111827; padding: 24px; line-height: 1.5; }
-          h2 { margin: 0 0 6px; font-size: 20px; color: #0f172a; }
-          h3 { margin: 18px 0 8px; font-size: 15px; color: #0f172a; }
-          .meta { font-size: 12px; color: #4b5563; margin-bottom: 16px; border-bottom: 1px solid #d1d5db; padding-bottom: 10px; }
-          .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-          .box { border: 1px solid #d1d5db; border-radius: 8px; padding: 10px; background: #f9fafb; }
-          .box-lbl { font-size: 11px; color: #6b7280; }
-          .box-val { font-size: 16px; font-weight: bold; color: #111827; margin-top: 2px; }
-          .step { border-left: 3px solid #0284c7; padding: 8px 12px; margin-bottom: 10px; background: #f8fafc; font-size: 13px; }
-          .note { margin-top: 14px; padding: 10px 12px; background: #fef3c7; border-radius: 8px; font-size: 12px; color: #1f2937; }
-          button { display: none; }
+          body { font-family: Arial, Helvetica, sans-serif; color: #111827; padding: 20px; line-height: 1.45; background: #ffffff; }
+          h2 { margin: 4px 0; font-size: 16px; color: #0f172a; }
+          .meta { font-size: 12px; color: #374151; margin-top: 4px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+          thead tr { background: #0f294a !important; color: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          th, td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+          th { text-align: left; }
+          td { color: #111827 !important; background: #ffffff !important; }
+          tr.subtotal-row td { background: #e2e8f0 !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          tr.total-row td { background: #0f294a !important; color: #ffffff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .deviation-bar { margin-top: 8px; padding: 7px 10px; border: 1px solid #cbd5e1; background: #f8fafc; display: flex; justify-content: space-between; font-size: 12px; }
+          .plain-guide { margin-top: 14px; padding: 10px 12px; border-left: 3px solid #0f294a; background: #f8fafc; font-size: 11px; color: #1f2937 !important; }
+          .plain-guide div { color: #1f2937 !important; }
         </style>
       </head>
       <body>
-        ${card.innerHTML}
+        ${clone.innerHTML}
         <script>
           window.onload = function() { window.print(); };
         <\/script>
@@ -3337,6 +3478,85 @@
       </html>
     `);
     printWin.document.close();
+  }
+
+  function renderBillingRatesConfigUI() {
+    const active = getActiveBillingRates();
+    const rows = $$('#cfg-complexity-rates-table tbody tr[data-comp]');
+    rows.forEach(tr => {
+      const comp = tr.dataset.comp;
+      const c = active.complexity[comp] || {};
+      const multInp = tr.querySelector('.cfg-comp-mult');
+      const ltInp = tr.querySelector('.cfg-comp-lt');
+      const gpInp = tr.querySelector('.cfg-comp-gp');
+      if (multInp) multInp.value = Number(c.mult ?? 1).toFixed(2);
+      if (ltInp) ltInp.value = Number(c.ltPct ?? 10);
+      if (gpInp) gpInp.value = Number(c.gpPct ?? 10);
+    });
+
+    if ($('#rate-requirements')) $('#rate-requirements').value = active.hourlyRates.requirements;
+    if ($('#rate-dev')) $('#rate-dev').value = active.hourlyRates.dev;
+    if ($('#rate-qa')) $('#rate-qa').value = active.hourlyRates.qa;
+    if ($('#rate-lt')) $('#rate-lt').value = active.hourlyRates.lt;
+    if ($('#rate-pm')) $('#rate-pm').value = active.hourlyRates.pm;
+    if ($('#cfg-lt-calc-mode')) $('#cfg-lt-calc-mode').value = active.ltCalcMode;
+    if ($('#cfg-billing-role-rate')) $('#cfg-billing-role-rate').value = active.billingRoleRate;
+    if ($('#cfg-include-ltgp-in-hours')) $('#cfg-include-ltgp-in-hours').checked = active.includeLtGpInHours;
+  }
+
+  function handleSaveBillingRates() {
+    if (!isPM()) {
+      SoundFX.denied();
+      return toast('Apenas o PM pode alterar os parâmetros de faturamento.', 'error');
+    }
+
+    const complexity = {};
+    $$('#cfg-complexity-rates-table tbody tr[data-comp]').forEach(tr => {
+      const comp = tr.dataset.comp;
+      complexity[comp] = {
+        mult: Math.max(0.1, parseFloat(tr.querySelector('.cfg-comp-mult')?.value) || 1),
+        ltPct: Math.max(0, parseFloat(tr.querySelector('.cfg-comp-lt')?.value) || 0),
+        gpPct: Math.max(0, parseFloat(tr.querySelector('.cfg-comp-gp')?.value) || 0)
+      };
+    });
+
+    state.config = {
+      ...state.config,
+      billingRates: {
+        complexity,
+        hourlyRates: {
+          requirements: Math.max(0, parseFloat($('#rate-requirements')?.value) || 0),
+          dev: Math.max(0, parseFloat($('#rate-dev')?.value) || 0),
+          qa: Math.max(0, parseFloat($('#rate-qa')?.value) || 0),
+          lt: Math.max(0, parseFloat($('#rate-lt')?.value) || 0),
+          pm: Math.max(0, parseFloat($('#rate-pm')?.value) || 0)
+        },
+        ltCalcMode: $('#cfg-lt-calc-mode')?.value || 'dev_hours',
+        billingRoleRate: $('#cfg-billing-role-rate')?.value || 'dev',
+        includeLtGpInHours: !!$('#cfg-include-ltgp-in-hours')?.checked
+      }
+    };
+
+    saveState();
+    SoundFX.chime();
+    toast('Parâmetros de faturamento salvos e sincronizados!', 'success');
+    renderBilling();
+  }
+
+  function handleResetBillingRates() {
+    if (!isPM()) {
+      SoundFX.denied();
+      return toast('Apenas o PM pode restaurar os parâmetros de faturamento.', 'error');
+    }
+    if (!confirm('Restaurar os percentuais e valores/hora padrão da planilha?')) return;
+    state.config = {
+      ...state.config,
+      billingRates: getDefaultBillingRates()
+    };
+    saveState();
+    renderBillingRatesConfigUI();
+    SoundFX.chime();
+    toast('Parâmetros restaurados para o padrão da planilha!', 'info');
   }
 
   function renderIntegrationsAndConfig() {
@@ -3351,6 +3571,7 @@
     if ($('#cfg-wip-limit')) $('#cfg-wip-limit').value = cfg.wipLimit || 2;
     if ($('#cfg-pm-bypass')) $('#cfg-pm-bypass').checked = !!cfg.pmBypassSequence;
 
+    renderBillingRatesConfigUI();
     renderNotifications();
     renderUserManagementSection();
   }
@@ -3539,6 +3760,7 @@
     }
     renderAll();
   }
+
   function openWhatIfModal() {
     const sp = getSprint();
     const devUsers = getDevUsers();
@@ -3763,6 +3985,14 @@
     $('#btn-billing-add-manual')?.addEventListener('click', handleAddManualBillingRow);
     $('#btn-export-billing-csv')?.addEventListener('click', exportBillingCsv);
 
+    $('#bm-open-selected-memo-btn')?.addEventListener('click', () => {
+      const firstRow = document.querySelector('#billing-table tbody tr[data-row-id]');
+      if (!firstRow) return toast('Nenhuma demanda disponível na tabela.', 'info');
+      firstRow.querySelector('.bm-memo-btn')?.click();
+    });
+    $('#btn-save-billing-rates')?.addEventListener('click', handleSaveBillingRates);
+    $('#btn-reset-billing-rates')?.addEventListener('click', handleResetBillingRates);
+
     $('#form-config')?.addEventListener('submit', handleConfigSubmit);
     $('#btn-reset-demo-data')?.addEventListener('click', resetDemoDataForProduction);
     $('#btn-reset-workflow')?.addEventListener('click', () => {
@@ -3790,14 +4020,6 @@
       });
     });
 
-    $$('.modal-backdrop').forEach(backdrop => {
-      backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop && backdrop.id !== 'modal-force-password') {
-          backdrop.classList.add('hidden');
-          if (backdrop.id === 'modal-gate') pendingTransition = null;
-        }
-      });
-    });
     $$('.modal-backdrop').forEach(backdrop => {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop && backdrop.id !== 'modal-force-password') {
@@ -3949,6 +4171,7 @@
     window.__portalSyncHScroll = scheduleSync;
     scheduleSync();
   }
+
   const CASCADE_PHASES = [
     { id: 'levantamento', label: 'Levantamento' },
     { id: 'desenho', label: 'Desenho Técnico' },
@@ -4402,14 +4625,6 @@
     URL.revokeObjectURL(url);
     if (typeof SoundFX?.chime === 'function') SoundFX.chime();
     toast('Gráfico de Gantt exportado (.svg)!', 'success');
-  }
-
-  function getTodayIsoLocal() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
   }
 
   function addBusinessDaysIso(startIso, businessDays) {
