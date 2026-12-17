@@ -11,7 +11,7 @@
   <canvas id="confetti-canvas"></canvas>
   <div id="toast-container"></div>
 
- <!-- TELA DE LOGIN -->
+  <!-- TELA DE LOGIN -->
   <div id="login-overlay" class="modal-backdrop">
     <div class="modal-card glass" style="max-width:420px;width:92%;">
       <div class="modal-header" style="border-bottom:none;padding-bottom:4px;">
@@ -59,10 +59,6 @@
         </div>
       </form>
     </div>
-  </div>
-  <!-- TELA DE LOGIN -->
-  <div id="login-overlay" class="modal-backdrop">
-    ...
   </div>
 
   <!-- MODAL DEMANDA / ETAPA EM CASCATA -->
@@ -158,6 +154,7 @@
       </form>
     </div>
   </div>
+
   <!-- APLICAÇÃO PRINCIPAL -->
   <div class="app-shell hidden">
     <!-- BARRA LATERAL -->
@@ -440,6 +437,12 @@
             <span id="billing-count-label" class="hint"></span>
           </div>
 
+          <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+            <button type="button" id="bm-open-selected-memo-btn" class="btn-secondary" style="padding:5px 12px;font-size:12px;">
+              🧾 Memória de Cálculo (PDF)
+            </button>
+          </div>
+
           <div class="table-responsive">
             <table id="billing-table" class="data-table">
               <thead>
@@ -462,9 +465,124 @@
               <tbody></tbody>
             </table>
           </div>
+        </div>
+      </section>
 
       <!-- ABA 7: AVISOS & CONFIGURAÇÕES -->
       <section id="tab-config" class="tab-panel">
+        <!-- CONFIGURAÇÕES DE FATURAMENTO (ESPELHO DA PLANILHA) -->
+        <div class="panel-box glass" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+            <div>
+              <h3>💰 Parâmetros de Estimativa &amp; Faturamento (Planilha)</h3>
+              <p class="hint">Configure percentuais por complexidade, detalhamento de LT e GP e valores/hora por papel/recurso sem alterar o código.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="btn-reset-billing-rates" class="btn-secondary">Restaurar Padrão Planilha</button>
+              <button type="button" id="btn-save-billing-rates" class="btn-primary">💾 Salvar Parâmetros Faturamento</button>
+            </div>
+          </div>
+
+          <div id="billing-rates-config-box">
+            <div class="grid-2" style="gap:14px;">
+              <div class="panel-box glass" style="padding:14px;">
+                <h4 style="margin-bottom:10px;">📐 Percentuais por Complexidade (LT / GP / Multiplicador)</h4>
+                <div class="table-responsive">
+                  <table id="cfg-complexity-rates-table" class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Complexidade</th>
+                        <th>Mult. Base</th>
+                        <th>% LT</th>
+                        <th>% GP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-comp="Baixa">
+                        <td><strong>Baixa</strong></td>
+                        <td><input type="number" step="0.05" min="0" class="input-dark cfg-comp-mult" value="1.00" style="width:76px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-lt" value="10" style="width:70px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-gp" value="10" style="width:70px;text-align:center;" /></td>
+                      </tr>
+                      <tr data-comp="Média">
+                        <td><strong>Média</strong></td>
+                        <td><input type="number" step="0.05" min="0" class="input-dark cfg-comp-mult" value="1.25" style="width:76px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-lt" value="15" style="width:70px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-gp" value="10" style="width:70px;text-align:center;" /></td>
+                      </tr>
+                      <tr data-comp="Alta">
+                        <td><strong>Alta</strong></td>
+                        <td><input type="number" step="0.05" min="0" class="input-dark cfg-comp-mult" value="1.50" style="width:76px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-lt" value="20" style="width:70px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-gp" value="15" style="width:70px;text-align:center;" /></td>
+                      </tr>
+                      <tr data-comp="Crítica">
+                        <td><strong>Crítica</strong></td>
+                        <td><input type="number" step="0.05" min="0" class="input-dark cfg-comp-mult" value="1.85" style="width:76px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-lt" value="25" style="width:70px;text-align:center;" /></td>
+                        <td><input type="number" step="1" min="0" max="200" class="input-dark cfg-comp-gp" value="20" style="width:70px;text-align:center;" /></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="panel-box glass" style="padding:14px;">
+                <h4 style="margin-bottom:10px;">💵 Valor Hora por Papel / Recurso (R$/h)</h4>
+                <div class="form-group">
+                  <label for="rate-requirements">Requisitos (REQ)</label>
+                  <input type="number" step="0.01" min="0" id="rate-requirements" class="input-dark" value="156.01" />
+                </div>
+                <div class="form-group">
+                  <label for="rate-dev">Desenvolvimento (DEV)</label>
+                  <input type="number" step="0.01" min="0" id="rate-dev" class="input-dark" value="201.52" />
+                </div>
+                <div class="form-group">
+                  <label for="rate-qa">Qualidade / Testes (QA)</label>
+                  <input type="number" step="0.01" min="0" id="rate-qa" class="input-dark" value="201.52" />
+                </div>
+                <div class="form-group">
+                  <label for="rate-lt">Líder Técnico (LT)</label>
+                  <input type="number" step="0.01" min="0" id="rate-lt" class="input-dark" value="189.92" />
+                </div>
+                <div class="form-group">
+                  <label for="rate-pm">Gerente de Projetos (GP / PM)</label>
+                  <input type="number" step="0.01" min="0" id="rate-pm" class="input-dark" value="189.92" />
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-box glass" style="padding:14px;margin-top:14px;">
+              <h4 style="margin-bottom:8px;">📋 Regra de Detalhamento LT e GP</h4>
+              <div class="grid-3">
+                <div class="form-group">
+                  <label for="cfg-lt-calc-mode">Base de Cálculo de LT e GP</label>
+                  <select id="cfg-lt-calc-mode" class="select-dark">
+                    <option value="dev_hours">Sobre horas base/dev da demanda</option>
+                    <option value="total_dev_hours">Sobre horas totais de Dev após multiplicador</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="cfg-billing-role-rate">Papel Base do Valor/Hora Previsto</label>
+                  <select id="cfg-billing-role-rate" class="select-dark">
+                    <option value="dev">Desenvolvimento (DEV)</option>
+                    <option value="requirements">Requisitos (REQ)</option>
+                    <option value="qa">Qualidade (QA)</option>
+                    <option value="lt">Líder Técnico (LT)</option>
+                    <option value="pm">Gerente de Projetos (GP / PM)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="cfg-include-ltgp-in-hours" checked />
+                    <span>Somar horas de LT e GP no total estimado</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="grid-2" style="margin-bottom:14px;">
           <div class="panel-box glass">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -522,62 +640,64 @@
           <div id="workflow-builder-list" class="wf-stack"></div>
         </div>
       </section>
+
+      <!-- ABA 8: CASCATA & GANTT -->
       <section id="tab-cascade" class="tab-panel">
-  <div class="panel-header">
-    <div>
-      <h2>Demandas em Cascata &amp; Gantt</h2>
-      <p class="hint">Fases sequenciais, dependências, vínculo com capacidade (6h/dia por dev), espelho verde-claro no Board e exportação.</p>
-    </div>
-    <div class="panel-actions">
-      <button type="button" id="btn-export-cascade-csv" class="btn-secondary">📄 Exportar CSV</button>
-      <button type="button" id="btn-export-cascade-gantt" class="btn-secondary">📊 Exportar Gantt (.svg)</button>
-      <button type="button" id="btn-new-cascade" class="btn-primary">+ Nova Demanda / Etapa</button>
-    </div>
-  </div>
+        <div class="panel-header">
+          <div>
+            <h2>Demandas em Cascata &amp; Gantt</h2>
+            <p class="hint">Fases sequenciais, dependências, vínculo com capacidade (6h/dia por dev), espelho verde-claro no Board e exportação.</p>
+          </div>
+          <div class="panel-actions">
+            <button type="button" id="btn-export-cascade-csv" class="btn-secondary">📄 Exportar CSV</button>
+            <button type="button" id="btn-export-cascade-gantt" class="btn-secondary">📊 Exportar Gantt (.svg)</button>
+            <button type="button" id="btn-new-cascade" class="btn-primary">+ Nova Demanda / Etapa</button>
+          </div>
+        </div>
 
-  <div class="filters-bar glass">
-    <select id="cascade-filter-sprint" aria-label="Filtrar por Sprint">
-      <option value="ALL">Todas as Sprints</option>
-    </select>
-    <select id="cascade-filter-dev" aria-label="Filtrar por Dev">
-      <option value="ALL">Todos os Devs</option>
-    </select>
-    <select id="cascade-filter-phase" aria-label="Filtrar por Fase">
-      <option value="ALL">Todas as Fases</option>
-      <option value="levantamento">Levantamento</option>
-      <option value="desenho">Desenho Técnico</option>
-      <option value="construcao">Construção / Dev</option>
-      <option value="homologacao">Homologação / QA</option>
-      <option value="implantacao">GMUD / Implantação</option>
-    </select>
-  </div>
+        <div class="filters-bar glass">
+          <select id="cascade-filter-sprint" aria-label="Filtrar por Sprint">
+            <option value="ALL">Todas as Sprints</option>
+          </select>
+          <select id="cascade-filter-dev" aria-label="Filtrar por Dev">
+            <option value="ALL">Todos os Devs</option>
+          </select>
+          <select id="cascade-filter-phase" aria-label="Filtrar por Fase">
+            <option value="ALL">Todas as Fases</option>
+            <option value="levantamento">Levantamento</option>
+            <option value="desenho">Desenho Técnico</option>
+            <option value="construcao">Construção / Dev</option>
+            <option value="homologacao">Homologação / QA</option>
+            <option value="implantacao">GMUD / Implantação</option>
+          </select>
+        </div>
 
-  <div id="cascade-kpis" class="kpi-grid"></div>
+        <div id="cascade-kpis" class="kpi-grid"></div>
 
-  <div class="glass" style="padding:16px;margin-top:16px;">
-    <h3 style="margin-top:0;">Gráfico de Gantt</h3>
-    <div id="cascade-gantt-chart"></div>
-  </div>
+        <div class="glass" style="padding:16px;margin-top:16px;">
+          <h3 style="margin-top:0;">Gráfico de Gantt</h3>
+          <div id="cascade-gantt-chart"></div>
+        </div>
 
-  <div class="glass table-wrap" style="margin-top:16px;">
-    <table id="cascade-table" class="data-table">
-      <thead>
-        <tr>
-          <th>Código / DMD</th>
-          <th>Título / SEI</th>
-          <th>Fase</th>
-          <th>Sprint</th>
-          <th>Responsável</th>
-          <th>Período</th>
-          <th>Horas</th>
-          <th>Board</th>
-          <th>Ações</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-  </div>
-</section>
+        <div class="glass table-wrap" style="margin-top:16px;">
+          <table id="cascade-table" class="data-table">
+            <thead>
+              <tr>
+                <th>Código / DMD</th>
+                <th>Título / SEI</th>
+                <th>Fase</th>
+                <th>Sprint</th>
+                <th>Responsável</th>
+                <th>Período</th>
+                <th>Horas</th>
+                <th>Board</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -674,6 +794,7 @@
       </form>
     </div>
   </div>
+
   <!-- MODAL: GATE DE TRANSIÇÃO -->
   <div id="modal-gate" class="modal-backdrop hidden">
     <div class="modal-card glass" style="max-width:520px;width:92%;">
@@ -830,26 +951,26 @@
   <script src="sound.js"></script>
   <script src="app.js"></script>
   <script>
-  document.addEventListener('DOMContentLoaded', () => {
-    const form = document.getElementById('login-form');
-    const overlay = document.getElementById('login-overlay');
-    const shell = document.querySelector('.app-shell');
+    document.addEventListener('DOMContentLoaded', () => {
+      const form = document.getElementById('login-form');
+      const overlay = document.getElementById('login-overlay');
+      const shell = document.querySelector('.app-shell');
 
-    if (form && overlay) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-      }, true);
+      if (form && overlay) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+        }, true);
 
-      const observer = new MutationObserver(() => {
-        const shellOculto = !shell || shell.classList.contains('hidden');
-        if (shellOculto && overlay.classList.contains('hidden')) {
-          overlay.classList.remove('hidden');
-        }
-      });
+        const observer = new MutationObserver(() => {
+          const shellOculto = !shell || shell.classList.contains('hidden');
+          if (shellOculto && overlay.classList.contains('hidden')) {
+            overlay.classList.remove('hidden');
+          }
+        });
 
-      observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
-    }
-  });
-</script>
+        observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+      }
+    });
+  </script>
 </body>
 </html>
