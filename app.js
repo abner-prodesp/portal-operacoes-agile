@@ -2227,10 +2227,9 @@
       existingCard.gmud = gmud;
       existingCard.sp = sp;
       existingCard.planned = planned;
-      existingCard.initialExecuted = Math.max(
-        0,
-        parseFloat(existingCard.initialExecuted) || (prevStatus === 'backlog' || prevStatus === 'afazer' ? 0 : prevExec)
-      );
+      if (existingCard.initialExecuted === undefined || existingCard.initialExecuted === null || existingCard.initialExecuted === '') {
+        existingCard.initialExecuted = 0;
+      }
       existingCard.startDate = startDate;
       existingCard.endDate = endDate;
       existingCard.overflowToNextSprint = overflowToNextSprint;
@@ -2273,6 +2272,7 @@
         planned,
         originalPlanned: planned,
         executed,
+        initialExecuted: 0,
         rolloverPlanned: 0,
         startDate,
         endDate,
