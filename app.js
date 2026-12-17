@@ -392,6 +392,166 @@
     }
   }
 
+  function getPokerInboxEndpoint() {
+    const base = getFirebaseBaseUrl();
+    if (!base) return '';
+    return `${base}/agile_command_center/poker_inbox.json`;
+  }
+
+  function mapPokerItemToBacklogCard(rawItem, index = 0) {
+    const item = rawItem && typeof rawItem === 'object' ? rawItem : {};
+    const dmd = String(item.dmd || item.demandId || item.code || item.storyId || `POKER-${Date.now()}-${index + 1}`).trim();
+    const title = String(item.title || item.name || item.storyTitle || dmd).trim();
+    const sp = Math.max(0, parseFloat(item.sp ?? item.storyPoints ?? item.estimate ?? 0) || 0);
+    const planned = item.planned !== undefined && item.planned !== ''
+      ? Math.max(0, parseFloat(item.planned) || 0)
+      : +(sp * 2).toFixed(1);
+
+    const matchedUser = getUsers().find(u =>
+      u.active !== false &&
+      (
+        (item.assigneeId && u.id === item.assigneeId) ||
+        (item.assigneeName && u.name.toLowerCase() === String(item.assigneeName).trim().toLowerCase()) ||
+        (item.devName && u.name.toLowerCase().includes(String(item.devName).trim().toLowerCase()))
+      )
+    );
+
+    const extraNote = [
+      item.notes || item.observation || item.obs || '',
+      item.consensus ? `Consenso Poker: ${item.consensus}` : '',
+      item.room ? `Sala: ${item.room}` : ''
+    ].filter(Boolean).join(' • ');
+
+    return {
+      id: 'c_pk_' + (item.id || item.itemId || `${Date.now()}_${index}`),
+      sprintId: null,
+      dmd,
+      storyId: String(item.storyId || '').trim(),
+      title,
+      assigneeId: matchedUser ? matchedUser.id : 'UNASSIGNED',
+      sp,
+      planned,
+      originalPlanned: planned,
+      executed: 0,
+      rolloverPlanned: 0,
+      sei: String(item.sei || '').trim(),
+      gmud: String(item.gmud || '').trim(),
+      status: 'backlog',
+      homolEvidence: null,
+      source: 'Planning Poker',
+      pokerMeta: {
+        importedAt: formatNowBr(),
+        room: item.room || '',
+        consensus: item.consensus || '',
+        notes: extraNote
+      },
+      reqDoc: item.docUrl && isValidProdespLink(item.docUrl)
+        ? buildDocObject(item.docUrl, item.docTitle || 'Documento Planning Poker')
+        : null,
+      createdAt: Date.now() + index,
+      startedAt: null,
+      completedAt: null,
+      workLogs: [],
+      statusHistory: [{
+        date: formatNowBr(),
+        from: 'Planning Poker',
+        to: 'Backlog',
+        by: `${getUser().name} (${getUser().role})`,
+        note: extraNote || `Importado do Planning Poker (${sp} SP / ${planned}h)`
+      }],
+      alertedLevels: [],
+      blockType: '',
+      blockReason: '',
+      prevStatus: ''
+    };
+  }
+
+  function applyPokerEstimatesToBacklog(payload, { silent = false } = {}) {
+    if (!payload) return 0;
+
+    let list = [];
+    if (Array.isArray(payload)) {
+      list = payload;
+    } else if (Array.isArray(payload.items)) {
+      list = payload.items;
+    } else if (Array.isArray(payload.estimates)) {
+      list = payload.estimates;
+    } else if (typeof payload === 'object') {
+      list = Object.entries(payload).map(([k, v]) => ({
+        id: v?.id || k,
+        ...(typeof v === 'object' ? v : { title: String(v) })
+      }));
+    }
+
+    const validItems = list.filter(it => it && (it.title || it.dmd || it.storyId || it.sp !== undefined || it.estimate !== undefined));
+    if (!validItems.length) {
+      if (!silent) toast('Nenhuma estimativa encontrada no Planning Poker.', 'info');
+      return 0;
+    }
+
+    let importedCount = 0;
+    state.cards = Array.isArray(state.cards) ? state.cards : [];
+
+    validItems.forEach((raw, idx) => {
+      const mapped = mapPokerItemToBacklogCard(raw, idx);
+      const existingIdx = state.cards.findIndex(c =>
+        (raw.id && c.id === 'c_pk_' + raw.id) ||
+        (mapped.dmd && c.dmd.toLowerCase() === mapped.dmd.toLowerCase() && c.status === 'backlog')
+      );
+
+      if (existingIdx >= 0) {
+        const current = state.cards[existingIdx];
+        state.cards[existingIdx] = {
+          ...current,
+          title: mapped.title || current.title,
+          sp: mapped.sp || current.sp,
+          planned: mapped.planned || current.planned,
+          originalPlanned: mapped.planned || current.originalPlanned,
+          assigneeId: mapped.assigneeId !== 'UNASSIGNED' ? mapped.assigneeId : current.assigneeId,
+          sei: mapped.sei || current.sei,
+          reqDoc: mapped.reqDoc || current.reqDoc,
+          pokerMeta: { ...(current.pokerMeta || {}), ...mapped.pokerMeta }
+        };
+      } else {
+        state.cards.unshift(mapped);
+      }
+      importedCount += 1;
+    });
+
+    if (importedCount > 0) {
+      saveState();
+      if (currentUserId) renderAll();
+      if (!silent) {
+        SoundFX.chime();
+        toast(`${importedCount} estimativa(s) do Planning Poker enviada(s) para o Backlog!`, 'success');
+      }
+    }
+
+    return importedCount;
+  }
+
+  async function pullPlanningPokerInbox({ clearAfterImport = true, silent = true } = {}) {
+    const endpoint = getPokerInboxEndpoint();
+    if (!endpoint) return 0;
+
+    try {
+      const res = await fetch(`${endpoint}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return 0;
+      const data = await res.json();
+      if (!data) return 0;
+
+      const count = applyPokerEstimatesToBacklog(data, { silent });
+      if (count > 0 && clearAfterImport) {
+        await fetch(endpoint, { method: 'DELETE' }).catch(() => {});
+      }
+      return count;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  window.receivePlanningPokerEstimates = (data) => applyPokerEstimatesToBacklog(data, { silent: false });
+
   async function pullFirebaseState() {
     const base = getFirebaseBaseUrl();
     if (!base) return;
@@ -400,6 +560,7 @@
       if (res.status === 404) {
         setSyncIndicator(true, 'Online (Inicializando...)');
         await pushFirebaseState();
+        await pullPlanningPokerInbox({ clearAfterImport: true, silent: false });
         return;
       }
       if (!res.ok) {
@@ -410,6 +571,7 @@
       setSyncIndicator(true, 'Online (Firebase)');
       if (!remote || typeof remote !== 'object') {
         await pushFirebaseState();
+        await pullPlanningPokerInbox({ clearAfterImport: true, silent: false });
         return;
       }
       const remoteComparable = {
@@ -437,6 +599,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         if (currentUserId) renderAll();
       }
+      await pullPlanningPokerInbox({ clearAfterImport: true, silent: false });
     } catch (e) {
       setSyncIndicator(false, 'LocalStorage');
     }
@@ -453,6 +616,7 @@
       return;
     }
     pullFirebaseState();
+    pullPlanningPokerInbox({ clearAfterImport: true, silent: false });
     firebaseSyncTimer = setInterval(pullFirebaseState, 8000);
   }
 
@@ -2184,16 +2348,19 @@
 
     container.innerHTML = backlogCards.map(c => {
       const hasDoc = !!getCardDoc(c);
+      const pokerNote = c.pokerMeta?.notes ? `<div class="hint" style="margin-top:4px;color:var(--cyan);">🃏 ${c.pokerMeta.notes}</div>` : '';
       return `
         <div class="glass" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
           <div style="flex:1;min-width:240px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
               <span class="card-id">${c.dmd}</span>
+              ${c.source === 'Planning Poker' ? '<span class="badge badge-cascade">🃏 Planning Poker</span>' : ''}
               ${!c.sei ? '<span class="badge badge-sei-miss">SEM SEI</span>' : `<span class="badge badge-gmud">SEI: ${c.sei}</span>`}
               ${hasDoc ? '<span class="badge badge-gmud">🔗 DOC</span>' : ''}
               <span class="badge badge-ext-block">${c.sp || 0} SP • ${c.planned || 0}h</span>
             </div>
             <div style="font-size:14px;font-weight:700;">${c.title}</div>
+            ${pokerNote}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn-secondary btn-edit-backlog" data-id="${c.id}">Editar / Doc</button>
