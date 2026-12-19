@@ -386,19 +386,71 @@
       </section>
 
       <!-- ABA 5: DASHBOARD EXECUTIVO -->
-      <section id="tab-dashboard" class="tab-panel">
-        <div id="kpi-grid" class="kpi-grid"></div>
+<section id="tab-dashboard" class="tab-panel">
+  <div id="kpi-grid" class="kpi-grid"></div>
 
-        <div class="grid-2" style="margin-top:14px;">
-          <div class="panel-box glass">
-            <h3 style="margin-bottom:12px;">👨‍💻 Carga &amp; Consumo por Colaborador</h3>
-            <div id="dev-load-bars" class="bars-stack"></div>
-          </div>
-          <div class="panel-box glass">
-            <h3 style="margin-bottom:12px;">📌 Distribuição por Etapa do Workflow</h3>
-            <div id="stage-distribution-bars" class="bars-stack"></div>
-          </div>
-        </div>
+  <div class="grid-2" style="margin-top:14px;">
+    <div class="panel-box glass">
+      <h3 style="margin-bottom:12px;">👨‍💻 Carga &amp; Consumo por Colaborador</h3>
+      <div id="dev-load-bars" class="bars-stack"></div>
+    </div>
+    <div class="panel-box glass">
+      <h3 style="margin-bottom:12px;">📌 Distribuição por Etapa do Workflow</h3>
+      <div id="stage-distribution-bars" class="bars-stack"></div>
+    </div>
+  </div>
+
+  <div class="panel-box glass ocp-cap-forecast" id="exec-dev-forecast-section" style="margin-top:14px;">
+    <div class="ocp-cap-toolbar">
+      <div class="ocp-seg-group" role="tablist">
+        <button type="button" class="ocp-seg-btn" id="capViewListBtn">Lista</button>
+        <button type="button" class="ocp-seg-btn is-active" id="capViewChartBtn">Gráfico</button>
+      </div>
+
+      <label class="ocp-field">
+        <span>Data</span>
+        <input type="date" id="capStartDate" value="2026-12-21" />
+      </label>
+
+      <label class="ocp-field">
+        <span>Visualizar</span>
+        <select id="capGranularity">
+          <option value="daily" selected>diário</option>
+          <option value="weekly">semanal</option>
+        </select>
+      </label>
+
+      <label class="ocp-field">
+        <span>DEVs</span>
+        <select id="capUserFilter">
+          <option value="ALL" selected>Todos os DEVs</option>
+        </select>
+      </label>
+
+      <label class="ocp-field">
+        <span>Esforço</span>
+        <select id="capEffortMode">
+          <option value="calculated" selected>Esforço Calculado</option>
+          <option value="executed">Esforço Real</option>
+          <option value="planned">Esforço Estimado</option>
+        </select>
+      </label>
+
+      <button type="button" class="btn-primary" id="capApplyBtn">Aplicar</button>
+    </div>
+
+    <div class="ocp-cap-legend">
+      <span><i class="dot ok"></i> Alocação abaixo de 75%</span>
+      <span><i class="dot warn"></i> Alocação entre 75 e 100%</span>
+      <span><i class="dot over"></i> Alocação acima de 100%</span>
+      <span><i class="bar est"></i> Esforço estimado</span>
+      <span><i class="bar real"></i> Esforço real</span>
+      <span><i class="line avail"></i> Disponibilidade</span>
+    </div>
+
+    <div id="capForecastBody"></div>
+  </div>
+</section>
 
         <div class="panel-box glass" style="margin-top:14px;">
           <h3 style="margin-bottom:10px;">🚨 Radar de Riscos, Bloqueios &amp; Governança SEI</h3>

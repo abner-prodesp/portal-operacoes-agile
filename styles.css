@@ -413,6 +413,7 @@ body.light-mode .alert-error {
 .toolbar-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -794,6 +795,7 @@ body.light-mode .alert-error {
     grid-template-columns: 1fr;
   }
 }
+
 /* === Módulo Demandas em Cascata & Gantt === */
 .kanban-card.is-cascade {
   background: rgba(16, 185, 129, 0.14);
@@ -801,7 +803,7 @@ body.light-mode .alert-error {
   box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2);
 }
 
-body.light-theme .kanban-card.is-cascade {
+body.light-mode .kanban-card.is-cascade {
   background: #dcfce7;
   border-color: #22c55e;
 }
@@ -812,7 +814,7 @@ body.light-theme .kanban-card.is-cascade {
   border: 1px solid rgba(52, 211, 153, 0.45);
 }
 
-body.light-theme .badge-cascade {
+body.light-mode .badge-cascade {
   background: #bbf7d0;
   color: #166534;
   border-color: #4ade80;
@@ -820,22 +822,22 @@ body.light-theme .badge-cascade {
 
 .gantt-wrapper {
   overflow-x: auto;
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
 }
 
 .gantt-header {
   display: grid;
   grid-template-columns: 260px 1fr;
-  background: rgba(15, 23, 42, 0.65);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  background: var(--bg-surface-strong);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .gantt-task-col-head {
   padding: 10px 12px;
   font-weight: 600;
   font-size: 12px;
-  border-right: 1px solid rgba(148, 163, 184, 0.2);
+  border-right: 1px solid var(--border-subtle);
 }
 
 .gantt-days-head {
@@ -846,19 +848,19 @@ body.light-theme .badge-cascade {
   padding: 10px 4px;
   font-size: 11px;
   text-align: center;
-  border-right: 1px dashed rgba(148, 163, 184, 0.15);
+  border-right: 1px dashed var(--border-subtle);
 }
 
 .gantt-row {
   display: grid;
   grid-template-columns: 260px 1fr;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  border-bottom: 1px solid var(--border-subtle);
   min-height: 62px;
 }
 
 .gantt-task-info {
   padding: 8px 12px;
-  border-right: 1px solid rgba(148, 163, 184, 0.2);
+  border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -918,27 +920,17 @@ body.light-theme .badge-cascade {
   font-weight: 700;
   white-space: nowrap;
 }
-/* === Card em Transbordo (Amarelo) === */
+
+/* === Cards de Transbordo e Atraso === */
 .kanban-card.is-overflow {
   background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(251, 191, 36, 0.72);
+  border-color: #eab308;
   box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
 }
 
 body.light-mode .kanban-card.is-overflow {
   background: #fef3c7;
   border-color: #f59e0b;
-}
-
-.badge-overflow {
-  background: rgba(245, 158, 11, 0.24);
-  color: #fbbf24;
-  border: 1px solid rgba(251, 191, 36, 0.55);
-}
-
-.kanban-card.is-overflow {
-  border-color: #eab308;
-  background: rgba(234, 179, 8, 0.12);
 }
 
 .badge-overflow {
@@ -952,6 +944,7 @@ body.light-mode .badge-overflow {
   color: #92400e;
   border-color: #f59e0b;
 }
+
 .kanban-card.is-carried-late {
   border-color: #64748b;
   background: rgba(100, 116, 139, 0.14);
@@ -973,320 +966,389 @@ body.light-mode .badge-carried-late {
   color: #334155;
   border-color: #94a3b8;
 }
-/* =========================================================================
-   OCP — OPERATIONS & PROJECTS CENTER | iOS SPATIAL GLASS & MOTION SYSTEM
-   ========================================================================= */
 
-:root {
-  --ocp-bg: #050811;
-  --ocp-surface: rgba(14, 21, 38, 0.62);
-  --ocp-surface-strong: rgba(18, 27, 48, 0.78);
-  --ocp-border: rgba(255, 255, 255, 0.10);
-  --ocp-border-glow: rgba(56, 189, 248, 0.35);
-  --ocp-accent: #38bdf8;
-  --ocp-accent-2: #00f3ff;
-  --ocp-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ocp-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+/* === GANTT ESTILO MS PROJECT (.msp-*) === */
+.msp-container {
+  display: flex;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  overflow: hidden;
+  font-size: 11.5px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 10px 28px rgba(2, 132, 199, 0.08);
 }
 
-/* Fundo tecnológico profundo com brilho ambiente sutil */
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
-  background:
-    radial-gradient(900px 500px at 12% -10%, rgba(14, 165, 233, 0.16), transparent 60%),
-    radial-gradient(700px 420px at 90% 10%, rgba(99, 102, 241, 0.14), transparent 55%),
-    radial-gradient(800px 500px at 50% 100%, rgba(0, 243, 255, 0.08), transparent 65%),
-    var(--ocp-bg);
-  background-attachment: fixed;
-  letter-spacing: -0.01em;
+.msp-left-grid {
+  min-width: 470px;
+  max-width: 470px;
+  border-right: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  background: var(--bg-surface-strong);
 }
 
-body.light-mode {
-  background:
-    radial-gradient(900px 500px at 12% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
-    radial-gradient(700px 420px at 90% 10%, rgba(99, 102, 241, 0.12), transparent 55%),
-    #f1f5f9;
+.msp-grid-head,
+.msp-grid-row {
+  display: grid;
+  grid-template-columns: 38px 1fr 44px 62px 62px 42px;
+  align-items: center;
+  height: 32px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-/* Glassmorphism estilo iOS atual */
-.glass {
-  background: var(--ocp-surface) !important;
-  backdrop-filter: blur(22px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
-  border: 1px solid var(--ocp-border) !important;
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  border-radius: 18px !important;
-  transition: transform 0.28s var(--ocp-ease), border-color 0.28s var(--ocp-ease), box-shadow 0.28s var(--ocp-ease);
+.msp-grid-head {
+  height: 38px;
+  font-weight: 700;
+  color: var(--text-main);
+  background: linear-gradient(180deg, rgba(2, 132, 199, 0.14), rgba(56, 189, 248, 0.06));
 }
 
-.ocp-logo {
-  font-size: 13px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em;
-  border-radius: 14px !important;
-  background: linear-gradient(135deg, rgba(0, 243, 255, 0.25), rgba(59, 130, 246, 0.35)) !important;
-  border: 1px solid rgba(56, 189, 248, 0.45) !important;
-  box-shadow: 0 0 22px rgba(0, 243, 255, 0.22);
+.msp-grid-row > div,
+.msp-grid-head > div {
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-main);
 }
 
-/* Animação suave de entrada nas abas */
-@keyframes ocpFadeSlideUp {
-  from { opacity: 0; transform: translateY(10px) scale(0.992); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+.msp-grid-row.is-summary {
+  font-weight: 700;
+  background: rgba(2, 132, 199, 0.09);
 }
 
-@keyframes ocpModalPop {
-  from { opacity: 0; transform: translateY(16px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+.msp-grid-row.is-task {
+  cursor: pointer;
+  transition: background 0.18s ease;
 }
 
-@keyframes ocpPulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35); }
-  50%      { box-shadow: 0 0 0 6px rgba(56, 189, 248, 0); }
+.msp-grid-row.is-task:hover {
+  background: rgba(2, 132, 199, 0.12);
 }
 
-.tab-panel.active {
-  animation: ocpFadeSlideUp 0.38s var(--ocp-ease) both;
+.msp-toggle-btn {
+  width: 16px;
+  height: 16px;
+  line-height: 13px;
+  margin-right: 6px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--border-glow);
+  background: rgba(2, 132, 199, 0.12);
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-/* Modais com física spring do iOS */
-.modal-backdrop:not(.hidden) .modal-card {
-  animation: ocpModalPop 0.34s var(--ocp-spring) both;
-}
-
-/* Botões minimalistas com feedback tátil */
-.btn-primary, .btn-secondary, .btn-danger, .nav-item {
-  border-radius: 12px !important;
-  transition: transform 0.22s var(--ocp-spring), background 0.22s var(--ocp-ease), box-shadow 0.22s var(--ocp-ease), border-color 0.22s var(--ocp-ease) !important;
-}
-
-.btn-primary:hover, .btn-secondary:hover, .btn-danger:hover {
-  transform: translateY(-1px);
-}
-
-.btn-primary:active, .btn-secondary:active, .btn-danger:active, .nav-item:active {
-  transform: scale(0.965) !important;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.28) !important;
-}
-
-.nav-item.active {
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(59, 130, 246, 0.12)) !important;
-  border: 1px solid rgba(56, 189, 248, 0.35) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-/* Cards Kanban & KPIs com elevação fluida */
-.kanban-card, .kpi-card {
-  border-radius: 14px !important;
-  transition: transform 0.26s var(--ocp-spring), border-color 0.26s var(--ocp-ease), box-shadow 0.26s var(--ocp-ease) !important;
-}
-
-.kanban-card:hover, .kpi-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--ocp-border-glow) !important;
-  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35), 0 0 18px rgba(56, 189, 248, 0.14) !important;
-}
-
-/* Inputs translúcidos estilo iOS */
-.input-dark, .select-dark {
-  border-radius: 11px !important;
-  transition: border-color 0.2s var(--ocp-ease), box-shadow 0.2s var(--ocp-ease), background 0.2s var(--ocp-ease) !important;
-}
-
-.input-dark:focus, .select-dark:focus {
-  border-color: var(--ocp-accent) !important;
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22) !important;
-  outline: none !important;
-}
-
-/* Indicador de sync pulsante */
-.sync-dot.online {
-  animation: ocpPulseGlow 2.4s infinite;
-}
-
-/* Scrollbar ultrafina minimalista */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-::-webkit-scrollbar-track {
+.msp-right-tl {
+  overflow-x: auto;
+  flex: 1;
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.28);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.55);
+
+.msp-tl-head {
+  display: grid;
+  height: 38px;
+  background: linear-gradient(180deg, rgba(2, 132, 199, 0.14), rgba(56, 189, 248, 0.06));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-/* Respeita acessibilidade de movimento */
-@media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+.msp-day-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px dashed var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.msp-day-head.is-weekend {
+  background: rgba(148, 163, 184, 0.12);
+  opacity: 0.7;
+}
+
+.msp-tl-body {
+  position: relative;
+}
+
+.msp-tl-row {
+  position: relative;
+  height: 32px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.msp-tl-row.is-summary {
+  background: rgba(2, 132, 199, 0.05);
+}
+
+.msp-summary-bar {
+  position: absolute;
+  top: 12px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+body.light-mode .msp-summary-bar {
+  background: #0f294a;
+}
+body.light-mode .msp-summary-bar::before,
+body.light-mode .msp-summary-bar::after {
+  border-top-color: #0f294a;
+}
+
+body:not(.light-mode) .msp-summary-bar {
+  background: #bae6fd;
+}
+body:not(.light-mode) .msp-summary-bar::before,
+body:not(.light-mode) .msp-summary-bar::after {
+  border-top-color: #bae6fd;
+}
+
+.msp-summary-bar::before,
+.msp-summary-bar::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+}
+.msp-summary-bar::before { left: 0; }
+.msp-summary-bar::after { right: 0; }
+
+.msp-task-bar {
+  position: absolute;
+  top: 8px;
+  height: 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18);
+}
+
+.msp-task-bar.is-normal {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+}
+
+.msp-task-bar.is-critical {
+  background: linear-gradient(135deg, #e11d48, #f43f5e);
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.25);
+}
+
+.msp-task-fill {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.msp-arrows-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+body.light-mode .msp-arrows-svg path {
+  stroke: #47688a;
+}
+
+body:not(.light-mode) .msp-arrows-svg path {
+  stroke: #7dd3fc;
 }
 
 /* =========================================================================
-   OCP — ICE AZURE GLASS + BENTO GRID (iOS 2026 MOTION)
+   OCP — REFINAMENTO VISUAL: DASHBOARD FORECAST & FILTROS CASCATA
    ========================================================================= */
-
-:root {
-  --ocp-font: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-  --ocp-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ocp-spring: cubic-bezier(0.32, 1.38, 0.55, 1);
+#exec-dev-forecast-section.ocp-cap-forecast {
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 12px 30px rgba(15, 41, 74, 0.08);
 }
 
-/* LIGHT MODE (Padrão): Minimalismo Funcional + Bento Grid + Vidro Azulado Claro */
-body.light-mode {
-  --bg-deep: #e8f2fc;
-  --bg-surface: rgba(232, 244, 255, 0.78);
-  --bg-surface-strong: rgba(255, 255, 255, 0.94);
-  --bg-input: rgba(255, 255, 255, 0.98);
-  --border-subtle: rgba(2, 132, 199, 0.22);
-  --border-glow: rgba(2, 132, 199, 0.48);
-  --text-main: #09182b;
-  --text-muted: #355473;
-  --cyan: #0284c7;
-  --purple: #4f46e5;
-  --emerald: #059669;
-  --amber: #d97706;
-  --pink: #e11d48;
+#exec-dev-forecast-section .ocp-cap-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
 
-  font-family: var(--ocp-font);
-  background:
-    radial-gradient(950px 520px at 10% -8%, rgba(56, 189, 248, 0.32), transparent 60%),
-    radial-gradient(760px 460px at 92% 6%, rgba(59, 130, 246, 0.16), transparent 58%),
-    linear-gradient(180deg, #f4f9ff 0%, #e4effc 100%) !important;
+#exec-dev-forecast-section .ocp-seg-group {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+#exec-dev-forecast-section .ocp-seg-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
   color: var(--text-main);
+  background: transparent;
+  transition: all 0.18s ease;
 }
 
-/* DARK MODE (Opcional): Azul-marinho vítreo profundo, sem cinza opaco */
-body:not(.light-mode) {
-  --bg-deep: #060e1f;
-  --bg-surface: rgba(12, 26, 52, 0.70);
-  --bg-surface-strong: rgba(15, 33, 66, 0.90);
-  --bg-input: rgba(7, 17, 36, 0.90);
-  --border-subtle: rgba(125, 211, 252, 0.20);
-  --border-glow: rgba(56, 189, 248, 0.52);
-  --text-main: #f0f7ff;
-  --text-muted: #93b4d4;
-  --cyan: #38bdf8;
-  --purple: #818cf8;
-  --emerald: #34d399;
-  --amber: #fbbf24;
-  --pink: #fb7185;
-
-  font-family: var(--ocp-font);
-  background:
-    radial-gradient(900px 500px at 14% -10%, rgba(14, 165, 233, 0.24), transparent 60%),
-    radial-gradient(760px 460px at 90% 8%, rgba(59, 130, 246, 0.18), transparent 58%),
-    linear-gradient(180deg, #071226 0%, #050b18 100%) !important;
+#exec-dev-forecast-section .ocp-seg-btn.is-active {
+  background: linear-gradient(135deg, var(--cyan), #38bdf8);
+  color: #050811;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28);
 }
 
-body.light-mode .glass {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(214, 236, 255, 0.66)) !important;
-  backdrop-filter: blur(20px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
-  border: 1px solid rgba(2, 132, 199, 0.20) !important;
-  box-shadow: 0 10px 28px rgba(2, 132, 199, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
-  border-radius: 18px !important;
+#exec-dev-forecast-section .ocp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
 }
 
-body:not(.light-mode) .glass {
-  background: linear-gradient(160deg, rgba(16, 37, 74, 0.76), rgba(9, 20, 42, 0.68)) !important;
-  backdrop-filter: blur(20px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
-  border: 1px solid rgba(125, 211, 252, 0.22) !important;
-  box-shadow: 0 14px 34px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(186, 230, 253, 0.16) !important;
-  border-radius: 18px !important;
-}
-
-.kpi-grid,
-.ts-summary-grid {
-  gap: 14px;
-}
-
-body.light-mode .kanban-card,
-body.light-mode .ts-row,
-body.light-mode .notif-item,
-body.light-mode .radar-item {
-  background: rgba(255, 255, 255, 0.94);
+#exec-dev-forecast-section .ocp-field input,
+#exec-dev-forecast-section .ocp-field select,
+#tab-cascade .toolbar select,
+#tab-cascade .toolbar input[type="date"],
+#tab-cascade .toolbar input[type="text"] {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 36px;
+  padding: 0 32px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
   color: var(--text-main);
-  border-color: rgba(2, 132, 199, 0.20);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-body:not(.light-mode) .kanban-card,
-body:not(.light-mode) .ts-row,
-body:not(.light-mode) .notif-item,
-body:not(.light-mode) .radar-item {
-  background: rgba(11, 25, 52, 0.88);
-  color: var(--text-main);
-  border-color: rgba(125, 211, 252, 0.20);
+#exec-dev-forecast-section .ocp-field select,
+#tab-cascade .toolbar select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230284c7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
 }
 
-.nav-item span:first-child,
-.panel-box h2,
-.panel-box h3,
-.modal-header h3 {
+#exec-dev-forecast-section .ocp-field input:focus,
+#exec-dev-forecast-section .ocp-field select:focus,
+#tab-cascade .toolbar select:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
+}
+
+#exec-dev-forecast-section #capApplyBtn {
+  height: 36px;
+  padding: 0 18px;
+}
+
+#exec-dev-forecast-section .ocp-cap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+#exec-dev-forecast-section .ocp-cap-legend > span {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
 }
 
-.nav-item.active {
-  background: linear-gradient(135deg, rgba(2, 132, 199, 0.20), rgba(56, 189, 248, 0.14)) !important;
-  border: 1px solid rgba(2, 132, 199, 0.38) !important;
-  color: var(--cyan) !important;
-  font-weight: 700;
+#exec-dev-forecast-section .ocp-cap-legend .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+#exec-dev-forecast-section .ocp-cap-legend .dot.ok { background: #16a34a; }
+#exec-dev-forecast-section .ocp-cap-legend .dot.warn { background: #d97706; }
+#exec-dev-forecast-section .ocp-cap-legend .dot.over { background: #dc2626; }
+#exec-dev-forecast-section .ocp-cap-legend .bar.est {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  background: #94a3b8;
+}
+#exec-dev-forecast-section .ocp-cap-legend .bar.real {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  background: #0284c7;
+}
+#exec-dev-forecast-section .ocp-cap-legend .line.avail {
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  border-radius: 999px;
+  background: #fb923c;
 }
 
-.btn-primary {
-  background: linear-gradient(135deg, #0284c7, #2563eb) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(186, 230, 253, 0.45) !important;
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28) !important;
+#tab-cascade .toolbar {
+  margin-top: 12px;
+  margin-bottom: 14px;
+  gap: 12px;
 }
 
-.ocp-logo {
-  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.45) !important;
-  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+#exec-dev-forecast-section .ocp-cap-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 4px;
+  border-top: 1px solid var(--border-subtle);
 }
 
-@keyframes ocpViewIn {
-  from { opacity: 0; transform: translateY(8px) scale(0.994); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+.ocp-cap-user-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.tab-panel.active {
-  animation: ocpViewIn 0.32s var(--ocp-ease) both;
+.ocp-cap-free-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cyan);
 }
 
-.btn-primary,
-.btn-secondary,
-.btn-danger,
-.nav-item,
-.kanban-card,
-.kpi-card {
-  transition: transform 0.22s var(--ocp-spring), box-shadow 0.22s var(--ocp-ease), border-color 0.22s var(--ocp-ease), background 0.22s var(--ocp-ease) !important;
+.ocp-cap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
 }
 
-.btn-primary:active,
-.btn-secondary:active,
-.btn-danger:active,
-.nav-item:active {
-  transform: scale(0.965) !important;
+.ocp-cap-table th,
+.ocp-cap-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
 }
 
-.kanban-card:hover,
-.kpi-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--border-glow) !important;
+@media (max-width: 780px) {
+  #exec-dev-forecast-section .ocp-cap-row {
+    grid-template-columns: 1fr;
+  }
 }
