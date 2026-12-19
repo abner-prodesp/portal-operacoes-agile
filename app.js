@@ -4988,4 +4988,398 @@
   } else {
     initApp();
   }
+  // =========================================================================
+  // MOTOR DE AGENDA ÚNICA POR DEV (ÁGIL + CASCATA + PARALELO BIDIRECIONAL)
+  // =========================================================================
+
+  function nextBusinessDayIso(iso) {
+    if (!iso || !iso.includes('-')) return getTodayIsoLocal();
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    do {
+      dt.setDate(dt.getDate() + 1);
+    } while (dt.getDay() === 0 || dt.getDay() === 6);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function ensureBusinessDayIso(iso) {
+    if (!iso || !iso.includes('-')) return getTodayIsoLocal();
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    while (dt.getDay() === 0 || dt.getDay() === 6) {
+      dt.setDate(dt.getDate() + 1);
+    }
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function calcEndWithDailyRate(startIso, planned, executed = 0, dailyHours = PRODUCTIVE_HOURS_PER_DAY) {
+    const baseStart = ensureBusinessDayIso(startIso || getTodayIsoLocal());
+    const rem = Math.max(0, (parseFloat(planned) || 0) - (parseFloat(executed) || 0));
+    const eff = rem > 0 ? rem : (parseFloat(planned) || 0);
+    if (eff <= 0) return baseStart;
+    const daysNeeded = Math.max(1, Math.ceil(eff / Math.max(0.5, dailyHours)));
+    return addBusinessDaysIso(baseStart, daysNeeded);
+  }
+
+  function makeActivityKey(type, id) {
+    return `${type}:${id}`;
+  }
+
+  function parseActivityKey(key) {
+    if (!key || !key.includes(':')) return null;
+    const idx = key.indexOf(':');
+    return { type: key.slice(0, idx), id: key.slice(idx + 1) };
+  }
+
+  function findActivityByKey(key) {
+    const parsed = parseActivityKey(key);
+    if (!parsed) return null;
+    if (parsed.type === 'agile') {
+      const ref = (state.cards || []).find(c => c.id === parsed.id);
+      return ref ? { key, type: 'agile', ref } : null;
+    }
+    if (parsed.type === 'cascade') {
+      const ref = getCascadeItems().find(t => t.id === parsed.id);
+      return ref ? { key, type: 'cascade', ref } : null;
+    }
+    return null;
+  }
+
+  function getUnifiedDevActivities(devId, excludeKey = null) {
+    if (!devId || devId === 'UNASSIGNED') return [];
+    const closed = new Set(['concluido', 'cancelado']);
+
+    const agile = (state.cards || [])
+      .filter(c => c.assigneeId === devId && !closed.has(c.status))
+      .map(c => ({
+        key: makeActivityKey('agile', c.id),
+        type: 'agile',
+        id: c.id,
+        label: `[Ágil] ${c.dmd || 'CARD'} — ${c.title}`,
+        planned: parseFloat(c.planned) || 0,
+        executed: parseFloat(c.executed) || 0,
+        startDate: c.startDate || '',
+        endDate: c.endDate || '',
+        parallelWithKey: c.parallelWithKey || '',
+        dependsOn: '',
+        orderTs: c.createdAt || 0,
+        ref: c
+      }));
+
+    const cascade = getCascadeItems()
+      .filter(t => t.assigneeId === devId && !closed.has(t.status))
+      .map(t => ({
+        key: makeActivityKey('cascade', t.id),
+        type: 'cascade',
+        id: t.id,
+        label: `[Cascata] ${t.code || t.dmd || 'CASC'} — ${t.title}`,
+        planned: parseFloat(t.planned) || 0,
+        executed: parseFloat(t.executed) || 0,
+        startDate: t.startDate || '',
+        endDate: t.endDate || '',
+        parallelWithKey: t.parallelWithKey || '',
+        dependsOn: t.dependsOn || '',
+        orderTs: t.createdAt || 0,
+        ref: t
+      }));
+
+    return [...agile, ...cascade]
+      .filter(it => it.key !== excludeKey)
+      .sort((a, b) => {
+        if (a.startDate && b.startDate && a.startDate !== b.startDate) {
+          return a.startDate.localeCompare(b.startDate);
+        }
+        return (a.orderTs || 0) - (b.orderTs || 0);
+      });
+  }
+
+  function getLastEndDateForDev(devId, excludeKey = null) {
+    const list = getUnifiedDevActivities(devId, excludeKey).filter(it => it.endDate);
+    if (!list.length) return '';
+    return list.reduce((max, it) => (it.endDate > max ? it.endDate : max), list[0].endDate);
+  }
+
+  function syncBidirectionalParallel(currentKey, partnerKey) {
+    const curr = findActivityByKey(currentKey);
+    if (!curr) return;
+
+    const oldPartnerKey = curr.ref.parallelWithKey || '';
+    if (oldPartnerKey && oldPartnerKey !== partnerKey) {
+      const oldPartner = findActivityByKey(oldPartnerKey);
+      if (oldPartner && oldPartner.ref.parallelWithKey === currentKey) {
+        oldPartner.ref.parallelWithKey = '';
+        oldPartner.ref.isParallel = false;
+      }
+    }
+
+    if (!partnerKey) {
+      curr.ref.parallelWithKey = '';
+      curr.ref.isParallel = false;
+      return;
+    }
+
+    const partner = findActivityByKey(partnerKey);
+    if (!partner) {
+      curr.ref.parallelWithKey = '';
+      curr.ref.isParallel = false;
+      return;
+    }
+
+    curr.ref.parallelWithKey = partnerKey;
+    curr.ref.isParallel = true;
+    partner.ref.parallelWithKey = currentKey;
+    partner.ref.isParallel = true;
+  }
+
+  function recalculateUnifiedDevSchedule(devId) {
+    if (!devId || devId === 'UNASSIGNED') return;
+    const all = getUnifiedDevActivities(devId, null);
+    if (!all.length) return;
+
+    const byKey = new Map(all.map(it => [it.key, it]));
+    const visited = new Set();
+    let cursorEnd = '';
+
+    for (const item of all) {
+      if (visited.has(item.key)) continue;
+
+      const partner = item.parallelWithKey ? byKey.get(item.parallelWithKey) : null;
+
+      const getDepMinStart = (it) => {
+        if (it.type === 'cascade' && it.dependsOn) {
+          const dep = getCascadeItems().find(x => x.id === it.dependsOn);
+          if (dep && dep.endDate) return nextBusinessDayIso(dep.endDate);
+        }
+        return '';
+      };
+
+      let startCandidate = cursorEnd
+        ? nextBusinessDayIso(cursorEnd)
+        : ensureBusinessDayIso(item.startDate || getSprint()?.startDate || getTodayIsoLocal());
+
+      const depMinA = getDepMinStart(item);
+      if (depMinA && depMinA > startCandidate) startCandidate = depMinA;
+
+      if (partner && !visited.has(partner.key)) {
+        const depMinB = getDepMinStart(partner);
+        if (depMinB && depMinB > startCandidate) startCandidate = depMinB;
+
+        const halfRate = PRODUCTIVE_HOURS_PER_DAY / 2;
+        const endA = calcEndWithDailyRate(startCandidate, item.planned, item.executed, halfRate);
+        const endB = calcEndWithDailyRate(startCandidate, partner.planned, partner.executed, halfRate);
+
+        item.ref.startDate = startCandidate;
+        item.ref.endDate = endA;
+        partner.ref.startDate = startCandidate;
+        partner.ref.endDate = endB;
+
+        visited.add(item.key);
+        visited.add(partner.key);
+
+        const maxEnd = endA > endB ? endA : endB;
+        cursorEnd = !cursorEnd || maxEnd > cursorEnd ? maxEnd : cursorEnd;
+      } else {
+        const endA = calcEndWithDailyRate(startCandidate, item.planned, item.executed, PRODUCTIVE_HOURS_PER_DAY);
+        item.ref.startDate = startCandidate;
+        item.ref.endDate = endA;
+        visited.add(item.key);
+        cursorEnd = !cursorEnd || endA > cursorEnd ? endA : cursorEnd;
+      }
+    }
+  }
+
+  function injectParallelUI({ formId, prefix, devSelId, startInpId, endInpId, plannedInpId, executedInpId }) {
+    const form = document.getElementById(formId);
+    if (!form || document.getElementById(`${prefix}-parallel-wrap`)) return null;
+
+    const wrap = document.createElement('div');
+    wrap.id = `${prefix}-parallel-wrap`;
+    wrap.className = 'form-group';
+    wrap.style.cssText = 'margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(34,211,238,0.22);';
+    wrap.innerHTML = `
+      <label class="checkbox-inline" style="margin-top:0;display:flex;align-items:center;gap:8px;cursor:pointer;">
+        <input type="checkbox" id="${prefix}-parallel-flag" />
+        <span><strong>Executar em paralelo</strong> com outra atividade deste dev (Ágil ou Cascata)</span>
+      </label>
+      <div id="${prefix}-parallel-select-box" class="hidden" style="margin-top:8px;">
+        <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:4px;">Selecione a atividade paralela (as datas de ambas serão recalculadas dividindo a capacidade diária):</label>
+        <select id="${prefix}-parallel-with" class="select-dark" style="width:100%;">
+          <option value="">Selecione...</option>
+        </select>
+      </div>
+    `;
+
+    const footer = form.querySelector('.modal-footer');
+    if (footer) form.insertBefore(wrap, footer);
+    else form.appendChild(wrap);
+
+    const cb = document.getElementById(`${prefix}-parallel-flag`);
+    const selBox = document.getElementById(`${prefix}-parallel-select-box`);
+    const sel = document.getElementById(`${prefix}-parallel-with`);
+
+    function refreshOptions(currentKey = null) {
+      const devId = document.getElementById(devSelId)?.value || 'UNASSIGNED';
+      const opts = getUnifiedDevActivities(devId, currentKey);
+      const prevVal = sel.value;
+      sel.innerHTML = `<option value="">Selecione uma atividade...</option>` +
+        opts.map(o => `<option value="${o.key}">${o.label} (${formatDateBr(o.startDate)} → ${formatDateBr(o.endDate)})</option>`).join('');
+      if (prevVal && opts.some(o => o.key === prevVal)) sel.value = prevVal;
+    }
+
+    function previewDates() {
+      const devId = document.getElementById(devSelId)?.value || 'UNASSIGNED';
+      const startInp = document.getElementById(startInpId);
+      const endInp = document.getElementById(endInpId);
+      const planned = parseFloat(document.getElementById(plannedInpId)?.value) || 0;
+      const executed = parseFloat(document.getElementById(executedInpId)?.value) || 0;
+      if (!startInp || !endInp) return;
+
+      const isPar = cb.checked && !!sel.value;
+      if (isPar) {
+        const partner = findActivityByKey(sel.value);
+        if (partner && partner.ref.startDate) {
+          startInp.value = partner.ref.startDate;
+        }
+        endInp.value = calcEndWithDailyRate(startInp.value || getTodayIsoLocal(), planned, executed, PRODUCTIVE_HOURS_PER_DAY / 2);
+      } else {
+        const currentKey = form.dataset.currentActivityKey || null;
+        const lastEnd = getLastEndDateForDev(devId, currentKey);
+        if (lastEnd) {
+          startInp.value = nextBusinessDayIso(lastEnd);
+        } else if (!startInp.value) {
+          startInp.value = ensureBusinessDayIso(getSprint()?.startDate || getTodayIsoLocal());
+        }
+        endInp.value = calcEndWithDailyRate(startInp.value, planned, executed, PRODUCTIVE_HOURS_PER_DAY);
+      }
+    }
+
+    cb.addEventListener('change', () => {
+      selBox.classList.toggle('hidden', !cb.checked);
+      if (cb.checked) refreshOptions(form.dataset.currentActivityKey || null);
+      else sel.value = '';
+      previewDates();
+    });
+
+    sel.addEventListener('change', previewDates);
+    document.getElementById(devSelId)?.addEventListener('change', () => {
+      refreshOptions(form.dataset.currentActivityKey || null);
+      previewDates();
+    });
+    document.getElementById(plannedInpId)?.addEventListener('input', previewDates);
+    document.getElementById(executedInpId)?.addEventListener('input', previewDates);
+
+    return { refreshOptions, previewDates, cb, selBox, sel };
+  }
+
+  function setupUnifiedSchedulingHooks() {
+    const cardUI = injectParallelUI({
+      formId: 'form-card',
+      prefix: 'card',
+      devSelId: 'card-assignee',
+      startInpId: 'card-start-date',
+      endInpId: 'card-end-date',
+      plannedInpId: 'card-planned',
+      executedInpId: 'card-executed'
+    });
+
+    const casUI = injectParallelUI({
+      formId: 'form-cascade',
+      prefix: 'cas',
+      devSelId: 'cas-assignee',
+      startInpId: 'cas-start',
+      endInpId: 'cas-end',
+      plannedInpId: 'cas-planned',
+      executedInpId: 'cas-executed'
+    });
+
+    const _origOpenCardModal = openCardModal;
+    openCardModal = function (cardId = null, forcedStatus = null) {
+      _origOpenCardModal(cardId, forcedStatus);
+      const form = document.getElementById('form-card');
+      const card = cardId ? state.cards.find(c => c.id === cardId) : null;
+      const currentKey = card ? makeActivityKey('agile', card.id) : null;
+      if (form) form.dataset.currentActivityKey = currentKey || '';
+      if (cardUI) {
+        cardUI.refreshOptions(currentKey);
+        const hasPar = !!(card && card.parallelWithKey);
+        cardUI.cb.checked = hasPar;
+        cardUI.selBox.classList.toggle('hidden', !hasPar);
+        cardUI.sel.value = hasPar ? card.parallelWithKey : '';
+        if (!card) cardUI.previewDates();
+      }
+    };
+
+    const _origHandleCardSubmit = handleCardSubmit;
+    handleCardSubmit = function (e) {
+      const beforeIds = new Set(state.cards.map(c => c.id));
+      const editId = $('#card-edit-id')?.value || '';
+      const chosenParallel = cardUI?.cb.checked ? (cardUI.sel.value || '') : '';
+      const prevDev = editId ? (state.cards.find(c => c.id === editId)?.assigneeId || '') : '';
+
+      _origHandleCardSubmit(e);
+
+      const targetCard = editId
+        ? state.cards.find(c => c.id === editId)
+        : state.cards.find(c => !beforeIds.has(c.id));
+
+      if (targetCard) {
+        const key = makeActivityKey('agile', targetCard.id);
+        syncBidirectionalParallel(key, chosenParallel);
+        if (prevDev && prevDev !== targetCard.assigneeId) {
+          recalculateUnifiedDevSchedule(prevDev);
+        }
+        recalculateUnifiedDevSchedule(targetCard.assigneeId);
+        saveState();
+        renderAll();
+      }
+    };
+
+    const _origOpenCascadeModal = openCascadeModal;
+    openCascadeModal = function (itemId = null) {
+      _origOpenCascadeModal(itemId);
+      const form = document.getElementById('form-cascade');
+      const item = itemId ? getCascadeItems().find(x => x.id === itemId) : null;
+      const currentKey = item ? makeActivityKey('cascade', item.id) : null;
+      if (form) form.dataset.currentActivityKey = currentKey || '';
+      if (casUI) {
+        casUI.refreshOptions(currentKey);
+        const hasPar = !!(item && item.parallelWithKey);
+        casUI.cb.checked = hasPar;
+        casUI.selBox.classList.toggle('hidden', !hasPar);
+        casUI.sel.value = hasPar ? item.parallelWithKey : '';
+        if (!item) casUI.previewDates();
+      }
+    };
+
+    const _origHandleCascadeSubmit = handleCascadeSubmit;
+    handleCascadeSubmit = function (e) {
+      const beforeIds = new Set(getCascadeItems().map(x => x.id));
+      const editId = editingCascadeId || '';
+      const chosenParallel = casUI?.cb.checked ? (casUI.sel.value || '') : '';
+      const prevDev = editId ? (getCascadeItems().find(x => x.id === editId)?.assigneeId || '') : '';
+
+      _origHandleCascadeSubmit(e);
+
+      const targetItem = editId
+        ? getCascadeItems().find(x => x.id === editId)
+        : getCascadeItems().find(x => !beforeIds.has(x.id));
+
+      if (targetItem) {
+        const key = makeActivityKey('cascade', targetItem.id);
+        syncBidirectionalParallel(key, chosenParallel);
+        if (prevDev && prevDev !== targetItem.assigneeId) {
+          recalculateUnifiedDevSchedule(prevDev);
+        }
+        recalculateUnifiedDevSchedule(targetItem.assigneeId);
+        saveState();
+        renderAll();
+      }
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupUnifiedSchedulingHooks);
+  } else {
+    setupUnifiedSchedulingHooks();
+  }
 })();
