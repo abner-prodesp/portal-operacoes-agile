@@ -973,3 +973,261 @@ body.light-mode .badge-carried-late {
   color: #334155;
   border-color: #94a3b8;
 }
+/* =========================================================================
+   OCP — OPERATIONS & PROJECTS CENTER | iOS SPATIAL GLASS & MOTION SYSTEM
+   ========================================================================= */
+
+:root {
+  --ocp-bg: #050811;
+  --ocp-surface: rgba(14, 21, 38, 0.62);
+  --ocp-surface-strong: rgba(18, 27, 48, 0.78);
+  --ocp-border: rgba(255, 255, 255, 0.10);
+  --ocp-border-glow: rgba(56, 189, 248, 0.35);
+  --ocp-accent: #38bdf8;
+  --ocp-accent-2: #00f3ff;
+  --ocp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ocp-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Fundo tecnológico profundo com brilho ambiente sutil */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+  background:
+    radial-gradient(900px 500px at 12% -10%, rgba(14, 165, 233, 0.16), transparent 60%),
+    radial-gradient(700px 420px at 90% 10%, rgba(99, 102, 241, 0.14), transparent 55%),
+    radial-gradient(800px 500px at 50% 100%, rgba(0, 243, 255, 0.08), transparent 65%),
+    var(--ocp-bg);
+  background-attachment: fixed;
+  letter-spacing: -0.01em;
+}
+
+body.light-mode {
+  background:
+    radial-gradient(900px 500px at 12% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
+    radial-gradient(700px 420px at 90% 10%, rgba(99, 102, 241, 0.12), transparent 55%),
+    #f1f5f9;
+}
+
+/* Glassmorphism estilo iOS atual */
+.glass {
+  background: var(--ocp-surface) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  border: 1px solid var(--ocp-border) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  border-radius: 18px !important;
+  transition: transform 0.28s var(--ocp-ease), border-color 0.28s var(--ocp-ease), box-shadow 0.28s var(--ocp-ease);
+}
+
+.ocp-logo {
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em;
+  border-radius: 14px !important;
+  background: linear-gradient(135deg, rgba(0, 243, 255, 0.25), rgba(59, 130, 246, 0.35)) !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  box-shadow: 0 0 22px rgba(0, 243, 255, 0.22);
+}
+
+/* Animação suave de entrada nas abas */
+@keyframes ocpFadeSlideUp {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ocpModalPop {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ocpPulseGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35); }
+  50%      { box-shadow: 0 0 0 6px rgba(56, 189, 248, 0); }
+}
+
+.tab-panel.active {
+  animation: ocpFadeSlideUp 0.38s var(--ocp-ease) both;
+}
+
+/* Modais com física spring do iOS */
+.modal-backdrop:not(.hidden) .modal-card {
+  animation: ocpModalPop 0.34s var(--ocp-spring) both;
+}
+
+/* Botões minimalistas com feedback tátil */
+.btn-primary, .btn-secondary, .btn-danger, .nav-item {
+  border-radius: 12px !important;
+  transition: transform 0.22s var(--ocp-spring), background 0.22s var(--ocp-ease), box-shadow 0.22s var(--ocp-ease), border-color 0.22s var(--ocp-ease) !important;
+}
+
+.btn-primary:hover, .btn-secondary:hover, .btn-danger:hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary:active, .btn-secondary:active, .btn-danger:active, .nav-item:active {
+  transform: scale(0.965) !important;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.28) !important;
+}
+
+.nav-item.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(59, 130, 246, 0.12)) !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Cards Kanban & KPIs com elevação fluida */
+.kanban-card, .kpi-card {
+  border-radius: 14px !important;
+  transition: transform 0.26s var(--ocp-spring), border-color 0.26s var(--ocp-ease), box-shadow 0.26s var(--ocp-ease) !important;
+}
+
+.kanban-card:hover, .kpi-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--ocp-border-glow) !important;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35), 0 0 18px rgba(56, 189, 248, 0.14) !important;
+}
+
+/* Inputs translúcidos estilo iOS */
+.input-dark, .select-dark {
+  border-radius: 11px !important;
+  transition: border-color 0.2s var(--ocp-ease), box-shadow 0.2s var(--ocp-ease), background 0.2s var(--ocp-ease) !important;
+}
+
+.input-dark:focus, .select-dark:focus {
+  border-color: var(--ocp-accent) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22) !important;
+  outline: none !important;
+}
+
+/* Indicador de sync pulsante */
+.sync-dot.online {
+  animation: ocpPulseGlow 2.4s infinite;
+}
+
+/* Scrollbar ultrafina minimalista */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.55);
+}
+
+/* Respeita acessibilidade de movimento */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+  /* === GANTT ESTILO MS PROJECT === */
+.msp-container {
+  display: flex;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 11px;
+  background: rgba(10, 15, 28, 0.75);
+}
+.msp-left-grid {
+  min-width: 470px;
+  max-width: 470px;
+  border-right: 2px solid rgba(148, 163, 184, 0.35);
+  flex-shrink: 0;
+}
+.msp-grid-head, .msp-grid-row {
+  display: grid;
+  grid-template-columns: 38px 1fr 42px 60px 60px 38px;
+  align-items: center;
+  height: 30px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.msp-grid-head {
+  height: 38px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.95);
+  color: #e2e8f0;
+}
+.msp-grid-row > div, .msp-grid-head > div {
+  padding: 0 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.msp-grid-row.is-summary {
+  background: rgba(30, 41, 59, 0.65);
+  font-weight: 700;
+}
+.msp-grid-row.is-task { cursor: pointer; }
+.msp-grid-row.is-task:hover { background: rgba(34, 211, 238, 0.08); }
+.msp-toggle-btn {
+  width: 14px; height: 14px; line-height: 12px;
+  margin-right: 5px; padding: 0;
+  border: 1px solid #94a3b8; background: transparent;
+  color: #e2e8f0; font-size: 10px; cursor: pointer;
+}
+.msp-right-tl { overflow-x: auto; flex: 1; }
+.msp-tl-head {
+  display: grid;
+  height: 38px;
+  background: rgba(15, 23, 42, 0.95);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+.msp-day-head {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  border-right: 1px solid rgba(148, 163, 184, 0.1);
+  color: #cbd5e1; font-size: 10px;
+}
+.msp-day-head.is-weekend { background: rgba(148, 163, 184, 0.1); color: #64748b; }
+.msp-tl-body { position: relative; }
+.msp-tl-row {
+  position: relative;
+  height: 30px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+}
+.msp-summary-bar {
+  position: absolute;
+  top: 11px; height: 6px;
+  background: #e2e8f0;
+  border-radius: 1px;
+}
+.msp-summary-bar::before, .msp-summary-bar::after {
+  content: ''; position: absolute; top: 6px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid #e2e8f0;
+}
+.msp-summary-bar::before { left: 0; }
+.msp-summary-bar::after { right: 0; }
+.msp-task-bar {
+  position: absolute;
+  top: 8px; height: 14px;
+  border-radius: 2px;
+  cursor: pointer;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.msp-task-bar.is-normal { background: #3b82f6; }
+.msp-task-bar.is-critical { background: #ef4444; }
+.msp-task-fill {
+  height: 4px;
+  margin-top: 5px;
+  background: rgba(15, 23, 42, 0.75);
+}
+.msp-arrows-svg {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+}
+}

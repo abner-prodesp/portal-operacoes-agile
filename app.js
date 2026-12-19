@@ -5382,4 +5382,289 @@
   } else {
     setupUnifiedSchedulingHooks();
   }
+  // =========================================================================
+  // GANTT ESTILO MS PROJECT (WBS, RESUMO, CAMINHO CRÍTICO E SETAS SVG)
+  // =========================================================================
+
+  function calcDurationBusinessDays(startIso, endIso) {
+    if (!startIso || !endIso) return 1;
+    const [sy, sm, sd] = startIso.split('-').map(Number);
+    const [ey, em, ed] = endIso.split('-').map(Number);
+    const cur = new Date(sy, sm - 1, sd);
+    const end = new Date(ey, em - 1, ed);
+    let count = 0;
+    while (cur <= end) {
+      const day = cur.getDay();
+      if (day !== 0 && day !== 6) count++;
+      cur.setDate(cur.getDate() + 1);
+    }
+    return Math.max(1, count);
+  }
+
+  function formatShortBr(iso) {
+    if (!iso || !iso.includes('-')) return '—';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y.slice(-2)}`;
+  }
+
+  function getGroupCollapsedSet() {
+    window.__casCollapsedGroups = window.__casCollapsedGroups || new Set();
+    return window.__casCollapsedGroups;
+  }
+
+  function buildWbsRows(items) {
+    const groupsMap = new Map();
+    items.forEach(it => {
+      const gName = (it.groupName || it.dmd || 'Projeto Principal').trim();
+      if (!groupsMap.has(gName)) groupsMap.set(gName, []);
+      groupsMap.get(gName).push(it);
+    });
+
+    const rows = [];
+    const collapsed = getGroupCollapsedSet();
+    let gIndex = 1;
+
+    for (const [gName, children] of groupsMap.entries()) {
+      const validStarts = children.map(c => c.startDate).filter(Boolean).sort();
+      const validEnds = children.map(c => c.endDate).filter(Boolean).sort();
+      const sumStart = validStarts[0] || '';
+      const sumEnd = validEnds[validEnds.length - 1] || '';
+
+      rows.push({
+        isSummary: true,
+        id: `grp_${gIndex}`,
+        wbs: String(gIndex),
+        groupKey: gName,
+        title: gName,
+        startDate: sumStart,
+        endDate: sumEnd,
+        duration: sumStart && sumEnd ? calcDurationBusinessDays(sumStart, sumEnd) : 0,
+        dependsOn: '',
+        collapsed: collapsed.has(gName)
+      });
+
+      if (!collapsed.has(gName)) {
+        children.forEach((child, cIdx) => {
+          rows.push({
+            isSummary: false,
+            id: child.id,
+            wbs: `${gIndex}.${cIdx + 1}`,
+            groupKey: gName,
+            title: child.title,
+            code: child.code || child.dmd || '',
+            startDate: child.startDate || '',
+            endDate: child.endDate || '',
+            duration: child.startDate && child.endDate
+              ? calcDurationBusinessDays(child.startDate, child.endDate)
+              : Math.max(1, Math.ceil((parseFloat(child.planned) || 0) / PRODUCTIVE_HOURS_PER_DAY)),
+            dependsOn: child.dependsOn || '',
+            executed: parseFloat(child.executed) || 0,
+            planned: parseFloat(child.planned) || 0,
+            assigneeId: child.assigneeId || 'UNASSIGNED',
+            status: child.status || 'afazer',
+            raw: child
+          });
+        });
+      }
+      gIndex++;
+    }
+    return rows;
+  }
+
+  function computeCriticalTaskIds(rows) {
+    const tasks = rows.filter(r => !r.isSummary && r.endDate);
+    if (!tasks.length) return new Set();
+    const maxEnd = tasks.reduce((m, t) => (t.endDate > m ? t.endDate : m), tasks[0].endDate);
+    const critical = new Set();
+    const byId = new Map(tasks.map(t => [t.id, t]));
+
+    const markChain = (id) => {
+      if (!id || critical.has(id)) return;
+      critical.add(id);
+      const t = byId.get(id);
+      if (t && t.dependsOn) markChain(t.dependsOn);
+    };
+
+    tasks.filter(t => t.endDate === maxEnd).forEach(t => markChain(t.id));
+    return critical;
+  }
+
+  const _origRenderCascadeGantt = renderCascadeGantt;
+  renderCascadeGantt = function (items) {
+    const container = $('#cascade-gantt-chart');
+    if (!container) return;
+
+    const dated = (items || []).filter(it => it.startDate && it.endDate);
+    if (!dated.length) {
+      _origRenderCascadeGantt(items);
+      return;
+    }
+
+    const dayMs = 86400000;
+    const parseDay = (iso) => new Date(`${iso}T12:00:00`).getTime();
+    const minTs = Math.min(...dated.map(it => parseDay(it.startDate)));
+    const maxTs = Math.max(...dated.map(it => parseDay(it.endDate)));
+    const totalDays = Math.max(1, Math.round((maxTs - minTs) / dayMs) + 1);
+    const dayColW = 28;
+    const rowH = 30;
+    const timelineW = totalDays * dayColW;
+
+    const rows = buildWbsRows(dated);
+    const criticalIds = computeCriticalTaskIds(rows);
+    const rowIndexById = new Map();
+    rows.forEach((r, idx) => { if (!r.isSummary) rowIndexById.set(r.id, idx); });
+
+    const dayHeaders = [];
+    const dowLetters = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+    for (let i = 0; i < totalDays; i++) {
+      const d = new Date(minTs + i * dayMs);
+      const isWe = d.getDay() === 0 || d.getDay() === 6;
+      dayHeaders.push(
+        `<div class="msp-day-head ${isWe ? 'is-weekend' : ''}" title="${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}">
+           <span>${dowLetters[d.getDay()]}</span>
+           <small>${String(d.getDate()).padStart(2, '0')}</small>
+         </div>`
+      );
+    }
+
+    const leftRowsHtml = rows.map(r => {
+      const depRow = r.dependsOn ? rows.find(x => x.id === r.dependsOn) : null;
+      if (r.isSummary) {
+        return `
+          <div class="msp-grid-row is-summary" data-group="${r.groupKey}">
+            <div class="msp-c-wbs">${r.wbs}</div>
+            <div class="msp-c-name">
+              <button type="button" class="msp-toggle-btn" data-toggle-group="${r.groupKey}">${r.collapsed ? '+' : '−'}</button>
+              <strong>${r.title}</strong>
+            </div>
+            <div class="msp-c-dur"><strong>${r.duration}d</strong></div>
+            <div class="msp-c-dt">${formatShortBr(r.startDate)}</div>
+            <div class="msp-c-dt">${formatShortBr(r.endDate)}</div>
+            <div class="msp-c-pred">—</div>
+          </div>`;
+      }
+      return `
+        <div class="msp-grid-row is-task" data-task-id="${r.id}">
+          <div class="msp-c-wbs">${r.wbs}</div>
+          <div class="msp-c-name" style="padding-left:22px;" title="${r.title}">${r.title}</div>
+          <div class="msp-c-dur">${r.duration}d</div>
+          <div class="msp-c-dt">${formatShortBr(r.startDate)}</div>
+          <div class="msp-c-dt">${formatShortBr(r.endDate)}</div>
+          <div class="msp-c-pred">${depRow ? depRow.wbs : ''}</div>
+        </div>`;
+    }).join('');
+
+    const rightRowsHtml = rows.map(r => {
+      if (!r.startDate || !r.endDate) return `<div class="msp-tl-row"></div>`;
+      const startIdx = Math.max(0, Math.round((parseDay(r.startDate) - minTs) / dayMs));
+      const spanDays = Math.max(1, Math.round((parseDay(r.endDate) - parseDay(r.startDate)) / dayMs) + 1);
+      const leftPx = startIdx * dayColW;
+      const widthPx = spanDays * dayColW;
+
+      if (r.isSummary) {
+        return `
+          <div class="msp-tl-row is-summary">
+            <div class="msp-summary-bar" style="left:${leftPx}px;width:${widthPx}px;"></div>
+          </div>`;
+      }
+      const isCrit = criticalIds.has(r.id);
+      const pct = r.planned > 0 ? Math.min(100, Math.round((r.executed / r.planned) * 100)) : 0;
+      return `
+        <div class="msp-tl-row">
+          <div class="msp-task-bar ${isCrit ? 'is-critical' : 'is-normal'}"
+               style="left:${leftPx}px;width:${Math.max(10, widthPx)}px;"
+               data-task-id="${r.id}"
+               title="${r.title} (${formatShortBr(r.startDate)} → ${formatShortBr(r.endDate)} | ${pct}%)">
+            <div class="msp-task-fill" style="width:${pct}%;"></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    const arrowsSvg = [];
+    rows.forEach((r, toIdx) => {
+      if (r.isSummary || !r.dependsOn) return;
+      const fromIdx = rowIndexById.get(r.dependsOn);
+      if (fromIdx === undefined) return;
+      const fromRow = rows[fromIdx];
+      if (!fromRow.endDate || !r.startDate) return;
+
+      const x1 = (Math.round((parseDay(fromRow.endDate) - minTs) / dayMs) + 1) * dayColW;
+      const y1 = fromIdx * rowH + rowH / 2;
+      const x2 = Math.round((parseDay(r.startDate) - minTs) / dayMs) * dayColW;
+      const y2 = toIdx * rowH + rowH / 2;
+      const midX = x1 + 6;
+      const path = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2 > y1 ? y2 - 6 : y2 + 6} L ${x2} ${y2 > y1 ? y2 - 6 : y2 + 6} L ${x2} ${y2}`;
+      arrowsSvg.push(`<path d="${path}" fill="none" stroke="#94a3b8" stroke-width="1.3" marker-end="url(#msp-arrow)" />`);
+    });
+
+    container.innerHTML = `
+      <div class="msp-container">
+        <div class="msp-left-grid">
+          <div class="msp-grid-head">
+            <div class="msp-c-wbs">ID</div>
+            <div class="msp-c-name">Nome da Tarefa</div>
+            <div class="msp-c-dur">Dur.</div>
+            <div class="msp-c-dt">Início</div>
+            <div class="msp-c-dt">Fim</div>
+            <div class="msp-c-pred">Pred.</div>
+          </div>
+          ${leftRowsHtml}
+        </div>
+        <div class="msp-right-tl">
+          <div class="msp-tl-head" style="width:${timelineW}px;grid-template-columns:repeat(${totalDays}, ${dayColW}px);">
+            ${dayHeaders.join('')}
+          </div>
+          <div class="msp-tl-body" style="width:${timelineW}px;height:${rows.length * rowH}px;">
+            ${rightRowsHtml}
+            <svg class="msp-arrows-svg" width="${timelineW}" height="${rows.length * rowH}">
+              <defs>
+                <marker id="msp-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#94a3b8" />
+                </marker>
+              </defs>
+              ${arrowsSvg.join('')}
+            </svg>
+          </div>
+        </div>
+      </div>
+    `;
+
+    container.querySelectorAll('[data-toggle-group]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const g = btn.dataset.toggleGroup;
+        const set = getGroupCollapsedSet();
+        if (set.has(g)) set.delete(g);
+        else set.add(g);
+        renderCascadeGantt(items);
+      });
+    });
+
+    container.querySelectorAll('[data-task-id]').forEach(el => {
+      el.addEventListener('click', () => openCascadeModal(el.dataset.taskId));
+    });
+  };
+
+  // =========================================================================
+  // OCP — IDENTIDADE COMERCIAL (Operations & Projects Center)
+  // =========================================================================
+  (function applyOcpBranding() {
+    document.title = 'OCP — Operations & Projects Center';
+    const apply = () => {
+      const strong = document.querySelector('.brand-box strong');
+      const small = document.querySelector('.brand-box small');
+      const logo = document.querySelector('.brand-box .brand-logo');
+      if (strong) strong.textContent = 'OCP';
+      if (small) small.textContent = 'Operations & Projects Center';
+      if (logo) {
+        logo.textContent = 'OCP';
+        logo.classList.add('ocp-logo');
+      }
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', apply);
+    } else {
+      apply();
+    }
+  })();
 })();
