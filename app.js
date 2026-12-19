@@ -5710,36 +5710,56 @@
   }
 
   function capComputeForecast(startIso, granularity, userFilter, effortMode) {
-    const devs = (state.users || []).filter(u => u.role === 'DEV' && u.active !== false);
-    const filteredDevs = userFilter && userFilter !== 'ALL' ? devs.filter(d => d.id === userFilter) : devs;
-    const activeItems = [
-      ...(state.cards || []).filter(c => c.status !== 'cancelado'),
-      ...(state.cascadeItems || []).filter(t => t.status !== 'cancelado')
-    ];
+  const devs = (state.users || []).filter(u => u.role === 'DEV' && u.active !== false);
+  const filteredDevs = userFilter && userFilter !== 'ALL' ? devs.filter(d => d.id === userFilter) : devs;
+  const activeItems = [
+    ...(state.cards || []).filter(c => c.status !== 'cancelado'),
+    ...(state.cascadeItems || []).filter(t => t.status !== 'cancelado')
+  ];
 
-    return filteredDevs.map(dev => {
-      const buckets = capBuildHorizon(startIso, granularity);
-      const workBuckets = buckets.filter(b => b.capacity > 0);
-      const devItems = activeItems.filter(it => it.assigneeId === dev.id);
-      const totalHours = devItems.reduce((acc, it) => acc + capGetEffortHours(it, effortMode), 0);
+  return filteredDevs.map(dev => {
+    const buckets = capBuildHorizon(startIso, granularity);
+    const devItems = activeItems.filter(it => it.assigneeId === dev.id);
+    let totalHours = 0;
 
-      if (workBuckets.length && totalHours > 0) {
-        const perBucket = totalHours / workBuckets.length;
-        workBuckets.forEach(b => { b.load = +(b.load + perBucket).toFixed(1); });
-      }
+    devItems.forEach(it => {
+      const hours = capGetEffortHours(it, effortMode);
+      if (hours <= 0) return;
+      totalHours += hours;
 
-      const maxEnd = devItems.map(i => i.endDate).filter(Boolean).sort().pop() || null;
-      const overloadBuckets = buckets.filter(b => b.capacity > 0 && b.load > b.capacity).length;
-      const freeLabel = totalHours <= 0
-        ? 'Livre agora'
+      // Filtra apenas os buckets dentro do período do item (se houver datas)
+      const matching = buckets.filter(b => {
+        if (b.capacity <= 0) return false;
+        if (it.startDate && b.iso < it.startDate) return false;
+        if (it.endDate && b.iso > it.endDate) return false;
+        return true;
+      });
+      const targetBuckets = matching.length ? matching : buckets.filter(b => b.capacity > 0);
+      if (!targetBuckets.length) return;
+
+      const perBucket = hours / targetBuckets.length;
+      targetBuckets.forEach(b => { b.load = +(b.load + perBucket).toFixed(1); });
+    });
+
+    const maxEnd = devItems
+      .filter(i => capGetEffortHours(i, effortMode) > 0)
+      .map(i => i.endDate)
+      .filter(Boolean)
+      .sort()
+      .pop() || null;
+
+    const overloadBuckets = buckets.filter(b => b.capacity > 0 && b.load > b.capacity).length;
+    const freeLabel = totalHours <= 0
+      ? 'Livre agora'
+      : maxEnd
+        ? `Livre após ${formatDateBr(maxEnd)} (${totalHours.toFixed(1)}h)`
         : overloadBuckets > 0
           ? `Sobrecarga (${totalHours.toFixed(1)}h)`
-          : `Carga pendente: ${totalHours.toFixed(1)}h${maxEnd ? ` • até ${maxEnd}` : ''}`;
+          : `Carga: ${totalHours.toFixed(1)}h`;
 
-      return { dev, buckets, totalHours, freeLabel };
-    });
-  }
-
+    return { dev, buckets, totalHours, freeLabel };
+  });
+}
   window.renderCapForecast = function renderCapForecast() {
     const body = document.getElementById('capForecastBody');
     if (!body) return;
