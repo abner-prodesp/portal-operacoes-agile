@@ -1130,104 +1130,163 @@ body.light-mode {
 /* Respeita acessibilidade de movimento */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
-  /* === GANTT ESTILO MS PROJECT === */
-.msp-container {
-  display: flex;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 11px;
-  background: rgba(10, 15, 28, 0.75);
 }
-.msp-left-grid {
-  min-width: 470px;
-  max-width: 470px;
-  border-right: 2px solid rgba(148, 163, 184, 0.35);
-  flex-shrink: 0;
+
+/* =========================================================================
+   OCP — ICE AZURE GLASS + BENTO GRID (iOS 2026 MOTION)
+   ========================================================================= */
+
+:root {
+  --ocp-font: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --ocp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ocp-spring: cubic-bezier(0.32, 1.38, 0.55, 1);
 }
-.msp-grid-head, .msp-grid-row {
-  display: grid;
-  grid-template-columns: 38px 1fr 42px 60px 60px 38px;
+
+/* LIGHT MODE (Padrão): Minimalismo Funcional + Bento Grid + Vidro Azulado Claro */
+body.light-mode {
+  --bg-deep: #e8f2fc;
+  --bg-surface: rgba(232, 244, 255, 0.78);
+  --bg-surface-strong: rgba(255, 255, 255, 0.94);
+  --bg-input: rgba(255, 255, 255, 0.98);
+  --border-subtle: rgba(2, 132, 199, 0.22);
+  --border-glow: rgba(2, 132, 199, 0.48);
+  --text-main: #09182b;
+  --text-muted: #355473;
+  --cyan: #0284c7;
+  --purple: #4f46e5;
+  --emerald: #059669;
+  --amber: #d97706;
+  --pink: #e11d48;
+
+  font-family: var(--ocp-font);
+  background:
+    radial-gradient(950px 520px at 10% -8%, rgba(56, 189, 248, 0.32), transparent 60%),
+    radial-gradient(760px 460px at 92% 6%, rgba(59, 130, 246, 0.16), transparent 58%),
+    linear-gradient(180deg, #f4f9ff 0%, #e4effc 100%) !important;
+  color: var(--text-main);
+}
+
+/* DARK MODE (Opcional): Azul-marinho vítreo profundo, sem cinza opaco */
+body:not(.light-mode) {
+  --bg-deep: #060e1f;
+  --bg-surface: rgba(12, 26, 52, 0.70);
+  --bg-surface-strong: rgba(15, 33, 66, 0.90);
+  --bg-input: rgba(7, 17, 36, 0.90);
+  --border-subtle: rgba(125, 211, 252, 0.20);
+  --border-glow: rgba(56, 189, 248, 0.52);
+  --text-main: #f0f7ff;
+  --text-muted: #93b4d4;
+  --cyan: #38bdf8;
+  --purple: #818cf8;
+  --emerald: #34d399;
+  --amber: #fbbf24;
+  --pink: #fb7185;
+
+  font-family: var(--ocp-font);
+  background:
+    radial-gradient(900px 500px at 14% -10%, rgba(14, 165, 233, 0.24), transparent 60%),
+    radial-gradient(760px 460px at 90% 8%, rgba(59, 130, 246, 0.18), transparent 58%),
+    linear-gradient(180deg, #071226 0%, #050b18 100%) !important;
+}
+
+body.light-mode .glass {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(214, 236, 255, 0.66)) !important;
+  backdrop-filter: blur(20px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+  border: 1px solid rgba(2, 132, 199, 0.20) !important;
+  box-shadow: 0 10px 28px rgba(2, 132, 199, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+  border-radius: 18px !important;
+}
+
+body:not(.light-mode) .glass {
+  background: linear-gradient(160deg, rgba(16, 37, 74, 0.76), rgba(9, 20, 42, 0.68)) !important;
+  backdrop-filter: blur(20px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
+  border: 1px solid rgba(125, 211, 252, 0.22) !important;
+  box-shadow: 0 14px 34px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(186, 230, 253, 0.16) !important;
+  border-radius: 18px !important;
+}
+
+.kpi-grid,
+.ts-summary-grid {
+  gap: 14px;
+}
+
+body.light-mode .kanban-card,
+body.light-mode .ts-row,
+body.light-mode .notif-item,
+body.light-mode .radar-item {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--text-main);
+  border-color: rgba(2, 132, 199, 0.20);
+}
+
+body:not(.light-mode) .kanban-card,
+body:not(.light-mode) .ts-row,
+body:not(.light-mode) .notif-item,
+body:not(.light-mode) .radar-item {
+  background: rgba(11, 25, 52, 0.88);
+  color: var(--text-main);
+  border-color: rgba(125, 211, 252, 0.20);
+}
+
+.nav-item span:first-child,
+.panel-box h2,
+.panel-box h3,
+.modal-header h3 {
+  display: inline-flex;
   align-items: center;
-  height: 30px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  gap: 8px;
 }
-.msp-grid-head {
-  height: 38px;
-  font-weight: 700;
-  background: rgba(15, 23, 42, 0.95);
-  color: #e2e8f0;
-}
-.msp-grid-row > div, .msp-grid-head > div {
-  padding: 0 5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.msp-grid-row.is-summary {
-  background: rgba(30, 41, 59, 0.65);
+
+.nav-item.active {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.20), rgba(56, 189, 248, 0.14)) !important;
+  border: 1px solid rgba(2, 132, 199, 0.38) !important;
+  color: var(--cyan) !important;
   font-weight: 700;
 }
-.msp-grid-row.is-task { cursor: pointer; }
-.msp-grid-row.is-task:hover { background: rgba(34, 211, 238, 0.08); }
-.msp-toggle-btn {
-  width: 14px; height: 14px; line-height: 12px;
-  margin-right: 5px; padding: 0;
-  border: 1px solid #94a3b8; background: transparent;
-  color: #e2e8f0; font-size: 10px; cursor: pointer;
+
+.btn-primary {
+  background: linear-gradient(135deg, #0284c7, #2563eb) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(186, 230, 253, 0.45) !important;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28) !important;
 }
-.msp-right-tl { overflow-x: auto; flex: 1; }
-.msp-tl-head {
-  display: grid;
-  height: 38px;
-  background: rgba(15, 23, 42, 0.95);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+
+.ocp-logo {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
 }
-.msp-day-head {
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  border-right: 1px solid rgba(148, 163, 184, 0.1);
-  color: #cbd5e1; font-size: 10px;
+
+@keyframes ocpViewIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.994); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-.msp-day-head.is-weekend { background: rgba(148, 163, 184, 0.1); color: #64748b; }
-.msp-tl-body { position: relative; }
-.msp-tl-row {
-  position: relative;
-  height: 30px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+
+.tab-panel.active {
+  animation: ocpViewIn 0.32s var(--ocp-ease) both;
 }
-.msp-summary-bar {
-  position: absolute;
-  top: 11px; height: 6px;
-  background: #e2e8f0;
-  border-radius: 1px;
+
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.nav-item,
+.kanban-card,
+.kpi-card {
+  transition: transform 0.22s var(--ocp-spring), box-shadow 0.22s var(--ocp-ease), border-color 0.22s var(--ocp-ease), background 0.22s var(--ocp-ease) !important;
 }
-.msp-summary-bar::before, .msp-summary-bar::after {
-  content: ''; position: absolute; top: 6px;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-top: 5px solid #e2e8f0;
+
+.btn-primary:active,
+.btn-secondary:active,
+.btn-danger:active,
+.nav-item:active {
+  transform: scale(0.965) !important;
 }
-.msp-summary-bar::before { left: 0; }
-.msp-summary-bar::after { right: 0; }
-.msp-task-bar {
-  position: absolute;
-  top: 8px; height: 14px;
-  border-radius: 2px;
-  cursor: pointer;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-.msp-task-bar.is-normal { background: #3b82f6; }
-.msp-task-bar.is-critical { background: #ef4444; }
-.msp-task-fill {
-  height: 4px;
-  margin-top: 5px;
-  background: rgba(15, 23, 42, 0.75);
-}
-.msp-arrows-svg {
-  position: absolute;
-  top: 0; left: 0;
-  pointer-events: none;
-}
+
+.kanban-card:hover,
+.kpi-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-glow) !important;
 }
