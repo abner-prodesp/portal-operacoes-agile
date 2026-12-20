@@ -294,8 +294,12 @@
       : structuredClone(DEFAULT_WORKFLOW);
 
     const sprints = Array.isArray(base.sprints) && base.sprints.length
-      ? base.sprints
-      : structuredClone(DEFAULT_SPRINTS);
+  ? base.sprints.map(s => ({
+      ...s,
+      bh: s.bh && typeof s.bh === 'object' ? s.bh : {},
+      devContractHours: s.devContractHours && typeof s.devContractHours === 'object' ? s.devContractHours : {}
+    }))
+  : structuredClone(DEFAULT_SPRINTS);
 
     const activeSprintId = sprints.some(s => s.id === base.activeSprintId)
       ? base.activeSprintId
@@ -307,6 +311,9 @@
       cards: Array.isArray(base.cards) ? base.cards : structuredClone(INITIAL_CARDS),
       cascadeItems: Array.isArray(base.cascadeItems) ? base.cascadeItems : [],
       detailedLogs: base.detailedLogs && typeof base.detailedLogs === 'object' ? base.detailedLogs : {},
+      resourceContractHours: base.resourceContractHours && typeof base.resourceContractHours === 'object'
+  ? base.resourceContractHours
+  : {},
       workflow,
       users,
       billingManualRows: Array.isArray(base.billingManualRows) ? base.billingManualRows : [],
@@ -377,7 +384,8 @@
         billingByCard: state.billingByCard,
         billingPermissions: state.billingPermissions,
         notifications: state.notifications,
-        config: state.config
+        config: state.config,
+        resourceContractHours: state.resourceContractHours || {}
       };
       const sig = JSON.stringify(payload);
       lastRemoteSignature = sig;
@@ -586,7 +594,8 @@
         billingByCard: remote.billingByCard,
         billingPermissions: remote.billingPermissions,
         notifications: remote.notifications,
-        config: remote.config
+        config: remote.config,
+        resourceContractHours: remote.resourceContractHours || {}
       };
       const sig = JSON.stringify(remoteComparable);
       if (sig && sig !== lastRemoteSignature) {
@@ -735,22 +744,67 @@
       .reduce((acc, l) => acc + (parseFloat(l.hours) || 0), 0);
   }
 
+  const BR_SP_HOLIDAYS = new Set([
+    '2026-12-25',
+    '2027-01-01'
+  ]);
+
+  function isNonWorkingDay(dt) {
+    const dow = dt.getDay();
+    if (dow === 0 || dow === 6) return true;
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return BR_SP_HOLIDAYS.has(iso);
+  }
+
+  function ensureResourceContractHours() {
+    state.resourceContractHours = state.resourceContractHours && typeof state.resourceContractHours === 'object'
+      ? state.resourceContractHours
+      : {};
+    return state.resourceContractHours;
+  }
+
+  function getResourceContractHours(userId, sp = getSprint()) {
+    const sprintOverride = sp?.devContractHours?.[userId];
+    if (typeof sprintOverride === 'number' && Number.isFinite(sprintOverride) && sprintOverride >= 0) {
+      return +sprintOverride.toFixed(1);
+    }
+    const globalVal = ensureResourceContractHours()[userId];
+    if (typeof globalVal === 'number' && Number.isFinite(globalVal) && globalVal >= 0) {
+      return +globalVal.toFixed(1);
+    }
+    return getSprintBaseHours(sp);
+  }
+
+  function setResourceContractHours(userId, hours, { sprintId = null } = {}) {
+    const val = Math.max(0, parseFloat(hours) || 0);
+    if (sprintId) {
+      const sp = getSprint(sprintId);
+      if (sp) {
+        sp.devContractHours = sp.devContractHours || {};
+        sp.devContractHours[userId] = +val.toFixed(1);
+      }
+    } else {
+      ensureResourceContractHours()[userId] = +val.toFixed(1);
+    }
+    saveState();
+  }
+
   function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
     const sp = getSprint(sprintId);
-    const baseHours = getSprintBaseHours(sp);
+    const baseHours = getResourceContractHours(userId, sp);
     const bh = parseFloat(sp?.bh?.[userId]) || 0;
     const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
+
     const initialExcludedStatuses = new Set(['backlog', 'afazer', 'pronto_para_dev']);
     const userCards = getSprintCards(sprintId).filter(c => {
       if (c.assigneeId !== userId) return false;
       if (initialExcludedStatuses.has(c.status)) return false;
 
       const hasExecuted = (parseFloat(c.executed) || 0) > 0 || (parseFloat(c.initialExecuted) || 0) > 0;
-      if (c.status === 'cancelado') {
-        return hasExecuted;
-      }
+      if (c.status === 'cancelado') return hasExecuted;
       return true;
     });
+
     const cas = getCascadeSprintHoursForUser(userId, sprintId);
     const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
 
@@ -765,29 +819,40 @@
       const ex = Math.max(0, parseFloat(c.executed) || 0);
       const isCancelled = c.status === 'cancelado';
       const isCompleted = c.status === 'concluido';
-      const rem = (isCompleted || isCancelled) ? 0 : Math.max(0, p - ex);
 
-      if (c.overflowToNextSprint && !isCancelled) {
-        const currentTotal = runningLoad + ex + rem;
-        if (currentTotal > capNet) {
-          const excess = +(currentTotal - capNet).toFixed(1);
-          overflowExcess += excess;
-          plannedCards += Math.max(0, p - excess);
-          pendCards += Math.max(0, rem - excess);
-          execCards += ex;
+      const overflowCut = (c.overflowToNextSprint && !isCancelled && !isCompleted)
+        ? Math.min(p, Math.max(0, parseFloat(c.overflowHours) || 0))
+        : 0;
+
+      const effPlanned = Math.max(0, +(p - overflowCut).toFixed(1));
+      const rem = (isCompleted || isCancelled) ? 0 : Math.max(0, +(effPlanned - ex).toFixed(1));
+
+      let cardOverflow = overflowCut;
+      let effRem = rem;
+
+      if (c.overflowToNextSprint && !isCancelled && !isCompleted) {
+        const projected = runningLoad + ex + rem;
+        if (projected > capNet) {
+          const excess = +(projected - capNet).toFixed(1);
+          effRem = Math.max(0, +(rem - excess).toFixed(1));
+          cardOverflow = +(overflowCut + excess).toFixed(1);
           runningLoad = capNet;
-          return;
+        } else {
+          runningLoad = projected;
         }
+      } else {
+        runningLoad += ex + rem;
       }
 
-      plannedCards += p;
+      overflowExcess += cardOverflow;
+      plannedCards += effPlanned;
       execCards += ex;
-      pendCards += rem;
-      runningLoad += ex + rem;
+      pendCards += effRem;
     });
 
     const execTotal = +(execCards + execRoutine).toFixed(1);
     const saldo = +(capNet - execTotal - pendCards).toFixed(1);
+
     return {
       baseHours,
       bh,
@@ -802,6 +867,21 @@
     };
   }
 
+  function getUnifiedResourceAvailability(userId, sprintId = state.activeSprintId) {
+    const sp = getSprint(sprintId);
+    const st = getUserCapacityStats(userId, sp?.id);
+    const totalCommitted = +(st.execCards + st.execRoutine + st.pendCards).toFixed(1);
+    const availableHours = Math.max(0, +(st.capNet - totalCommitted).toFixed(1));
+    const overloadHours = Math.max(0, +(totalCommitted - st.capNet).toFixed(1));
+
+    return {
+      contractHours: st.baseHours,
+      capNet: st.capNet,
+      totalCommitted,
+      availableHours,
+      overloadHours
+    };
+  }
   function formatDateBr(iso) {
     if (!iso || !iso.includes('-')) return iso || '—';
     const [y, m, d] = iso.split('-');
@@ -2617,13 +2697,12 @@
       return `
         <tr>
           <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
-          <td>${st.baseHours}h</td>
           <td>
-            <input type="number" step="0.5" min="0" max="${Math.max(1, Math.floor(st.baseHours / PRODUCTIVE_HOURS_PER_DAY))}"
-              class="input-dark bh-input" data-uid="${dev.id}" value="${st.bh}"
-              style="width:76px;text-align:center;" ${!canEditBh ? 'disabled' : ''} />
-            <span class="hint">dias</span>
-          </td>
+          <input type="number" step="1" min="0"
+            class="input-dark dev-contract-input" data-uid="${dev.id}"
+            value="${st.baseHours}" style="width:76px;text-align:center;"
+            ${!canEditBh ? 'disabled' : ''} />
+        </td>
           <td><strong>${st.capNet}h</strong></td>
           <td>${st.plannedCards}h</td>
           <td>${st.execCards}h</td>
@@ -2633,12 +2712,23 @@
         </tr>
       `;
     }).join('');
-
+tbody.querySelectorAll('.dev-contract-input').forEach(inp => {
+    inp.addEventListener('change', () => {
+      if (!canEditBh) return;
+      const uid = inp.dataset.uid;
+      const val = Math.max(0, parseFloat(inp.value) || 0);
+      inp.value = val;
+      setResourceContractHours(uid, val, { sprintId: sp.id });
+      SoundFX.drop();
+      renderAll();
+    });
+  });
     tbody.querySelectorAll('.bh-input').forEach(inp => {
       inp.addEventListener('change', () => {
         if (!canEditBh) return;
         const uid = inp.dataset.uid;
-        const maxDays = Math.max(0, Math.floor(getSprintBaseHours(sp) / PRODUCTIVE_HOURS_PER_DAY));
+        const st = getUserCapacityStats(uid, sp.id);
+      const maxDays = Math.max(0, Math.floor(st.baseHours / PRODUCTIVE_HOURS_PER_DAY));
         const val = Math.max(0, Math.min(maxDays, parseFloat(inp.value) || 0));
         inp.value = val;
         sp.bh = sp.bh || {};
@@ -4208,6 +4298,18 @@
     $('#cascade-filter-sprint')?.addEventListener('change', renderCascadeModule);
     $('#cascade-filter-dev')?.addEventListener('change', renderCascadeModule);
     $('#cascade-filter-phase')?.addEventListener('change', renderCascadeModule);
+  $('#cas-assignee')?.addEventListener('change', () => {
+    renderCascadeResourceHint($('#cas-sprint')?.value || state.activeSprintId);
+  });
+  $('#cas-sprint')?.addEventListener('change', (e) => {
+    renderCascadeResourceHint(e.target.value || state.activeSprintId);
+  });
+  $('#cas-planned')?.addEventListener('input', () => {
+    renderCascadeResourceHint($('#cas-sprint')?.value || state.activeSprintId);
+  });
+  $('#cas-executed')?.addEventListener('input', () => {
+    renderCascadeResourceHint($('#cas-sprint')?.value || state.activeSprintId);
+  });
   }
 
   function initSingleFloatingHorizontalScrollbar() {
@@ -4400,7 +4502,41 @@
         cascadeEnd: it.endDate || ''
       }));
   }
+function getCascadeResourcePool(sprintId = state.activeSprintId) {
+  const rolesAllowed = new Set(['DEV', 'LT', 'QA', 'REQ']);
+  return getUsers()
+    .filter(u => u.active !== false && rolesAllowed.has(u.role))
+    .map(u => {
+      const av = getUnifiedResourceAvailability(u.id, sprintId);
+      return { id: u.id, name: u.name, role: u.role, ...av };
+    })
+    .sort((a, b) => b.availableHours - a.availableHours || a.name.localeCompare(b.name));
+}
 
+function renderCascadeResourceHint(sprintId = state.activeSprintId) {
+  const devSel = $('#cas-assignee');
+  if (!devSel) return;
+  let hintEl = document.getElementById('cas-assignee-pool-hint');
+  if (!hintEl) {
+    hintEl = document.createElement('small');
+    hintEl.id = 'cas-assignee-pool-hint';
+    hintEl.className = 'hint';
+    hintEl.style.cssText = 'display:block;margin-top:4px;';
+    devSel.insertAdjacentElement('afterend', hintEl);
+  }
+  const chosen = getCascadeResourcePool(sprintId).find(r => r.id === devSel.value);
+  if (!chosen) {
+    hintEl.textContent = 'Selecione um recurso para ver perfil e saldo disponível.';
+    hintEl.style.color = '';
+    return;
+  }
+  const plannedCas = Math.max(0, parseFloat($('#cas-planned')?.value) || 0);
+  const afterLoad = +(chosen.availableHours - plannedCas).toFixed(1);
+  hintEl.style.color = afterLoad < 0 ? 'var(--pink)' : '';
+  hintEl.textContent =
+    `Perfil: ${chosen.role} • Disp.: ${chosen.availableHours}h (de ${chosen.capNet}h)` +
+    (plannedCas > 0 ? ` • Após etapa (${plannedCas}h): ${afterLoad}h` : '');
+}
   function openCascadeModal(itemId = null) {
     const isEdit = !!itemId;
     const item = isEdit ? getCascadeItems().find(x => x.id === itemId) : null;
@@ -4436,11 +4572,14 @@
     }
 
     const devSel = $('#cas-assignee');
-    if (devSel) {
-      devSel.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
-        devUsers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
-      devSel.value = isEdit ? (item.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
-    }
+  if (devSel) {
+    const targetSpId = isEdit ? (item.sprintId || sp?.id) : sp?.id;
+    const pool = getCascadeResourcePool(targetSpId);
+    devSel.innerHTML = `<option value="UNASSIGNED">A Definir (Não Alocado)</option>` +
+      pool.map(r => `<option value="${r.id}">${r.name} — ${r.role} (${r.availableHours}h disp. / ${r.capNet}h)</option>`).join('');
+    devSel.value = isEdit ? (item.assigneeId || 'UNASSIGNED') : 'UNASSIGNED';
+    renderCascadeResourceHint(targetSpId);
+  }
 
     const depSel = $('#cas-depends-on');
     if (depSel) {
@@ -5709,57 +5848,87 @@
     return item.status === 'concluido' ? 0 : Math.max(0, planned - executed);
   }
 
-  function capComputeForecast(startIso, granularity, userFilter, effortMode) {
-  const devs = (state.users || []).filter(u => u.role === 'DEV' && u.active !== false);
-  const filteredDevs = userFilter && userFilter !== 'ALL' ? devs.filter(d => d.id === userFilter) : devs;
-  const activeItems = [
-    ...(state.cards || []).filter(c => c.status !== 'cancelado'),
-    ...(state.cascadeItems || []).filter(t => t.status !== 'cancelado')
-  ];
+function capComputeForecast(startIso, granularity, userFilter, effortMode) {
+    const sp = getSprint();
+    const devs = (state.users || []).filter(u => u.role === 'DEV' && u.active !== false);
+    const filteredDevs = userFilter && userFilter !== 'ALL' ? devs.filter(d => d.id === userFilter) : devs;
+    const activeItems = [
+      ...(state.cards || []).filter(c => c.status !== 'cancelado'),
+      ...(state.cascadeItems || []).filter(t => t.status !== 'cancelado')
+    ];
 
-  return filteredDevs.map(dev => {
-    const buckets = capBuildHorizon(startIso, granularity);
-    const devItems = activeItems.filter(it => it.assigneeId === dev.id);
-    let totalHours = 0;
+    return filteredDevs.map(dev => {
+      const av = getUnifiedResourceAvailability(dev.id, sp?.id);
+      const devDailyCap = +(av.capNet / Math.max(1, sp?.workDays || 10)).toFixed(1);
+      const buckets = capBuildHorizon(startIso, granularity);
 
-    devItems.forEach(it => {
-      const hours = capGetEffortHours(it, effortMode);
-      if (hours <= 0) return;
-      totalHours += hours;
-
-      // Filtra apenas os buckets dentro do período do item (se houver datas)
-      const matching = buckets.filter(b => {
-        if (b.capacity <= 0) return false;
-        if (it.startDate && b.iso < it.startDate) return false;
-        if (it.endDate && b.iso > it.endDate) return false;
-        return true;
+      buckets.forEach(b => {
+        const dt = new Date(`${b.iso}T12:00:00`);
+        if (granularity === 'daily' && isNonWorkingDay(dt)) {
+          b.isWeekend = true;
+          b.capacity = 0;
+        } else {
+          b.capacity = granularity === 'weekly' ? +(devDailyCap * 5).toFixed(1) : devDailyCap;
+        }
       });
-      const targetBuckets = matching.length ? matching : buckets.filter(b => b.capacity > 0);
-      if (!targetBuckets.length) return;
 
-      const perBucket = hours / targetBuckets.length;
-      targetBuckets.forEach(b => { b.load = +(b.load + perBucket).toFixed(1); });
+      const devItems = activeItems
+        .filter(it => it.assigneeId === dev.id)
+        .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || '') || (a.createdAt || 0) - (b.createdAt || 0));
+
+      let totalHours = 0;
+      let latestEndIso = null;
+
+      devItems.forEach(it => {
+        const rawEffort = capGetEffortHours(it, effortMode);
+        const overflowCut = (effortMode === 'calculated' && it.overflowToNextSprint)
+          ? Math.max(0, Number(it.overflowHours) || 0)
+          : 0;
+        const hours = Math.max(0, +(rawEffort - overflowCut).toFixed(1));
+        if (hours <= 0) return;
+
+        totalHours = +(totalHours + hours).toFixed(1);
+
+        if (it.endDate && (!latestEndIso || it.endDate > latestEndIso)) {
+          latestEndIso = it.endDate;
+        }
+
+        const factor = it.parallelWithKey ? 0.5 : 1;
+        const matching = buckets.filter(b => {
+          if (b.capacity <= 0) return false;
+          if (it.startDate && b.iso < it.startDate) return false;
+          if (it.endDate && b.iso > it.endDate) return false;
+          return true;
+        });
+
+        const targetBuckets = matching.length ? matching : buckets.filter(b => b.capacity > 0);
+        if (targetBuckets.length) {
+          const perBucket = (hours * factor) / targetBuckets.length;
+          targetBuckets.forEach(b => { b.load = +(b.load + perBucket).toFixed(1); });
+        }
+      });
+
+      let freeFromIso = null;
+      if (latestEndIso) {
+        const next = new Date(`${latestEndIso}T12:00:00`);
+        next.setDate(next.getDate() + 1);
+        while (isNonWorkingDay(next)) next.setDate(next.getDate() + 1);
+        freeFromIso = capToIso(next);
+      }
+
+      const overloadBuckets = buckets.filter(b => b.capacity > 0 && b.load > b.capacity).length;
+      const freeLabel = totalHours <= 0
+        ? 'Livre agora'
+        : freeFromIso
+          ? `Livre a partir de ${formatDateBr(freeFromIso)} (${totalHours.toFixed(1)}h • cap: ${av.capNet}h)`
+          : overloadBuckets > 0
+            ? `Sobrecarga (${totalHours.toFixed(1)}h / ${av.capNet}h)`
+            : `Carga: ${totalHours.toFixed(1)}h / ${av.capNet}h`;
+
+      return { dev, buckets, totalHours, freeLabel };
     });
+  }
 
-    const maxEnd = devItems
-      .filter(i => capGetEffortHours(i, effortMode) > 0)
-      .map(i => i.endDate)
-      .filter(Boolean)
-      .sort()
-      .pop() || null;
-
-    const overloadBuckets = buckets.filter(b => b.capacity > 0 && b.load > b.capacity).length;
-    const freeLabel = totalHours <= 0
-      ? 'Livre agora'
-      : maxEnd
-        ? `Livre após ${formatDateBr(maxEnd)} (${totalHours.toFixed(1)}h)`
-        : overloadBuckets > 0
-          ? `Sobrecarga (${totalHours.toFixed(1)}h)`
-          : `Carga: ${totalHours.toFixed(1)}h`;
-
-    return { dev, buckets, totalHours, freeLabel };
-  });
-}
   window.renderCapForecast = function renderCapForecast() {
     const body = document.getElementById('capForecastBody');
     if (!body) return;
