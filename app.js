@@ -2820,6 +2820,11 @@ function countMonthWorkDays(yearMonth) {
         <tr>
           <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
           <td><strong>${st.baseHours}h</strong></td>
+          <td>
+            <input type="number" step="0.5" min="0" class="input-dark bh-input"
+              data-uid="${dev.id}" value="${st.bh}" style="width:76px;text-align:center;"
+              ${!canEditBh ? 'disabled' : ''} />
+          </td>
           <td><strong>${st.capNet}h</strong></td>
           <td>${st.plannedCards}h</td>
           <td>${st.execCards}h</td>
