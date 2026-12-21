@@ -31,12 +31,12 @@
 
   const DEFAULT_USERS = [
     { id: 'u_abner', name: 'Abner Maciel', role: 'PM', email: 'abner.junior@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.PM] },
-    { id: 'u_susana', name: 'Susana Carvalho', role: 'LT', email: 'susana.carvalho@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.LT] },
-    { id: 'u_diego', name: 'Diego Melo', role: 'REQ', email: 'diego.melo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.REQ] },
-    { id: 'u_alan', name: 'Alan Raposo', role: 'DEV', email: 'alan.raposo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_susana', name: 'Susana Carvalho', role: 'LT', email: 'susana.carvalho@apoioprodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.LT] },
+    //{ id: 'u_diego', name: 'Diego Melo', role: 'REQ', email: 'diego.melo@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.REQ] },
+    { id: 'u_alan', name: 'Alan Raposo', role: 'DEV', email: 'alan.raposo@apoioprodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
     { id: 'u_gabriel', name: 'Gabriel Sousa', role: 'DEV', email: 'gabriel.sousa@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
-    { id: 'u_guilherme', name: 'Guilherme Eubank', role: 'DEV', email: 'guilherme.eubank@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
-    { id: 'u_paulo', name: 'Paulo Bernardino', role: 'DEV', email: 'paulo.bernardino@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_guilherme', name: 'Guilherme Eubank', role: 'DEV', email: 'guilherme.eubank@apoioprodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
+    { id: 'u_paulo', name: 'Paulo Bernardino', role: 'DEV', email: 'paulo.bernardino@apoioprodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.DEV] },
     { id: 'u_pretel', name: 'Tiago Pretel', role: 'STAKEHOLDER', email: 'tiago.pretel@prodesp.sp.gov.br', pass: 'prodesp123', mustChangePassword: true, active: true, modules: [...ROLE_DEFAULT_MODULES.STAKEHOLDER] }
   ];
 
