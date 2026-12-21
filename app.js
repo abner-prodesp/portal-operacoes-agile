@@ -610,7 +610,12 @@
           firebaseJson: state.config.firebaseJson || remote.config?.firebaseJson || DEFAULT_FIREBASE_URL
         };
         state = normalizeStateSchema({ ...remote, config: mergedCfg });
+        if (remote.activeSprintId && state.sprints.some(s => s.id === remote.activeSprintId)) {
+          state.activeSprintId = remote.activeSprintId;
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const spSel = $('#sprint-select');
+        if (spSel) spSel.value = state.activeSprintId;
         if (currentUserId) renderAll();
       }
       await pullPlanningPokerInbox({ clearAfterImport: true, silent: false });
