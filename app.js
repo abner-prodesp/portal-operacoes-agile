@@ -314,6 +314,9 @@
       resourceContractHours: base.resourceContractHours && typeof base.resourceContractHours === 'object'
   ? base.resourceContractHours
   : {},
+      monthlyContractHours: base.monthlyContractHours && typeof base.monthlyContractHours === 'object'
+  ? base.monthlyContractHours
+  : {},
       workflow,
       users,
       billingManualRows: Array.isArray(base.billingManualRows) ? base.billingManualRows : [],
@@ -385,7 +388,8 @@
         billingPermissions: state.billingPermissions,
         notifications: state.notifications,
         config: state.config,
-        resourceContractHours: state.resourceContractHours || {}
+       resourceContractHours: state.resourceContractHours || {},
+        monthlyContractHours: state.monthlyContractHours || {}
       };
       const sig = JSON.stringify(payload);
       lastRemoteSignature = sig;
@@ -595,7 +599,8 @@
         billingPermissions: remote.billingPermissions,
         notifications: remote.notifications,
         config: remote.config,
-        resourceContractHours: remote.resourceContractHours || {}
+        resourceContractHours: remote.resourceContractHours || {},
+        monthlyContractHours: remote.monthlyContractHours || {}
       };
       const sig = JSON.stringify(remoteComparable);
       if (sig && sig !== lastRemoteSignature) {
@@ -711,18 +716,42 @@
   function getSprint(id = state.activeSprintId) {
     return state.sprints.find(s => s.id === id) || state.sprints[0];
   }
+function countSprintWorkDays(startIso, endIso) {
+    if (!startIso || !endIso || !startIso.includes('-') || !endIso.includes('-')) return null;
+    const [sy, sm, sd] = startIso.split('-').map(Number);
+    const [ey, em, ed] = endIso.split('-').map(Number);
+    const cur = new Date(sy, sm - 1, sd, 12, 0, 0);
+    const end = new Date(ey, em - 1, ed, 12, 0, 0);
+    if (Number.isNaN(cur.getTime()) || Number.isNaN(end.getTime()) || end < cur) return null;
 
-  function getSprintBaseHours(sp = getSprint()) {
-    if (!sp) return 10 * PRODUCTIVE_HOURS_PER_DAY;
-    const days = sp.workDays || 10;
-    const defaultPerDev = days * PRODUCTIVE_HOURS_PER_DAY;
-    if (typeof sp.baseHours === 'number' && sp.baseHours > 0) {
-      if (sp.baseHours > days * 8) {
-        return defaultPerDev;
-      }
-      return sp.baseHours;
+    let days = 0;
+    while (cur <= end) {
+      if (!isNonWorkingDay(cur)) days += 1;
+      cur.setDate(cur.getDate() + 1);
     }
-    return defaultPerDev;
+    return days;
+  }
+
+  function computeSprintScheduleCapacity(sp = getSprint()) {
+    if (!sp) {
+      return { workDays: 10, baseHours: 10 * PRODUCTIVE_HOURS_PER_DAY };
+    }
+    const countedDays = countSprintWorkDays(sp.startDate, sp.endDate);
+    const workDays = (typeof countedDays === 'number' && countedDays > 0)
+      ? countedDays
+      : Math.max(1, parseInt(sp.workDays, 10) || 10);
+
+    const computedBase = +(workDays * PRODUCTIVE_HOURS_PER_DAY).toFixed(1);
+    const hasManualOverride = typeof sp.baseHoursManual === 'number' && sp.baseHoursManual > 0;
+    const baseHours = hasManualOverride
+      ? +sp.baseHoursManual.toFixed(1)
+      : (typeof sp.baseHours === 'number' && sp.baseHours > 0 ? +sp.baseHours.toFixed(1) : computedBase);
+
+    return { workDays, computedBase, baseHours };
+  }
+
+function getSprintBaseHours(sp = getSprint()) {
+    return computeSprintScheduleCapacity(sp).baseHours;
   }
 
   function getSprintCards(sprintId = state.activeSprintId) {
@@ -762,19 +791,78 @@
       : {};
     return state.resourceContractHours;
   }
-
-  function getResourceContractHours(userId, sp = getSprint()) {
-    const sprintOverride = sp?.devContractHours?.[userId];
-    if (typeof sprintOverride === 'number' && Number.isFinite(sprintOverride) && sprintOverride >= 0) {
-      return +sprintOverride.toFixed(1);
+function countMonthWorkDays(yearMonth) {
+    if (!yearMonth || !/^\d{4}-\d{2}$/.test(yearMonth)) return 0;
+    const [y, m] = yearMonth.split('-').map(Number);
+    const cur = new Date(y, m - 1, 1, 12, 0, 0);
+    const end = new Date(y, m, 0, 12, 0, 0);
+    let days = 0;
+    while (cur <= end) {
+      if (!isNonWorkingDay(cur)) days += 1;
+      cur.setDate(cur.getDate() + 1);
     }
-    const globalVal = ensureResourceContractHours()[userId];
-    if (typeof globalVal === 'number' && Number.isFinite(globalVal) && globalVal >= 0) {
-      return +globalVal.toFixed(1);
-    }
-    return getSprintBaseHours(sp);
+    return days;
   }
 
+  function getSprintMonthlyProratedHours(userId, sp, monthlyMap) {
+    if (!sp?.startDate || !sp?.endDate || !monthlyMap) return null;
+    const [sy, sm, sd] = sp.startDate.split('-').map(Number);
+    const [ey, em, ed] = sp.endDate.split('-').map(Number);
+    const cur = new Date(sy, sm - 1, sd, 12, 0, 0);
+    const end = new Date(ey, em - 1, ed, 12, 0, 0);
+    if (Number.isNaN(cur.getTime()) || Number.isNaN(end.getTime()) || end < cur) return null;
+
+    const sprintWorkDaysByMonth = new Map();
+    while (cur <= end) {
+      if (!isNonWorkingDay(cur)) {
+        const ym = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}`;
+        sprintWorkDaysByMonth.set(ym, (sprintWorkDaysByMonth.get(ym) || 0) + 1);
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+
+    let totalProrated = 0;
+    let matchedAny = false;
+
+    for (const [ym, sprintDays] of sprintWorkDaysByMonth.entries()) {
+      const monthHours = parseFloat(monthlyMap[ym]);
+      if (!Number.isFinite(monthHours) || monthHours < 0) continue;
+      const monthWorkDays = countMonthWorkDays(ym);
+      if (monthWorkDays <= 0) continue;
+      matchedAny = true;
+      totalProrated += monthHours * (sprintDays / monthWorkDays);
+    }
+
+    return matchedAny ? +totalProrated.toFixed(1) : null;
+  }
+  function getResourceContractHours(userId, sp = getSprint()) {
+    const sprintBase = getSprintBaseHours(sp);
+    const hasExplicitOverride =
+      !!sp?.hasDevContractOverride?.[userId] &&
+      typeof sp?.devContractHours?.[userId] === 'number' &&
+      Number.isFinite(sp.devContractHours[userId]) &&
+      sp.devContractHours[userId] >= 0;
+
+    if (hasExplicitOverride) {
+      return +sp.devContractHours[userId].toFixed(1);
+    }
+
+    const monthlyMap = state.monthlyContractHours?.[userId];
+    const hasMonthlyEntries =
+      !!monthlyMap &&
+      typeof monthlyMap === 'object' &&
+      Object.values(monthlyMap).some(v => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+
+    if (hasMonthlyEntries && sp?.startDate && sp?.endDate && typeof getSprintMonthlyProratedHours === 'function') {
+      const prorated = getSprintMonthlyProratedHours(userId, sp, monthlyMap);
+      if (typeof prorated === 'number' && Number.isFinite(prorated) && prorated > 0) {
+        const capped = Math.min(sprintBase, +prorated.toFixed(1));
+        return +capped.toFixed(1);
+      }
+    }
+
+    return sprintBase;
+  }
   function setResourceContractHours(userId, hours, { sprintId = null } = {}) {
     const val = Math.max(0, parseFloat(hours) || 0);
     if (sprintId) {
@@ -789,6 +877,19 @@
     saveState();
   }
 
+  function getCardExecutedInSprint(card, sprintId) {
+    const logs = Array.isArray(state.detailedLogs?.[sprintId]) ? state.detailedLogs[sprintId] : [];
+    const fromLogs = logs
+      .filter(l => l.type === 'DEMANDA' && l.cardId === card.id)
+      .reduce((acc, l) => acc + (parseFloat(l.hours) || 0), 0);
+
+    if (fromLogs > 0) return +fromLogs.toFixed(1);
+    if (card.sprintId === sprintId) {
+      return +(parseFloat(card.executed) || parseFloat(card.initialExecuted) || 0).toFixed(1);
+    }
+    return 0;
+  }
+
   function getUserCapacityStats(userId, sprintId = state.activeSprintId) {
     const sp = getSprint(sprintId);
     const baseHours = getResourceContractHours(userId, sp);
@@ -796,14 +897,27 @@
     const capNet = Math.max(0, +(baseHours - bh * PRODUCTIVE_HOURS_PER_DAY).toFixed(1));
 
     const initialExcludedStatuses = new Set(['backlog', 'afazer', 'pronto_para_dev']);
-    const userCards = getSprintCards(sprintId).filter(c => {
+    const sprintCards = getSprintCards(sprintId);
+    const sprintLogs = Array.isArray(state.detailedLogs?.[sprintId]) ? state.detailedLogs[sprintId] : [];
+
+    const userCards = sprintCards.filter(c => {
       if (c.assigneeId !== userId) return false;
       if (initialExcludedStatuses.has(c.status)) return false;
 
-      const hasExecuted = (parseFloat(c.executed) || 0) > 0 || (parseFloat(c.initialExecuted) || 0) > 0;
-      if (c.status === 'cancelado') return hasExecuted;
+      const execInSprint = getCardExecutedInSprint(c, sprintId);
+      if (c.status === 'cancelado') return execInSprint > 0;
       return true;
     });
+
+    const loggedCardIds = new Set(
+      sprintLogs
+        .filter(l => l.type === 'DEMANDA' && l.userId === userId && l.cardId)
+        .map(l => l.cardId)
+    );
+
+    const extraLoggedCards = (state.cards || []).filter(c =>
+      loggedCardIds.has(c.id) && !userCards.some(uc => uc.id === c.id)
+    );
 
     const cas = getCascadeSprintHoursForUser(userId, sprintId);
     const execRoutine = +getUserRoutineHours(userId, sprintId).toFixed(1);
@@ -814,9 +928,17 @@
     let runningLoad = execCards + pendCards + execRoutine;
     let overflowExcess = 0;
 
+    extraLoggedCards.forEach(c => {
+      const logHours = sprintLogs
+        .filter(l => l.type === 'DEMANDA' && l.userId === userId && l.cardId === c.id)
+        .reduce((acc, l) => acc + (parseFloat(l.hours) || 0), 0);
+      execCards += logHours;
+      runningLoad += logHours;
+    });
+
     userCards.forEach(c => {
       const p = Math.max(0, parseFloat(c.planned) || 0);
-      const ex = Math.max(0, parseFloat(c.executed) || 0);
+      const ex = getCardExecutedInSprint(c, sprintId);
       const isCancelled = c.status === 'cancelado';
       const isCompleted = c.status === 'concluido';
 
@@ -2697,12 +2819,7 @@
       return `
         <tr>
           <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
-          <td>
-          <input type="number" step="1" min="0"
-            class="input-dark dev-contract-input" data-uid="${dev.id}"
-            value="${st.baseHours}" style="width:76px;text-align:center;"
-            ${!canEditBh ? 'disabled' : ''} />
-        </td>
+          <td><strong>${st.baseHours}h</strong></td>
           <td><strong>${st.capNet}h</strong></td>
           <td>${st.plannedCards}h</td>
           <td>${st.execCards}h</td>
@@ -2712,23 +2829,14 @@
         </tr>
       `;
     }).join('');
-tbody.querySelectorAll('.dev-contract-input').forEach(inp => {
-    inp.addEventListener('change', () => {
-      if (!canEditBh) return;
-      const uid = inp.dataset.uid;
-      const val = Math.max(0, parseFloat(inp.value) || 0);
-      inp.value = val;
-      setResourceContractHours(uid, val, { sprintId: sp.id });
-      SoundFX.drop();
-      renderAll();
-    });
-  });
-    tbody.querySelectorAll('.bh-input').forEach(inp => {
+  
+
+  tbody.querySelectorAll('.bh-input').forEach(inp => {
       inp.addEventListener('change', () => {
         if (!canEditBh) return;
         const uid = inp.dataset.uid;
         const st = getUserCapacityStats(uid, sp.id);
-      const maxDays = Math.max(0, Math.floor(st.baseHours / PRODUCTIVE_HOURS_PER_DAY));
+        const maxDays = Math.max(0, Math.floor(st.baseHours / PRODUCTIVE_HOURS_PER_DAY));
         const val = Math.max(0, Math.min(maxDays, parseFloat(inp.value) || 0));
         inp.value = val;
         sp.bh = sp.bh || {};
@@ -2781,8 +2889,14 @@ tbody.querySelectorAll('.dev-contract-input').forEach(inp => {
       SoundFX.denied();
       return toast('Informe um valor válido de horas base por recurso para a Sprint.', 'error');
     }
-    sp.baseHours = +val.toFixed(1);
+    const nextBase = +val.toFixed(1);
+    const changed = sp.baseHours !== nextBase;
+    sp.baseHours = nextBase;
+    sp.baseHoursManual = nextBase;
     sp.workDays = Math.max(1, Math.round(sp.baseHours / PRODUCTIVE_HOURS_PER_DAY));
+    if (changed) {
+      sp.hasDevContractOverride = {};
+    }
     saveState();
     SoundFX.chime();
     toast(`Horas base por recurso da ${sp.name} atualizadas para ${sp.baseHours}h (${sp.workDays} dias × ${PRODUCTIVE_HOURS_PER_DAY}h/dia).`, 'success');
@@ -2825,7 +2939,7 @@ tbody.querySelectorAll('.dev-contract-input').forEach(inp => {
 
     const totalSp = cards.reduce((a, c) => a + (parseFloat(c.sp) || 0), 0);
     const totalPlanned = cards.reduce((a, c) => a + (parseFloat(c.planned) || 0), 0);
-    const totalExecCards = cards.reduce((a, c) => a + (parseFloat(c.executed) || 0), 0);
+    const totalExecCards = cards.reduce((a, c) => a + getCardExecutedInSprint(c, sp.id), 0);
     const totalExecRoutine = devUsers.reduce((a, d) => a + getUserRoutineHours(d.id, sp.id), 0);
     const totalExec = +(totalExecCards + totalExecRoutine).toFixed(1);
     const capTotal = devUsers.reduce((a, d) => a + getUserCapacityStats(d.id, sp.id).capNet, 0);
