@@ -610,8 +610,11 @@
           firebaseJson: state.config.firebaseJson || remote.config?.firebaseJson || DEFAULT_FIREBASE_URL
         };
         state = normalizeStateSchema({ ...remote, config: mergedCfg });
-        if (remote.activeSprintId && state.sprints.some(s => s.id === remote.activeSprintId)) {
-          state.activeSprintId = remote.activeSprintId;
+        const remoteSprintId = remote.activeSprintId;
+        if (remoteSprintId && state.sprints.some(s => s.id === remoteSprintId)) {
+          state.activeSprintId = remoteSprintId;
+        } else if (state.sprints.some(s => s.id === 'sp_18')) {
+          state.activeSprintId = 'sp_18';
         }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         const spSel = $('#sprint-select');
