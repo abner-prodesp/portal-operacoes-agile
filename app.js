@@ -1375,7 +1375,6 @@ function countMonthWorkDays(yearMonth) {
         toast(`Senha de ${targetUser.name} resetada para prodesp123.`, 'info');
         renderUserManagementSection();
       });
-
       tr.querySelector('.um-toggle-active')?.addEventListener('click', () => {
         targetUser.active = targetUser.active === false;
         saveState();
@@ -1385,7 +1384,118 @@ function countMonthWorkDays(yearMonth) {
       });
     });
   }
+function renderMonthlyContractHoursSection() {
+    const box = $('#monthly-contract-hours-box');
+    if (!box) return;
+    if (!isPM()) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
 
+    state.monthlyContractHours = state.monthlyContractHours && typeof state.monthlyContractHours === 'object'
+      ? state.monthlyContractHours
+      : {};
+
+    const users = getUsers().filter(u => u.active !== false && ['DEV', 'LT', 'QA', 'REQ'].includes(u.role));
+    const defaultYm = (getSprint()?.startDate || getTodayIsoLocal()).slice(0, 7);
+
+    const rows = [];
+    Object.entries(state.monthlyContractHours).forEach(([uid, map]) => {
+      if (!map || typeof map !== 'object') return;
+      const u = getUsers().find(x => x.id === uid);
+      Object.entries(map).forEach(([ym, hrs]) => {
+        if (typeof hrs === 'number' && Number.isFinite(hrs) && hrs >= 0) {
+          rows.push({ uid, name: u ? u.name : uid, role: u?.role || '—', ym, hrs });
+        }
+      });
+    });
+    rows.sort((a, b) => b.ym.localeCompare(a.ym) || a.name.localeCompare(b.name));
+
+    box.innerHTML = `
+      <div style="margin-bottom:12px;">
+        <h3>⏱️ Carga Mensal por Colaborador (Parcialidade / Ex.: 40h)</h3>
+        <p class="hint">Define o teto mensal (YYYY-MM) para rateio automático nas Sprints e Cascata, sem mexer na coluna BASE da tabela.</p>
+      </div>
+
+      <form id="form-monthly-contract-hours" class="glass" style="padding:14px;margin-bottom:14px;">
+        <div class="grid-3">
+          <div class="form-group">
+            <label>Colaborador *</label>
+            <select id="mch-user" class="select-dark">
+              ${users.map(u => `<option value="${u.id}">${u.name} (${u.role})</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Mês (YYYY-MM) *</label>
+            <input type="month" id="mch-ym" class="input-dark" value="${defaultYm}" required />
+          </div>
+          <div class="form-group">
+            <label>Horas no Mês *</label>
+            <input type="number" id="mch-hours" class="input-dark" min="0" step="0.5" placeholder="Ex: 40" required />
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Salvar Carga Mensal</button>
+      </form>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Colaborador</th>
+              <th>Mês</th>
+              <th>Horas/Mês</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.length ? rows.map(r => `
+              <tr data-uid="${r.uid}" data-ym="${r.ym}">
+                <td><strong>${r.name}</strong> <span class="hint">(${r.role})</span></td>
+                <td>${r.ym}</td>
+                <td><strong>${r.hrs}h</strong></td>
+                <td><button type="button" class="btn-danger mch-del" style="padding:4px 8px;font-size:11px;">Remover</button></td>
+              </tr>
+            `).join('') : '<tr><td colspan="4" class="hint">Nenhuma parcialidade mensal cadastrada (todos usam a base da Sprint).</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    $('#form-monthly-contract-hours')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const uid = $('#mch-user')?.value;
+      const ym = $('#mch-ym')?.value;
+      const hrs = parseFloat($('#mch-hours')?.value);
+      if (!uid || !ym || !Number.isFinite(hrs) || hrs < 0) {
+        SoundFX.denied();
+        return toast('Informe colaborador, mês e horas válidas.', 'error');
+      }
+      state.monthlyContractHours[uid] = state.monthlyContractHours[uid] || {};
+      state.monthlyContractHours[uid][ym] = +hrs.toFixed(1);
+      saveState();
+      SoundFX.chime();
+      toast(`Carga mensal de ${hrs}h salva para ${ym}.`, 'success');
+      renderAll();
+    });
+
+    box.querySelectorAll('.mch-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tr = btn.closest('tr');
+        const uid = tr?.dataset.uid;
+        const ym = tr?.dataset.ym;
+        if (!uid || !ym || !state.monthlyContractHours[uid]) return;
+        delete state.monthlyContractHours[uid][ym];
+        if (!Object.keys(state.monthlyContractHours[uid]).length) {
+          delete state.monthlyContractHours[uid];
+        }
+        saveState();
+        SoundFX.drop();
+        toast(`Parcialidade de ${ym} removida.`, 'info');
+        renderAll();
+      });
+    });
+  }
   function resetDemoDataForProduction() {
     if (!isPM()) return toast('Apenas o PM pode zerar os dados.', 'error');
     if (!confirm('ATENÇÃO: Isso limpará os cards de demonstração, apontamentos e notificações, mantendo os usuários e a estrutura da Sprint. Continuar?')) return;
