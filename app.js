@@ -356,8 +356,12 @@
   let state = loadState();
 
   function getFirebaseBaseUrl() {
-    const raw = (state.config?.firebaseJson || DEFAULT_FIREBASE_URL).trim();
+    let raw = (state.config?.firebaseJson || DEFAULT_FIREBASE_URL).trim();
     if (!raw) return '';
+    if (raw.includes('portal-operacoes-prodesp')) {
+      raw = DEFAULT_FIREBASE_URL;
+      if (state.config) state.config.firebaseJson = DEFAULT_FIREBASE_URL;
+    }
     return raw.replace(/\/+$/, '').replace(/\.json$/, '');
   }
 
