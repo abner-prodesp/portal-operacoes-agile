@@ -228,7 +228,8 @@
   let createTargetStatus = 'afazer';
   let firebaseSyncTimer = null;
   let lastRemoteSignature = '';
-
+let lastLocalEditAt = 0;
+window.__lastLocalUserEditAt = 0;
   const EFFORT_COMPLEXITY_RATES = {
     'Baixa':   { mult: 1.00, lt: 0.10, gp: 0.10 },
     'Média':   { mult: 1.25, lt: 0.15, gp: 0.10 },
@@ -403,11 +404,11 @@
       if (checkRes.ok) {
         const remoteNow = await checkRes.json();
         const remoteSprintNum = Number(String(remoteNow?.activeSprintId || '').replace(/\D+/g, '')) || 0;
-        if (remoteSprintNum > currentSprintNum && currentSprintNum > 0) {
-          console.warn('PUT bloqueado: servidor já está em Sprint mais nova:', remoteNow.activeSprintId);
-          await pullFirebaseState();
-          return;
-        }
+        //if (remoteSprintNum > currentSprintNum && currentSprintNum > 0) {
+          //console.warn('PUT bloqueado: servidor já está em Sprint mais nova:', remoteNow.activeSprintId);
+          //await pullFirebaseState();
+          //return;
+        //}
       }
     } catch (_) {
       // Se falhar a checagem prévia, não bloqueia o fluxo normal
@@ -628,11 +629,16 @@
           firebaseJson: state.config.firebaseJson || remote.config?.firebaseJson || DEFAULT_FIREBASE_URL
         };
         const previousSprintId = state.activeSprintId;
+        const keepLocalSprintId = (Date.now() - Math.max(lastLocalEditAt, window.__lastLocalUserEditAt || 0) < 30000)
+  ? state.activeSprintId
+  : null;
         state = normalizeStateSchema({ ...remote, config: mergedCfg });
-
+if (keepLocalSprintId && state.sprints.some(s => s.id === keepLocalSprintId)) {
+  state.activeSprintId = keepLocalSprintId;
+}
         const remoteSprintId = remote.activeSprintId;
         const hasRemoteSprint = Boolean(remoteSprintId && state.sprints.some(s => s.id === remoteSprintId));
-        if (hasRemoteSprint) {
+        if (!keepLocalSprintId && hasRemoteSprint) {
           state.activeSprintId = remoteSprintId;
         }
 
@@ -669,6 +675,7 @@
 
   function saveState() {
     try {
+      lastLocalEditAt = Math.max(lastLocalEditAt, window.__lastLocalUserEditAt || 0, Date.now());
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       console.error('Erro ao salvar no localStorage:', e);
@@ -4224,7 +4231,8 @@ function renderMonthlyContractHoursSection() {
       c => c.status !== 'concluido' && c.status !== 'cancelado'
     );
 
-    let targetSprint = typeof getNextSprintFor === 'function' ? getNextSprintFor(sp.id) : null;
+    let targetSprint = state.sprints.find(s => s.id !== sp.id && s.status !== 'encerrada')
+  || (typeof getNextSprintFor === 'function' ? getNextSprintFor(sp.id) : null);
     const existsInState = targetSprint && state.sprints.some(s => s.id === targetSprint.id);
 
     if (pendingCards.length > 0 && !existsInState) {
