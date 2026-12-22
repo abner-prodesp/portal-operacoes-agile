@@ -6283,12 +6283,14 @@ function capComputeForecast(startIso, granularity, userFilter, effortMode) {
         const x = padL + i * stepX + stepX * 0.22;
         const bw = Math.max(10, stepX * 0.56);
         const y = h - padB - bh;
+        const loadLabel = b.load > 0 ? `${Number(b.load.toFixed(1))}h` : '';
+        const labelY = Math.max(10, y - 4);
         return `
-          ${b.load > 0 ? `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="${color}"/>` : ''}
+          ${b.load > 0 ? `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="${color}"><title>${b.label}: ${Number(b.load.toFixed(1))}h / ${Number(b.capacity.toFixed(1))}h</title></rect>` : ''}
+          ${loadLabel ? `<text x="${x + bw / 2}" y="${labelY}" font-size="9.5" font-weight="700" text-anchor="middle" fill="${axisColor}">${loadLabel}</text>` : ''}
           <text x="${x + bw / 2}" y="${h - 7}" font-size="10" text-anchor="middle" fill="${axisColor}">${b.label}</text>
         `;
       }).join('');
-
       const pts = r.buckets.map((b, i) => {
         const x = padL + i * stepX + stepX / 2;
         const y = h - padB - (b.capacity / maxVal) * (h - padT - padB);
