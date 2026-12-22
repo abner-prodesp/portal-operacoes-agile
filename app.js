@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'portal_operacoes_state_v2';
   const SESSION_USER_KEY = 'portal_operacoes_logged_user_v2';
   const THEME_STORAGE_KEY = 'portal_operacoes_theme_v2';
-  const DEFAULT_FIREBASE_URL = 'https://portal-operacoes-prodesp-default-rtdb.firebaseio.com';
+  const DEFAULT_FIREBASE_URL = 'https://planningpoker-e2caa-default-rtdb.firebaseio.com';
   const PRODUCTIVE_HOURS_PER_DAY = 6;
 
   const ALL_MODULES = ['board', 'backlog', 'timesheet', 'capacity', 'dashboard', 'billing', 'cascade', 'config'];
