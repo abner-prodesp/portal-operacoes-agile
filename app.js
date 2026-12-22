@@ -603,23 +603,29 @@
         monthlyContractHours: remote.monthlyContractHours || {}
       };
       const sig = JSON.stringify(remoteComparable);
-      if (sig && sig !== lastRemoteSignature) {
-        lastRemoteSignature = sig;
+      if (sig) {
         const mergedCfg = {
           ...remote.config,
           firebaseJson: state.config.firebaseJson || remote.config?.firebaseJson || DEFAULT_FIREBASE_URL
         };
+        const previousSprintId = state.activeSprintId;
         state = normalizeStateSchema({ ...remote, config: mergedCfg });
+
         const remoteSprintId = remote.activeSprintId;
-        if (remoteSprintId && state.sprints.some(s => s.id === remoteSprintId)) {
+        const hasRemoteSprint = Boolean(remoteSprintId && state.sprints.some(s => s.id === remoteSprintId));
+        if (hasRemoteSprint) {
           state.activeSprintId = remoteSprintId;
-        } else if (state.sprints.some(s => s.id === 'sp_18')) {
-          state.activeSprintId = 'sp_18';
         }
+
+        const sprintChanged = hasRemoteSprint && previousSprintId !== state.activeSprintId;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        const spSel = $('#sprint-select');
-        if (spSel) spSel.value = state.activeSprintId;
-        if (currentUserId) renderAll();
+
+        if (sig !== lastRemoteSignature || sprintChanged) {
+          lastRemoteSignature = sig;
+          const spSel = $('#sprint-select');
+          if (spSel) spSel.value = state.activeSprintId;
+          if (currentUserId) renderAll();
+        }
       }
       await pullPlanningPokerInbox({ clearAfterImport: true, silent: false });
     } catch (e) {
@@ -5344,12 +5350,20 @@ function renderCascadeResourceHint(sprintId = state.activeSprintId) {
     };
   }
 
-  function initApp() {
+  async function initApp() {
     applySavedTheme();
     ensureFirstPasswordModal();
     bindEvents();
     initSingleFloatingHorizontalScrollbar();
     initFirebaseSync();
+
+    const base = getFirebaseBaseUrl();
+    if (base) {
+      await Promise.race([
+        pullFirebaseState(),
+        new Promise(resolve => setTimeout(resolve, 2500))
+      ]);
+    }
 
     if (currentUserId && getUsers().some(u => u.id === currentUserId && u.active !== false)) {
       $('#login-overlay')?.classList.add('hidden');
