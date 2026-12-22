@@ -2962,7 +2962,12 @@ function renderMonthlyContractHoursSection() {
       return `
         <tr>
           <td><strong>${dev.name}</strong> <span class="hint">(${dev.role})</span></td>
-          <td><strong>${st.baseHours}h</strong></td>
+          <td>
+            <input type="number" step="0.5" min="0" class="input-dark base-hours-input"
+              data-uid="${dev.id}" value="${st.baseHours}" style="width:76px;text-align:center;"
+              title="Horas base de alocação deste dev nesta Sprint"
+              ${!canEditBh ? 'disabled' : ''} />
+          </td>
           <td>
             <input type="number" step="0.5" min="0" class="input-dark bh-input"
               data-uid="${dev.id}" value="${st.bh}" style="width:76px;text-align:center;"
@@ -2977,9 +2982,33 @@ function renderMonthlyContractHoursSection() {
         </tr>
       `;
     }).join('');
-  
 
-  tbody.querySelectorAll('.bh-input').forEach(inp => {
+    tbody.querySelectorAll('.base-hours-input').forEach(inp => {
+      inp.addEventListener('change', () => {
+        if (!canEditBh) return;
+        const uid = inp.dataset.uid;
+        sp.devContractHours = sp.devContractHours || {};
+        sp.hasDevContractOverride = sp.hasDevContractOverride || {};
+
+        if (inp.value === '') {
+          delete sp.devContractHours[uid];
+          delete sp.hasDevContractOverride[uid];
+        } else {
+          const val = Math.max(0, +(parseFloat(inp.value) || 0).toFixed(1));
+          inp.value = val;
+          sp.devContractHours[uid] = val;
+          sp.hasDevContractOverride[uid] = true;
+        }
+
+        saveState();
+        SoundFX.drop();
+        renderCapacity();
+        renderDashboard();
+        renderBoard();
+      });
+    });
+
+    tbody.querySelectorAll('.bh-input').forEach(inp => {
       inp.addEventListener('change', () => {
         if (!canEditBh) return;
         const uid = inp.dataset.uid;
