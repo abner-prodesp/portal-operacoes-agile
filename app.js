@@ -393,6 +393,21 @@
       };
       const sig = JSON.stringify(payload);
       lastRemoteSignature = sig;
+      const currentSprintNum = Number(String(state.activeSprintId || '').replace(/\D+/g, '')) || 0;
+    try {
+      const checkRes = await fetch(`${base}/portal_operacoes_state.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (checkRes.ok) {
+        const remoteNow = await checkRes.json();
+        const remoteSprintNum = Number(String(remoteNow?.activeSprintId || '').replace(/\D+/g, '')) || 0;
+        if (remoteSprintNum > currentSprintNum && currentSprintNum > 0) {
+          console.warn('PUT bloqueado: servidor já está em Sprint mais nova:', remoteNow.activeSprintId);
+          await pullFirebaseState();
+          return;
+        }
+      }
+    } catch (_) {
+      // Se falhar a checagem prévia, não bloqueia o fluxo normal
+    }
       const res = await fetch(`${base}/portal_operacoes_state.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
